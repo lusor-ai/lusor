@@ -1,0 +1,75 @@
+---
+title: "Choose a model"
+description: "Pick the AI model an agent or a session uses."
+---
+
+Every agent uses one AI model to decide what to do on the phone. You choose it with the `model` field. If you leave it out when you create an agent, the agent uses your workspace's default model, or `openai/gpt-6.1-sol` if the workspace has none.
+
+## Model ids
+
+A model id names the provider and the model, for example `deepseek/deepseek-flash`. These are the models the Lusor app offers:
+
+| Model id | Good for |
+| --- | --- |
+| `deepseek/deepseek-flash` | Simple tasks. What `auto` means. |
+| `openai/gpt-6-luna` | Simple tasks. |
+| `anthropic/claude-haiku-5-5` | Simple tasks. |
+| `anthropic/claude-sonnet-5-5` | Moderately complex tasks. |
+| `openai/gpt-6.1-sol` | Complex tasks. New agents start on it unless your workspace sets a default. |
+| `anthropic/claude-opus-5-5` | Complex tasks. |
+
+`auto` is an alias for `deepseek/deepseek-flash`. Lusor stores it as `deepseek/deepseek-flash`, so that is what you read back.
+
+A model your workspace has turned off can't be picked: creating or updating an agent with it returns `400` with `error: "model_hidden"`.
+
+The model you choose affects how many credits a session uses. See [Credits and minutes](/billing/credits-and-minutes).
+
+<Note>Copy model ids exactly as shown, including the provider prefix.</Note>
+
+## On an agent
+
+Set `model` when you create the agent, or change it later:
+
+<CodeGroup>
+
+```bash cURL
+curl -X PATCH https://api.lusor.ai/v1/agents/<agent id> \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "model": "anthropic/claude-opus-5-5" }'
+```
+
+```python Python
+import os, requests
+
+requests.patch(
+    "https://api.lusor.ai/v1/agents/<agent id>",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+    json={"model": "anthropic/claude-opus-5-5"},
+)
+```
+
+```javascript Node.js
+await fetch("https://api.lusor.ai/v1/agents/<agent id>", {
+  method: "PATCH",
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY, "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "anthropic/claude-opus-5-5" }),
+});
+```
+
+</CodeGroup>
+
+The agent's next turn uses the new model. The agent's `model` field always holds the model id it uses.
+
+## On a session without an agent
+
+A [session started without an agent](/agents/send-a-turn#sessions-without-an-agent) takes `model` in its body. Leave it out, or send `null` or `auto`, for `deepseek/deepseek-flash`.
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/<workspace id>/devices/<device id>/sessions \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "prompt": "Find the cheapest flight to Lisbon next Friday.", "model": "openai/gpt-6.1-sol" }'
+```
+
+A turn sent to an agent always uses the agent's model.

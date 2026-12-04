@@ -1,0 +1,36 @@
+---
+title: "ChatGPT"
+description: "Add Lusor to ChatGPT from the app directory, or as a custom MCP server in a Business, Enterprise or Edu workspace."
+---
+
+Lusor is in ChatGPT's app directory. Install it from [Lusor in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6af6a18c77cc8191a124ebf654ef9a91), select **Connect**, and sign in to Lusor. Then ask, for example: *"What's on my phone's screen right now?"* If you have no phone connected yet, ask *"Help me connect my phone to Lusor."*
+
+Business, Enterprise and Edu workspaces can also add Lusor as a custom MCP server, as below.
+
+## Business, Enterprise and Edu
+
+<Steps>
+  <Step title="Turn on developer mode">
+    An admin or owner turns on developer mode: **Settings → Apps → Advanced settings → Developer mode**. On Enterprise and Edu, admins can grant it to other members with roles.
+  </Step>
+  <Step title="Add the server">
+    Go to **Plugins**, select **+**, then **Add custom MCP server**. Name it `Lusor` and, under **Connection**, enter:
+
+    ```
+    https://mcp.lusor.ai/mcp
+    ```
+
+    Set **Authentication** to **OAuth**, review the warning, select **I understand and want to continue**, then **Create as a plugin**.
+  </Step>
+  <Step title="Install and connect">
+    Install the Lusor plugin, select **Connect**, sign in to Lusor and choose your organization.
+  </Step>
+  <Step title="Publish to the workspace (optional)">
+    An admin can publish the app for the workspace from **Workspace settings → Apps**, so members can install it.
+  </Step>
+  <Step title="Try it">
+    In a chat, type `@Lusor` and ask: *"What's on my phone's screen right now?"*
+  </Step>
+</Steps>
+
+See [Connect an AI app](/connect) for what Lusor allows over MCP.

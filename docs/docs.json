@@ -1,0 +1,247 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "luma",
+  "name": "Lusor",
+  "description": "Run AI agents on real phones, or drive a phone directly, with the Lusor API.",
+  "colors": {
+    "primary": "#111111",
+    "light": "#FAFAFA",
+    "dark": "#111111"
+  },
+  "logo": {
+    "light": "/images/lusor-logo-lightmode@2x.png",
+    "dark": "/images/lusor-logo-darkmode@2x.png",
+    "href": "https://lusor.ai"
+  },
+  "favicon": "/favicon.png",
+  "navbar": {
+    "links": [
+      {
+        "label": "Pricing",
+        "href": "https://lusor.ai/pricing"
+      }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Open Lusor",
+      "href": "https://app.lusor.ai"
+    }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Developers",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "index",
+              "quickstart",
+              "authentication",
+              "concepts"
+            ]
+          },
+          {
+            "group": "Agents & sessions",
+            "pages": [
+              "agents/create-an-agent",
+              "agents/send-a-turn",
+              "agents/follow-a-session",
+              "agents/answer-the-agent",
+              "agents/follow-up-messages",
+              "agents/structured-output",
+              "agents/choose-a-model",
+              "agents/recordings-and-replay",
+              "agents/stop-a-session"
+            ]
+          },
+          {
+            "group": "App data",
+            "pages": [
+              "app-data/scrape",
+              "app-data/map",
+              "app-data/agent",
+              "app-data/interact"
+            ]
+          },
+          {
+            "group": "Phones",
+            "pages": [
+              "phones/overview",
+              "phones/direct-control",
+              "phones/chains-and-capture",
+              "phones/live-view",
+              "phones/add-and-remove",
+              "phones/location-and-timezone",
+              "phones/language-and-identity",
+              "phones/internet-and-static-ip",
+              "phones/shell",
+              "phones/phone-numbers-and-email"
+            ]
+          },
+          {
+            "group": "Billing and limits",
+            "pages": [
+              "billing/credits-and-minutes",
+              "billing/errors",
+              "billing/rate-limits"
+            ]
+          },
+          {
+            "group": "Benchmarks",
+            "pages": [
+              "benchmarks/run-androidworld",
+              "benchmarks/androidworld-results"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Help Center",
+        "groups": [
+          {
+            "group": "Getting started",
+            "pages": [
+              "help/index",
+              "help/install-the-mac-app",
+              "help/your-first-task"
+            ]
+          },
+          {
+            "group": "Phones",
+            "pages": [
+              "help/install-the-iphone-app",
+              "help/connect-your-iphone",
+              "help/connect-your-android",
+              "help/lusor-phones"
+            ]
+          },
+          {
+            "group": "Plans and billing",
+            "pages": [
+              "help/plans-and-credits",
+              "help/recordings-and-history"
+            ]
+          },
+          {
+            "group": "Your account",
+            "pages": [
+              "help/members-and-workspaces",
+              "help/api-keys"
+            ]
+          },
+          {
+            "group": "Troubleshooting",
+            "pages": [
+              "help/troubleshooting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Build with AI",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "agent-use-your-phone",
+              "connect/index",
+              "connect/for-agents"
+            ]
+          },
+          {
+            "group": "AI apps",
+            "pages": [
+              "connect/claude",
+              "connect/chatgpt",
+              "connect/codex",
+              "connect/cursor",
+              "connect/droid",
+              "connect/grok",
+              "connect/hermes",
+              "connect/opencode",
+              "connect/perplexity",
+              "connect/pi"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api-reference/introduction"
+            ]
+          },
+          {
+            "group": "Endpoints",
+            "openapi": "api-reference/openapi.yaml"
+          }
+        ]
+      },
+      {
+        "tab": "Changelog",
+        "pages": [
+          "changelog"
+        ]
+      }
+    ]
+  },
+  "redirects": [
+    {
+      "source": "/agent-runs",
+      "destination": "/agents/send-a-turn"
+    },
+    {
+      "source": "/devices",
+      "destination": "/phones/overview"
+    },
+    {
+      "source": "/direct-control",
+      "destination": "/phones/direct-control"
+    }
+  ],
+  "api": {
+    "playground": {
+      "display": "interactive"
+    },
+    "examples": {
+      "languages": [
+        "curl",
+        "javascript",
+        "python"
+      ]
+    }
+  },
+  "footer": {
+    "socials": {
+      "website": "https://lusor.ai"
+    }
+  },
+  "icons": {
+    "library": "fontawesome"
+  },
+  "contextual": {
+    "options": [
+      "assistant",
+      "copy",
+      "view",
+      "download-spec",
+      "chatgpt",
+      "claude"
+    ],
+    "display": "header"
+  },
+  "interaction": {
+    "drilldown": false
+  },
+  "integrations": {
+    "posthog": {
+      "apiKey": "phc_veQnNa5pUSPNUe4TRbsywtZfvCdbvCpefdzzcFpkCiwW",
+      "apiHost": "https://lusor.ai/ingest",
+      "sessionRecording": false
+    }
+  }
+}

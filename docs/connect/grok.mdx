@@ -1,0 +1,41 @@
+---
+title: "Grok"
+description: "Add Lusor to Grok as a custom connector."
+---
+
+Custom connectors are available on every Grok plan, including Free. On Business and Enterprise, an admin adds the connector for the team first.
+
+## Personal plans
+
+<Steps>
+  <Step title="Add the connector">
+    Go to [grok.com/connectors](https://grok.com/connectors), select **New Connector**, then **Custom**.
+  </Step>
+  <Step title="Enter the URL">
+    Enter:
+
+    ```
+    https://mcp.lusor.ai/mcp
+    ```
+  </Step>
+  <Step title="Sign in">
+    Sign in to Lusor when Grok asks and choose your organization. Grok then lists Lusor's tools.
+  </Step>
+  <Step title="Try it">
+    Ask Grok: *"List my Lusor phones."*
+  </Step>
+</Steps>
+
+## Business and Enterprise
+
+An admin with Team Read-Write permission signs in at [console.x.ai](https://console.x.ai), selects the team, opens **Grok Business → Connectors**, selects **+ Add Connector**, chooses **Other** and enters `https://mcp.lusor.ai/mcp`. Members then connect their own Lusor account from **Connectors** in Grok.
+
+## Grok Build (terminal)
+
+```bash
+grok mcp add --transport http lusor https://mcp.lusor.ai/mcp
+```
+
+Grok Build opens the Lusor sign-in the first time it connects. If it doesn't, run `/mcps` in a session, select `lusor` and authenticate. `--transport http` is required: without it, the URL is treated as a local command. `grok mcp list` shows the connection.
+
+See [Connect an AI app](/connect) for what Lusor allows over MCP.

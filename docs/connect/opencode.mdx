@@ -1,0 +1,67 @@
+---
+title: "OpenCode"
+description: "Add Lusor to OpenCode as a remote MCP server."
+---
+
+OpenCode connects to remote MCP servers and handles the Lusor sign-in itself.
+
+<Steps>
+  <Step title="Add the server">
+    ```bash
+    opencode mcp add lusor --global --url https://mcp.lusor.ai/mcp
+    ```
+
+    `--global` makes Lusor available in every project. Leave it out to add Lusor to the current project only.
+  </Step>
+  <Step title="Sign in">
+    ```bash
+    opencode mcp auth lusor
+    ```
+
+    OpenCode opens the Lusor sign-in in your browser. Sign in and choose your organization. You can also run `/mcps` inside OpenCode, select `lusor` and sign in there. Over SSH, copy the URL of the page that fails to load after sign-in and paste it into the prompt.
+  </Step>
+  <Step title="Try it">
+    `opencode mcp list` shows `lusor` as connected. In a session, ask: *"List my Lusor phones."*
+  </Step>
+</Steps>
+
+## Configure by hand
+
+```jsonc opencode.jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "lusor": {
+        "type": "remote",
+        "url": "https://mcp.lusor.ai/mcp"
+      }
+    }
+  }
+}
+```
+
+Put it in `~/.config/opencode/opencode.jsonc` for every project, or `opencode.jsonc` in a project. OpenCode V1 configs list servers directly under `mcp`, without `servers`.
+
+## Use an API key instead
+
+```jsonc opencode.jsonc
+{
+  "mcp": {
+    "servers": {
+      "lusor": {
+        "type": "remote",
+        "url": "https://mcp.lusor.ai/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:LUSOR_API_KEY}"
+        }
+      }
+    }
+  }
+}
+```
+
+Use a key from your workspace's **API keys** page in the Lusor app, and keep it in the `LUSOR_API_KEY` environment variable rather than in the file.
+
+See [Connect an AI app](/connect) for what Lusor allows over MCP.

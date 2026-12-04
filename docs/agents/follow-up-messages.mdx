@@ -1,0 +1,82 @@
+---
+title: "Follow-up messages"
+description: "Send a new message into a session started without an agent, on the same conversation."
+---
+
+A follow-up message continues a [session started without an agent](/agents/send-a-turn#sessions-without-an-agent) with a new prompt. The agent keeps the conversation so far, so you can ask it to correct something, go one step further, or try again after a failure.
+
+A turn's session does not take follow-ups. To give an agent its next task, [send a new turn](/agents/send-a-turn). The agent keeps the context of its earlier turns.
+
+## Send one
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/sessions/<session id>/continue \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1234-followup-1" \
+  -d '{ "prompt": "Now open the order and tell me the tracking number." }'
+```
+
+```python Python
+import os, requests
+
+r = requests.post(
+    "https://api.lusor.ai/v1/sessions/<session id>/continue",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"], "Idempotency-Key": "order-1234-followup-1"},
+    json={"prompt": "Now open the order and tell me the tracking number."},
+)
+print(r.status_code, r.json())
+```
+
+```javascript Node.js
+const res = await fetch("https://api.lusor.ai/v1/sessions/<session id>/continue", {
+  method: "POST",
+  headers: {
+    "X-Api-Key": process.env.LUSOR_API_KEY,
+    "Content-Type": "application/json",
+    "Idempotency-Key": "order-1234-followup-1",
+  },
+  body: JSON.stringify({ prompt: "Now open the order and tell me the tracking number." }),
+});
+console.log(res.status, await res.json());
+```
+
+</CodeGroup>
+
+The call returns `202`. The session id does not change: keep [following the same session](/agents/follow-a-session).
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `prompt` | Yes | The follow-up message. |
+| `maxDurationSecs` | No | A cap on how long the follow-up may take, in seconds. |
+
+The follow-up uses the session's phone.
+
+## While the session is still working
+
+You do not have to wait for the session to finish. If it is still working, the follow-up waits behind the current work and starts when it ends. The response then has `queued: true` and an `invocationId`. To withdraw it before it starts, see [Stop a session](/agents/stop-a-session#withdraw-a-waiting-message).
+
+## Safe retries
+
+Send an `Idempotency-Key` header. Sending the same key again returns the original follow-up instead of sending a second one. If the call returns `502` with `error: "dispatch_outcome_unknown"`, the follow-up may have been accepted: retry with the same key.
+
+## Follow-up or new turn?
+
+- Send a **follow-up message** to continue a session you started without an agent, for example to fix its result or to resume it after it ran out of credits.
+- Send a **new turn** to give an agent its next task, including after one of its turns failed or ran out of credits. The agent still remembers its earlier turns. See [Send a turn](/agents/send-a-turn).
+
+## Errors
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| `400` | `bad_request` | `prompt` is missing or empty, or `maxDurationSecs` is not a positive whole number. |
+| `402` | `credits_exhausted` | The workspace is out of credits. |
+| `402` | `billing_required` | The session's Lusor Phone is not covered by an active paid plan. |
+| `409` | `agent_needs_device` | The session belongs to an agent and has no phone to run on. Send the agent a new turn instead. |
+| `409` | `recording_required` | The session is a turn's session, which cannot continue. Send the agent a new turn instead. |
+| `409` | `device_busy` | The phone is being reset or updated. Try again later. |
+| `409` | `internet_route_inactive` | The Lusor Phone's internet connection is not active yet. |
+| `409` | `device_releasing` | The phone is being removed from your Phone plan. |
+| `429` | `device_busy` | The phone is working on a different session. Stop that session first. |

@@ -1,0 +1,76 @@
+---
+title: "Stop a session"
+description: "Stop a session that has started, or withdraw a turn or message that is still waiting."
+---
+
+Which call you use depends on whether the work has started.
+
+| Situation | Call |
+| --- | --- |
+| The session is working, or waiting for your answer | `POST /v1/sessions/{id}/stop` |
+| A turn is waiting to start | `POST /v1/agents/{id}/turns/{sessionId}/cancel` |
+| A turn is waiting behind the agent's earlier turns, or a follow-up message is waiting behind its session's current run | `DELETE /v1/sessions/{id}/queue/{invocationId}` |
+
+## Stop a session that has started
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://api.lusor.ai/v1/sessions/<session id>/stop \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, requests
+
+r = requests.post(
+    "https://api.lusor.ai/v1/sessions/<session id>/stop",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+)
+print(r.json())
+```
+
+```javascript Node.js
+const res = await fetch("https://api.lusor.ai/v1/sessions/<session id>/stop", {
+  method: "POST",
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY },
+});
+console.log(await res.json());
+```
+
+</CodeGroup>
+
+```json Response
+{ "ok": true, "status": "stopping", "sessionId": "mobile_use_9c2e…" }
+```
+
+The agent stops and the session ends with status `cancelled`. Stopping is safe to repeat: once the session has stopped, further calls return `status: "noop"`. A session paused at `awaiting_human` can be stopped the same way.
+
+A stopped session started without an agent can still take a [follow-up message](/agents/follow-up-messages). To give an agent its next task after you stop its turn, [send a new turn](/agents/send-a-turn).
+
+## Withdraw a waiting turn
+
+A turn waits while the agent works on its earlier turns (`queued: true`). To withdraw it before it starts:
+
+```bash
+curl -X POST https://api.lusor.ai/v1/agents/<agent id>/turns/<session id>/cancel \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| Response | Meaning |
+| --- | --- |
+| `200`, `cancelled: true` | The turn was withdrawn. It never starts. |
+| `200`, `cancelled: false` | The turn had already finished. Nothing changed. |
+| `400` | The turn has already started. Stop its session with `POST /v1/sessions/{id}/stop` instead. |
+| `409` | The cancel is still settling. Try again in a moment. |
+
+## Withdraw a waiting message
+
+A [follow-up message](/agents/follow-up-messages) sent while its session is still working waits behind it, and its response has `queued: true` and an `invocationId`. A waiting turn's response carries an `invocationId` too. To withdraw either before it starts:
+
+```bash
+curl -X DELETE https://api.lusor.ai/v1/sessions/<session id>/queue/<invocation id> \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+The call is safe to repeat: withdrawing an entry that was already withdrawn returns `alreadyCancelled: true`. An unknown `invocationId` returns `404`.

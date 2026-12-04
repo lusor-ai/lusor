@@ -1,0 +1,135 @@
+---
+title: "Run AndroidWorld with Lusor"
+description: "Set up AndroidWorld's emulator, connect it to Lusor, run each task as one agent turn and grade it with both graders, the way Lusor's 9 November 2026 run did."
+---
+
+[AndroidWorld](https://github.com/google-research/android_world) is a public benchmark from Google Research: 116 tasks in Android apps, each graded by checking the phone's state, or the agent's answer, after the run. This page describes how Lusor ran it on 9 November 2026 and how to set up a run the same way. The full method is in [METHOD.md](https://github.com/lusor-ai/androidworld/blob/main/METHOD.md). The score is in [AndroidWorld results](/benchmarks/androidworld-results).
+
+<Note>
+The benchmark runner that drove Lusor's run is not published. [lusor-ai/androidworld](https://github.com/lusor-ai/androidworld) holds the results and the method, not runner code. The steps below use the public pieces: AndroidWorld's own code, the Lusor API and the Lusor app. Where the run did something those pieces don't cover, this page says so.
+</Note>
+
+## What you need
+
+- A Linux x86_64 machine with KVM. The run used one such server for four emulators.
+- A Lusor workspace and an API key. See [Authentication](/authentication).
+- A checkout of AndroidWorld (step 1).
+
+## 1. Set up AndroidWorld and the emulator
+
+The run used the tasks from Mobilerun's public copy of AndroidWorld, [droidrun/android-world](https://github.com/droidrun/android-world/tree/c5467e6) at commit `c5467e6`. Install it and create the emulator with the [Installation steps in its README](https://github.com/droidrun/android-world/tree/c5467e6#installation). Google's original, [google-research/android_world](https://github.com/google-research/android_world/tree/30583e2) at commit `30583e2`, is the second grader (step 5); its README has the same steps.
+
+The run's emulators:
+
+| Setting | Value |
+| --- | --- |
+| Android Emulator | 37.2.12 |
+| Device profile | Pixel 6 |
+| System image | Android 13 (API 33), Google APIs, x86_64 |
+| Each emulator | 4 cores, 4 GB RAM, 6 GB data partition |
+| In parallel | 4 emulators on one server |
+
+One change applied to every task: Chrome started with `--disable-accelerated-2d-canvas`. Without it, the emulator's GPU canvas did not render drawn strokes.
+
+AndroidWorld's tasks need no internet access.
+
+## 2. Connect the emulator to Lusor
+
+The run connected each emulator with Lusor's on-phone agent, version 0.29.0, built from the same commit as the agent service. That build is not a separate download.
+
+The public way to connect an Android device is Lusor Launcher. Install it and add the device to your workspace as in [Connect your Android phone](/help/connect-your-android). Lusor Launcher needs Android 12 or later; the run's system image is Android 13. The benchmark run did not use Lusor Launcher.
+
+Once connected, the device appears in `GET /v1/devices` with `tier` set to `byod`. See [Phones overview](/phones/overview).
+
+## 3. Set up the agent
+
+The score comes from the Lusor Harness, Lusor's production agent, at the build in production on 9 November 2026. The agent you run today is a later build, so your results can differ. The open-source release of the harness has not been benchmarked.
+
+What the run's agent had:
+
+- **Model.** DeepSeek V4.1 Flash, at low reasoning effort, chose every action. Its model id is `deepseek/deepseek-flash`. See [Choose a model](/agents/choose-a-model). Reasoning effort is set per workspace in the Lusor app, under **Settings › Models**. An agent created without `model` gets the workspace's default model and effort.
+- **Check models.** Lusor's small check models verified lists and saved changes. Their cost is part of the run's cost.
+- **A new agent per task.** Each task ran in a new session with a new agent. See [Create an agent](/agents/create-an-agent).
+- **No memory.** The agent's memory was replaced by a stand-in that stores nothing.
+- **Skills.** The app-skill catalog that shipped with that build: nine skills. Six were written for AndroidWorld's test apps and are published in [skills/](https://github.com/lusor-ai/androidworld/tree/main/skills). The agent opened a skill when its description matched the task. No skill was attached to a task.
+- **Screen-mapping tool.** A tool from Lusor's hosted service that maps an app's screens. It was called in 37 of the 116 tasks and shows as `map_app` in `steps.json`.
+
+The six skills, and changes to the agent's general guidelines and tools, came from reviewing earlier AndroidWorld runs. Those earlier runs are not part of the score.
+
+## 4. Run each task
+
+For each of the 116 tasks:
+
+<Steps>
+  <Step title="Generate the task">
+    AndroidWorld generates each task's parameters from a seed. The run used seed 42, one instance per task.
+  </Step>
+  <Step title="Reset the phone">
+    Before every task, the run reset the emulator's apps, files, contacts, messages, calendar, media and system settings to a clean snapshot, then checked them against a fingerprint of the clean copy. All 116 checks matched. The reset also set Markor's new-file extension back to its default and cleared OsmAnd's favourites, tracks and search history.
+  </Step>
+  <Step title="Send the goal as one turn">
+    The prompt is the task's goal, followed by the same two sentences on every task:
+
+    ```text
+    If the task asks a question, return exactly one row whose column "answer" holds only the answer.
+    No human is available during this task; if blocked, try alternatives, then finish with done() and report the blocker.
+    ```
+
+    The first tells the agent where to put an answer in Lusor's output. The second replaces asking a person, which the benchmark can't answer. Send the prompt with [Send a turn](/agents/send-a-turn). The `goal` in each task's [task.json](https://github.com/lusor-ai/androidworld/tree/main/data) is the exact goal text the agent was given.
+  </Step>
+  <Step title="Wait for the session to finish">
+    The run checked the session's status every 3 seconds. See [Follow a session](/agents/follow-a-session).
+  </Step>
+  <Step title="Grade the final phone state">
+    Grade it with both graders, below.
+  </Step>
+</Steps>
+
+Run each task once. The run did not rerun any task.
+
+## 5. Grade with both graders
+
+| Grader | Commit | How the run used it | Result |
+| --- | --- | --- | --- |
+| Mobilerun's fork of the grader, [droidrun/android-world](https://github.com/droidrun/android-world/tree/c5467e6) | `c5467e6` | Graded each task live. This is the score Lusor reports. | 116 / 116 |
+| Google's original grader, [google-research/android_world](https://github.com/google-research/android_world/tree/30583e2) | `30583e2` | Re-graded the same final phone states afterwards, unmodified. | 114 / 116 |
+
+The fork fixes setup and grading bugs in the original. Its changes are listed in [docs/benchmark-fixes.md](https://github.com/droidrun/android-world/blob/c5467e6/docs/benchmark-fixes.md). It also rewords three task goals: the Markor note-and-SMS goal and two date goals. The run gave the agent the fork's wording.
+
+[AndroidWorld results](/benchmarks/androidworld-results#where-the-graders-differ) explains the two tasks the graders disagree on.
+
+## Settings the run used
+
+| Setting | Value |
+| --- | --- |
+| Attempts | One per task (pass@1). No task was rerun. |
+| Time limit | 30 minutes per session |
+| Model-cost cap | $0.60 per session, set for this run. Production's cap is higher. |
+| Step budget | Not enforced. AndroidWorld sets one per task: 10 × the task's complexity. |
+| Task seed | 42, one instance per task |
+
+A session ended when the agent finished, after 30 minutes, or at the cost cap. No session reached either limit: the longest took 354 s and the most expensive cost $0.158.
+
+Because the step budget was not enforced, 22 of the 116 tasks used more device actions than their budget. All 22 passed. Mobilerun's published run stayed within the budget on every task. [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) and [comparison/step-budget.json](https://github.com/lusor-ai/androidworld/blob/main/comparison/step-budget.json) list each task's budget and its action count.
+
+## How time and cost were measured
+
+- **Time per task:** from the request that started the agent's session to the first status check that found it finished. It includes the session's start-up, every model call, phone action and check. It excludes task setup, the reset and grading.
+- **Cost:** the cost the model provider reported for each request, for the model choosing actions and for Lusor's check models. Prompt caching applied, as it does in production. Grading uses no model. Emulator and server time are not included.
+
+## Compare with Lusor's run
+
+The repo has every task's record:
+
+| File | What it holds |
+| --- | --- |
+| [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) | One row per task: both grader results, time, cost, tool calls, any note, the step budget and the device actions. |
+| [data/\<task\>/task.json](https://github.com/lusor-ai/androidworld/tree/main/data) | The goal, both grader results, time, cost, tool calls, the agent's final summary and the skills it opened. |
+| [data/\<task\>/steps.json](https://github.com/lusor-ai/androidworld/tree/main/data) | Each step's tool, its start and end in seconds from the start of the video, whether it succeeded, and the agent's note. |
+| [actions/\<task\>/actions.json](https://github.com/lusor-ai/androidworld/tree/main/actions) | Each step's arguments as the agent sent them, matched to `steps.json`. |
+
+To check the data files against the published checksums, from the repo root:
+
+```bash
+cd data && sha256sum -c --ignore-missing SHA256SUMS
+```

@@ -1,0 +1,298 @@
+---
+title: "Changelog"
+description: "New features and changes in the Lusor app, the API, Lusor Phones and the Lusor Mac app."
+rss: true
+---
+
+<Update label="December 4, 2026" description="December 2–4" tags={["App data", "API", "Agents", "Lusor Phone", "Lusor Mac app", "Android"]} rss={{ title: "December 4, 2026", description: "A spending cap that covers an agent task's whole bill, short live view links, agents that stay out of apps their task didn't open, Lusor Phones located in the city you pick, and Developer Mode turned on for you from the Mac app.", date: "2026-12-04" }}>
+## App data
+
+**`maxCredits` on an agent task now caps its whole bill: AI, Lusor Phone minutes and recording minutes together, across every turn, including the turns after you answer the agent's question.** See [Agent](/app-data/agent).
+
+- `liveViewUrl` is now a short link, `https://app.lusor.ai/live/<id>`. Links you already have keep working until they expire.
+- `freshLaunch: true` on `POST /v1/scrape` and `POST /v1/interact` stops the app and launches it cold, instead of backing out from wherever it was left.
+- `haltOnInterruption: true` on `POST /v1/interact` and `POST /v1/interact/{id}` stops at the first popup, sheet, passcode or Face ID prompt instead of closing it.
+- Fix: a `liveViewUrl` opened as the run starts waits for the video instead of closing.
+
+## Agents
+
+**On your own Android, the agent no longer taps, types or swipes in an app its task didn't open, such as the app you sent the task from.**
+
+- Name an app in your task and the agent can work in it even when it's already open.
+- On your own Android, the agent never types or taps on the lock screen, and a run that starts on a locked phone asks you to unlock it right away.
+- With no phone connected, the agent says so and points you to **Add phone** on the Phones page.
+- A new agent in a workspace with one phone gets that phone when you don't choose one.
+- Fix: pairing an iPhone attaches it to your workspace's agent that has no phone, as Android phones already were.
+- Fix: when the value you ask for isn't on screen, the agent says so after one look instead of re-reading until it runs out of credits.
+- Fix: on Android, the agent sets a slider such as media volume or brightness to the level you ask in one move.
+- Fix: a retried fill replaces the field's text instead of adding to it.
+- Fix: a run on your own Android keeps going from the screen's layout when its screen video drops or never starts, instead of failing.
+- Fix: on iOS 27 with no computer, your iPhone stays awake during an agent run, so a short Auto-Lock no longer stalls it.
+
+## Lusor Phones
+
+**A Lusor Phone's GPS and time zone now sit in the city you picked for its Lusor Internet, and stay there until you pick another.**
+
+- City lists mark a city with few IP addresses **Few IPs**, and picking one warns that the phone may share an IP with other customers.
+- **Phone settings** shows **Not connecting** when a phone's Lusor Internet isn't connecting, and warns when the city and network you picked have nothing available right now.
+- Fix: a Lusor Phone that stops taking taps restarts once by itself, and the run carries on.
+- Fix: a refused location update is retried, instead of leaving the phone on a stale location until its next IP change.
+
+## API
+
+- `GET …/devices/{deviceId}/apps` lists the apps installed on your own iPhone, with each app's name and version where the phone reports it, as it already did on Android.
+- Fix: an API key bound to a workspace sees only that workspace on every list, and `GET /v1/workspaces` no longer answers it with an empty list.
+
+## Lusor Mac app
+
+**iPhone setup reveals the hidden Developer Mode switch over USB and can turn it on for you.**
+
+- Fix: your iPhone's live view and run video come back by themselves after your Mac sleeps or the connection drops, without restarting Lusor.
+- Fix: two Macs can pair the same iPhone without one of them losing its pairing.
+- Fix: a Mac-connected iPhone stays awake through a brief Wi-Fi drop during a run.
+- Fix: reading the iPhone's clipboard after copying rich text, such as from Notes, no longer disconnects the phone.
+
+## Your own Android phone
+
+- Fix: opening Lusor while the phone reconnects no longer crashes when battery optimisation is already off.
+- Fix: turning off Developer options or Wireless debugging no longer disconnects the phone: it moves to the Lusor app's accessibility service within seconds.
+</Update>
+
+<Update label="December 1, 2026" description="Week of November 24" tags={["App", "API", "App data", "MCP", "iPhone"]} rss={{ title: "Week of November 24, 2026", description: "The Lusor iPhone app in public beta, report an issue from your AI app, the element tree on your own iPhone, a stricter scrape, and Join cards for pending invitations.", date: "2026-12-01" }}>
+## iPhone app
+
+- **Public beta on TestFlight:** The Lusor iPhone app is in public beta. Open [the TestFlight link](https://testflight.apple.com/join/uk1zgamU) on your iPhone to install it, no invite needed. It needs iOS 17 or later. Chat with and manage your workspace's agents from it, and on iOS 27 let them use the iPhone over Wi-Fi with no computer. On iOS 17–26, connect the iPhone through the Lusor Mac app. See [Install the Lusor iPhone app](/help/install-the-iphone-app).
+
+## MCP
+
+- **Report an issue:** The `report_issue` tool reports a bug or suggests a feature as a public issue in [lusor-ai/lusor](https://github.com/lusor-ai/lusor), or reports an account problem as a private support ticket. Emails, phone numbers and codes are removed, and you see the exact text before anything is sent. It works when you sign in with Lusor, ChatGPT included, and with an API key. See [Connect](/connect).
+
+## API
+
+- **Your own iPhone in direct control:** `GET …/state` returns your own iPhone's numbered element tree, and `tap` with an `index` taps an element from it, the same calls as on a Lusor Phone. A `capture` that asks for the element tree returns it. See [Direct control](/phones/direct-control#your-own-iphone).
+
+- **New agents' model:** An agent created without `model` starts on your workspace's default model, or `openai/gpt-6.1-sol` if none is set. `auto` still means `deepseek/deepseek-flash`. A model your workspace has turned off returns `400 model_hidden`. See [Choose a model](/agents/choose-a-model).
+
+## App data
+
+- **Interact:** `POST /v1/interact/{id}` keeps working on the screen a scrape or agent task ended on. Send the next instruction as a `prompt`, read the answer with `GET /v1/interact/{id}`, and stop with `POST /v1/interact/{id}/stop`. Interact methods aren't in the published SDKs yet. See [Interact](/app-data/interact).
+
+- **Nested JSON in scrape:** A scrape `json` schema can now hold nested objects and arrays. An array's items are the page's rows, and every value is still checked against the screen. See [Scrape](/app-data/scrape).
+
+- **Scrape refuses `actions`:** A scrape request that includes `actions` now answers `400 bad_request` before anything runs. To tap, type or move around an app, use [Agent](/app-data/agent). See [Scrape](/app-data/scrape).
+
+## App
+
+- **Pending invitations:** If you sign in without opening your invitation link, the app shows a **Join** card for each workspace that invited you.
+</Update>
+
+<Update label="November 24, 2026" description="Week of November 17" tags={["App", "API", "App data", "Agents", "MCP", "Lusor Phone"]} rss={{ title: "Week of November 17, 2026", description: "Scrape, Map and Agent for phone app data, agent turns that always queue, Lusor in ChatGPT's app directory, and a city for rotating Lusor Internet.", date: "2026-11-24" }}>
+## App data
+
+- **Scrape:** `POST /v1/scrape` opens an app on a phone, follows an `app://` address such as `app://settings/general/about` to one screen, and returns it as Markdown, the fields you ask for as JSON, and screenshots. It scrolls to read the whole page. See [Scrape](/app-data/scrape).
+- **Map:** `POST /v1/map` lists the screens Lusor already knows in an app as `app://` addresses you can scrape. It answers at once from your workspace's earlier runs and holds no phone. See [Map](/app-data/map).
+- **Agent:** `POST /v1/agent` runs a task on a phone from one prompt and returns the answer as text, or as the object your JSON Schema describes. Set `maxCredits` to cap what a run may spend. See [Agent](/app-data/agent).
+- **Watch, queue and retry:** Agent and scrape tasks return a `liveViewUrl`, a watch-only link you can open or embed with no Lusor login. A task sent to a busy phone waits for it instead of failing. Send an `Idempotency-Key` to retry without starting a second task.
+
+## Agents
+
+- **Turns always queue:** `POST /v1/agents/{id}/turns` now always answers `queued: true`, with `deviceId: null` and `recording: false`. The turn starts when the agent has finished its earlier turns, and the agent does its phone work in separate sessions, which are recorded and wait if the phone is busy. Poll `GET /v1/sessions/{sessionId}/status` to follow it. See [Send a turn](/agents/send-a-turn).
+- **The next task is a new turn:** A follow-up message to a turn's session answers `409`. Send the agent a new turn instead. It keeps the context of its earlier turns. Follow-up messages still continue sessions started without an agent. See [Follow-up messages](/agents/follow-up-messages).
+- **Answering through the API:** Answering a question through the API applies to sessions started without an agent. A password or code question from an agent's work on the phone is answered in the Lusor app. See [Answer the agent](/agents/answer-the-agent).
+
+## MCP
+
+- **Lusor in ChatGPT:** Install Lusor from ChatGPT's app directory, select **Connect** and sign in to Lusor. See [ChatGPT](/connect/chatgpt).
+- **Connect a phone from your AI app:** Ask *"Help me connect my phone to Lusor."* The `connect_phone` tool shows the steps to connect your own iPhone or Android and reports when it is connected.
+
+## Lusor Phones
+
+- **City for rotating Lusor Internet:** After you pick a state, pick a city for a phone's rotating connection in **Phone settings → Internet & Location**.
+- **New IP automatically:** Choose how often a rotating connection gets a new IP, or **Only when I ask**.
+
+## App
+
+- **Contact support:** Send the support team a message from **Settings → Contact support**.
+</Update>
+
+<Update label="November 17, 2026" description="Week of November 10" tags={["App", "API", "MCP", "Lusor Phone"]} rss={{ title: "Week of November 10, 2026", description: "Saved secrets for API runs, safe retries for direct control, named MCP tools, Bring your own proxy, and more control over rotating Lusor Internet.", date: "2026-11-17" }}>
+## API
+
+- **Use saved secrets:** Name the Vault secrets a run may use in `secrets` when you create a session, for example `["gmail.username", "gmail.password"]`. The agent types them on the phone without the model seeing the values. List the names with `GET /v1/workspaces/{workspaceId}/vault`. See [Use saved secrets](/agents/answer-the-agent#use-saved-secrets).
+- **`secret_required`:** A run that needs a password or code it was not given now ends `failed` with the error `secret_required:<name>` instead of `credential_required:<name>`.
+- **Safe retries for direct control:** Send an `Idempotency-Key` header with a tap, swipe or other action. A repeat with the same key returns the first result with `Idempotent-Replayed: true`, without acting again or using Lusor Phone minutes. See [Direct control](/phones/direct-control).
+
+## MCP
+
+- **Named tools:** AI apps get tools for your phones and their tasks: `list_phones`, `run_task`, `get_task`, `reply_to_task`, `stop_task`, `get_screenshot`, `get_screen_state`, `phone_action` and more. A connection that uses an API key also gets `search` and `execute` for any documented `/v1` operation. See [Connect](/connect).
+- **More AI apps:** Connect Lusor to [Perplexity](/connect/perplexity), [OpenCode](/connect/opencode) and [Factory Droid](/connect/droid).
+
+## Lusor Phones
+
+- **Bring your own proxy:** Choose a saved proxy in a Lusor Phone's Internet setting, or when you add a phone. Traffic through your own proxy doesn't use your Lusor Internet data. See [Plans and credits](/help/plans-and-credits).
+- **State for rotating Lusor Internet:** Pick a state for a phone's rotating connection in **Phone settings → Internet & Location**.
+- **Get a new IP:** A phone on rotating Lusor Internet gets a new IP in the same location when you select **Get a new IP**.
+- **Check public IP and location:** The phone shows its connection status, and **Check public IP and location** shows the IP and place the phone is using now.
+
+## App
+
+- **Filter and sort agents:** Filter and sort the agents in the sidebar.
+- **On your phone:** The app fits a phone's screen, including the chat, Replay, Sheets, Vault, Inbox, Internet and agent profiles.
+</Update>
+
+<Update label="November 10, 2026" description="Week of November 3" tags={["App", "Android", "Recordings"]} rss={{ title: "Week of November 3, 2026", description: "Connect your own Android phone with Lusor Launcher, and a Grid layout for replay.", date: "2026-11-10" }}>
+## Your own Android phone
+
+- **Connect your Android phone:** Choose **Add phone → Personal Android** on the Phones page, install Lusor Launcher from **lusor.ai/android**, and enter its sign-in code. Agents in your workspace can then use the phone. It uses no Lusor Phone minutes. See [Connect your Android phone](/help/connect-your-android).
+- **Locked phone:** Live view of your Android phone pauses while it is locked and resumes when it is unlocked.
+- **Updates:** Lusor Launcher shows an **Update available** notification and an **Update now** button when a new version is ready.
+- **Remove it:** Choose **Remove phone…** in the phone menu on the Phones page, or tap **Remove this phone** in Lusor Launcher on the phone. See [Connect your Android phone](/help/connect-your-android).
+
+## Recordings and replay
+
+- **Grid layout:** Switch replay between **Map** and **Grid**. Grid puts the timeline and the results on the left and the phone on the right. Replay remembers your choice.
+</Update>
+
+<Update label="November 2, 2026" description="Week of October 27" tags={["App", "API", "Agents", "Recordings"]} rss={{ title: "Week of October 27, 2026", description: "Double-check work, long lists on Android and iPhone, the replay canvas, the phone's own clock, and shorter session IDs.", date: "2026-11-02" }}>
+## Agents
+
+- **Double-check work:** A new setting on each agent, and a per-message switch in the composer. When it is on, the agent reads a saved item back once, recounts a list it changed, and re-reads the final screen before it finishes. It is off by default, so the agent trusts the screen its own change returns to and finishes sooner.
+- **Long lists:** Agents read a long list in an app to the end, then open each item in turn, on Android and on iPhone. The run view shows this as one step with a row for each item, the item's title and its own counter.
+- **The phone's own clock:** Agents read the phone's local date, time and time zone once per session, and resolve words like "yesterday" or "last Friday" against it.
+
+## Recordings and replay
+
+- **Replay canvas:** Replay groups a run's steps by the screen they happened on, with a floating timeline and a Map view. Open a session from the new sessions list, page through steps, and use **Share** to send a step into the agent's chat.
+
+## API
+
+- **Shorter session IDs:** New sessions get an ID without the `mobile_use_` prefix. IDs that already have the prefix keep working everywhere.
+
+## App
+
+- **Mac app download:** The Mac app download in the app now says it requires a Mac with Apple silicon.
+</Update>
+
+<Update label="October 26, 2026" description="Week of October 20" tags={["App", "API", "Billing", "Models", "Lusor Phone", "iPhone"]} rss={{ title: "Week of October 20, 2026", description: "Named models and a model picker, a per-run spend cap, Persistent IPs for your account, Sheets for agents, and a new replay page.", date: "2026-10-26" }}>
+## Models
+
+- **Named models:** The Auto, Fast and High presets are gone. Pick a named model from several providers in the new model picker. It shows each model's estimated cost per task in credits and lets you set its reasoning effort. You can also change the agent's model from the composer.
+- **New default:** New agents run `deepseek/deepseek-flash`. In the API, the `model` field takes a provider-qualified model ID, and `auto` is an alias for the default model. See [Choose a model](/agents/choose-a-model).
+
+## Billing
+
+- **Run spend cap:** A run now stops when its model cost reaches the workspace's credit balance at the time the run started. It ends `failed` with the error `credits_exhausted`. Upgrade your plan or buy a credit pack, then continue the session. See [Errors](/billing/errors).
+
+## Lusor Phones
+
+- **Persistent IPs for your account:** Buy a Persistent IP, assign an IP you already own to a phone, and cancel an IP at the end of its term, from **Phone settings → IP Address & Location**.
+- **Phone settings:** One settings window per phone, with its Internet, location and the agents assigned to it.
+- **IP location:** When you add a phone, the location list shows every country its connection type can use, with search. The API lists them at `GET /v1/workspaces/{workspaceId}/internet/locations`.
+
+## App
+
+- **Replay page:** Replay has its own page with a waterfall timeline, a playhead you can drag, and the step JSON beside it. Export a run's results as CSV, TSV, JSON or Markdown, and save a single frame as an image.
+- **Mentions:** Type `@` in the composer to apply a skill to that message, or to point the agent at one of your Sheets.
+- **Credits chart:** Hover a day on the Credits chart to see that day's usage.
+- **Settings:** API keys and Members now live in Settings. The API keys list shows each key's prefix.
+
+## Agents
+
+- **Sheets:** Agents can list your Sheets, read them, and add rows to them.
+
+## iPhone
+
+- **Vault typing on iPhone:** Agents can type a saved Vault secret on an iPhone. The value is masked in the run's screen reads and events.
+- **Connection route:** Each iPhone row in the app shows whether it is connected over USB or Wi-Fi.
+- **Signed-out Mac app:** The Phones page tells you when the Mac app is signed out and offers **Sign in again**.
+
+## API
+
+- **Removed:** The advisory phone-number association endpoints under `/v1/workspaces/{workspaceId}/numbers/{phoneNumberId}/associations` are retired.
+</Update>
+
+<Update label="October 19, 2026" description="Week of October 13" tags={["App", "API", "Lusor Phone", "Inbox"]} rss={{ title: "Week of October 13, 2026", description: "Persistent IP replacement, one Add phone window, Inbox, a command palette, phone renaming and more API routes in the reference.", date: "2026-10-19" }}>
+## App
+
+- **New look:** The app has a new design across Phones, Sheets, Skills, Vault, Inbox, Internet and Settings.
+- **Command palette:** Press <kbd>⌘</kbd> <kbd>K</kbd> (<kbd>Ctrl</kbd> <kbd>K</kbd> on Windows and Linux) to search and run commands.
+- **Inbox:** Email addresses and phone numbers share one Inbox page. Each paid Lusor Phone includes one email address, and agents can read the mail that arrives at the workspace's addresses.
+
+## Lusor Phones
+
+- **Add phone:** One **Add phone** window on the Phones page covers every way to add a phone.
+- **Replace a Persistent IP:** Replace a phone's Persistent IP from the Internet menu or the phone menu. A replacement costs $10.
+- **Rename a phone:** Rename a phone from the Phones menu or the agent profile.
+- **Phones page:** Filter by Android or iPhone, and download the list as CSV.
+- **Phone limit on iPhone:** An iPhone over your plan's phone limit shows an upgrade notice instead of a retry message.
+
+## API
+
+- **Secrets in API runs:** A run started with an API key that needs a secret (a password or a one-time code) now ends `failed` with the error `credential_required:<name>` instead of waiting. See [Answer the agent](/agents/answer-the-agent).
+- **More routes in the reference:** The API reference now documents more of the routes an API key can call, including the app catalog, the workspace's primary agent, phone occupancy, wipe-and-reset progress, a phone's static IP and Internet exit, and cancelling a queued turn.
+- **Billing previews:** Deploy previews take a `quantity` and return the subtotal, tax and any discount today and at renewal.
+</Update>
+
+<Update label="October 12, 2026" description="Week of October 6" tags={["App", "API", "Billing", "Lusor Phone", "iPhone", "Lusor Mac app"]} rss={{ title: "Week of October 6, 2026", description: "Add and remove Lusor Phones from the API and the app, phone location and language controls, connectors, and several iPhones per Mac.", date: "2026-10-12" }}>
+## API
+
+- **Add and remove Lusor Phones:** Quote and deploy Lusor Phones with `POST /v1/workspaces/{workspaceId}/devices/deploy/preview` and `/deploy`. Remove one with `.../devices/{deviceId}/remove/preview` and `/remove`. See [Add and remove phones](/phones/add-and-remove).
+- **Location and time zone:** Set, read or clear a Lusor Phone's GPS location and time zone at `.../devices/{deviceId}/geo`. See [Location and time zone](/phones/location-and-timezone).
+- **Language and advertising ID:** Set a Lusor Phone's language at `.../devices/{deviceId}/language`, and reset its advertising ID at `.../devices/{deviceId}/advertising-id/reset`.
+- **Sessions:** The API reference now documents the session recording, replay, follow-up (`/continue`), question answering (`/hitl`) and live view routes.
+
+## Billing
+
+- **Direct control uses phone minutes:** Driving a Lusor Phone yourself through the API (taps, swipes, typing, screenshots, screen reads and app commands) now uses Lusor Phone minutes, the same as an agent run. Time an agent run already covers is not counted twice. Your own phones are not metered. See [Credits and minutes](/billing/credits-and-minutes).
+
+## App
+
+- **Add or remove a Lusor Phone:** Add another Lusor Phone or remove one from the Phones page.
+- **Remove an iPhone:** Remove an iPhone you added, which frees its phone slot.
+- **Connectors:** An admin connects an account such as GitHub, Linear, Gmail or another Google app under **Settings → Connectors**. Everyone in the workspace can use it, and each agent gets it only when you switch it on for that agent.
+- **Answer buttons:** When an agent asks you a question, it can offer two to four answers as buttons.
+- **New workspace:** **Create workspace** now creates a separate organization with its own billing. It starts on the Free plan.
+- **Apps:** Uninstall or reinstall an app from the Installed menu.
+
+## Live view
+
+- **Lower latency:** Live view of a Lusor Phone uses a faster streaming connection, and falls back automatically when it can't connect.
+- **Hidden tabs:** Live view keeps the stream open for five minutes while its tab is hidden.
+- **iPhone:** Live view of an iPhone supports typing, holding and dragging.
+
+## Lusor Mac app
+
+- **Several iPhones:** One Mac can run several iPhones at once. **Find iPhones** lists every iPhone it sees, and you set them up one at a time from a queue.
+- **iPhone gestures:** Agents can double tap and long press on an iPhone.
+</Update>
+
+<Update label="October 5, 2026" description="October 1 to 5" tags={["App", "Recordings", "Billing", "Lusor Phone", "iPhone", "Lusor Mac app"]} rss={{ title: "October 1 to 5, 2026", description: "Every session recorded, live view on every plan, Persistent IPs by default, routines, wipe and reset, member invitations and Wi-Fi for iPhones.", date: "2026-10-05" }}>
+## Recordings and live view
+
+- **Every session is recorded:** Sessions are recorded on every plan.
+- **Free plan replay:** On the Free plan, you can replay a session, including its video, within your plan's history window. Past the window, the replay and recording routes answer `402` with `reason: "history_window"`. See [Recordings and replay](/agents/recordings-and-replay).
+- **Live view on every plan:** Watching a phone live does not use recording minutes.
+- **Keyboard in live view:** Type into the phone from your computer's keyboard, including Enter, Backspace and paste.
+
+## Lusor Phones
+
+- **Persistent IP by default:** A new Lusor Phone gets a Persistent IP, a static IP that stays the same. In the phone's settings you can switch it to a rotating Home or Mobile IP instead.
+- **Wipe & reset:** Reset a Lusor Phone to a clean state from the app.
+
+## Agents
+
+- **Routines:** Save a prompt on an agent's profile and have the agent run it on its phone every few minutes, hours or days. The number of routines depends on your plan.
+- **Results in the thread:** A run's results card stays in the chat. Save the rows to a Sheet, open the Sheet, or download or copy them.
+
+## Billing and workspace
+
+- **Overages defaults:** Overages start off on the Free plan and on for paid plans. A choice you make yourself always wins.
+- **Invite members:** Invite people to your workspace and see who has not accepted yet.
+
+## Lusor Mac app and iPhone
+
+- **Wi-Fi after setup:** After the first setup over a cable, the Mac app reaches your iPhone over Wi-Fi.
+- **Start over or move an iPhone:** The setup page can start setup over, or move an iPhone that belongs to another workspace into this one.
+- **Why an iPhone is unavailable:** The app shows the reason when an iPhone can't be used.
+- **iPhone recording and live view:** iPhone sessions record and stream from the iPhone's own screen broadcast, with screenshots as a fallback.
+</Update>

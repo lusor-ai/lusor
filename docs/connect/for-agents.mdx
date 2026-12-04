@@ -1,0 +1,37 @@
+---
+title: "Docs for AI agents"
+description: "Point a coding agent or AI app at the Lusor docs and API spec in a form it can read."
+---
+
+AI agents read these docs best as plain text. Every page and the API spec are available that way.
+
+| What | Where |
+| --- | --- |
+| An index of every docs page | `https://docs.lusor.ai/llms.txt` |
+| The full text of the docs in one file | `https://docs.lusor.ai/llms-full.txt` |
+| Any single page as Markdown | Add `.md` to the page's address, for example `https://docs.lusor.ai/quickstart.md` |
+| The API spec (OpenAPI) | `https://api.lusor.ai/openapi.yaml` |
+
+On any page, the menu at the top offers **Copy page** as Markdown, and opening the page in ChatGPT or Claude.
+
+## Set up Lusor with a coding agent
+
+Paste this prompt into Claude Code, Codex, Cursor or another coding agent:
+
+```text Setup prompt
+Connect this agent to Lusor so it can use my phones.
+
+1. Read https://docs.lusor.ai/llms.txt to learn what Lusor does.
+2. Add the Lusor MCP server, https://mcp.lusor.ai/mcp, using this agent's own
+   command or config for remote MCP servers over HTTP. The setup pages for each
+   app are listed under "Build with AI" in that index.
+3. Start the Lusor sign-in and tell me when to finish it in my browser.
+4. When connected, list my Lusor phones to confirm it works.
+```
+
+The agent can also call the API directly with a workspace API key. See [Authentication](/authentication) and the [Quickstart](/quickstart).
+
+## Two ways in
+
+- **MCP server.** The app or agent gets Lusor's phone and task tools and signs in with your Lusor account. See [Connect an AI app](/connect).
+- **API.** Your own code calls `https://api.lusor.ai/v1` with an API key. Use this to build Lusor into a product or a script.

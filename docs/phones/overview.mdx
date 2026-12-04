@@ -1,0 +1,113 @@
+---
+title: "Phones overview"
+description: "The two kinds of phone in a workspace, how to list them, and how to see which agent is using one."
+---
+
+A **phone** is a device in your workspace that an agent, or your own code, can operate. There are two kinds.
+
+| Kind | What it is | How it joins your workspace |
+| --- | --- | --- |
+| **Your own phone** | An iPhone you own, connected through the Lusor iPhone app on iOS 27 or the Lusor Mac app, or an Android phone you own, connected through the Lusor Launcher app on the phone. It never uses Lusor Phone minutes. | Set up an iPhone on iOS 27 in the Lusor iPhone app. Add other phones from the **Phones** page in the [Lusor app](https://app.lusor.ai). See [Install the iPhone app](/help/install-the-iphone-app), [Connect your iPhone](/help/connect-your-iphone) or [Connect your Android phone](/help/connect-your-android). |
+| **Lusor Phone** | A cloud phone that Lusor runs for you, with its own Internet connection. | Add it from the **Phones** page in the app, or with the API. See [Add and remove Lusor Phones](/phones/add-and-remove). |
+
+Every phone path in the API uses your workspace id and the phone's id:
+
+```
+https://api.lusor.ai/v1/workspaces/{workspaceId}/devices/{deviceId}/…
+```
+
+Your workspace id is the `workspaceId` field of any agent (`GET /v1/agents`). Phone ids come from the list below.
+
+## List phones
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/devices \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, requests
+
+r = requests.get(
+    "https://api.lusor.ai/v1/devices",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+)
+for phone in r.json()["data"]:
+    print(phone["id"], phone["name"], phone["connected"])
+```
+
+```javascript Node.js
+const r = await fetch("https://api.lusor.ai/v1/devices", {
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY },
+});
+const { data } = await r.json();
+for (const phone of data) console.log(phone.id, phone.name, phone.connected);
+```
+
+</CodeGroup>
+
+`GET /v1/devices` lists every phone in the API key's workspace, including offline ones. `GET /v1/workspaces/{workspaceId}/devices` returns the same list for an explicit workspace.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | The phone's id, used in every phone path. |
+| `name` | Display name. While the phone is offline, its last-known name or its id. |
+| `connected` | Whether the phone is connected to Lusor right now. Actions on a disconnected phone fail. |
+| `tier` | `cloud_managed` for a Lusor Phone, `byod` for your own phone. |
+| `planId` | `personal` for your own phone. `virtual` or `glass` for a Lusor Phone. `unknown` for older phones without a recorded plan. |
+| `platform` | The phone's operating system, when known. |
+| `pairedAt` | When the phone joined the workspace. |
+| `androidVersion`, `apiLevel`, `appVersion`, `connectedAt`, `lastSeen` | Live details, present only while the phone is connected. |
+| `occupancy` | Which agents are using, waiting for, or attached to the phone. Same shape as the occupancy endpoint below. |
+
+## See who is using a phone
+
+A phone runs one session at a time. Further agent turns for it wait in a queue, oldest first.
+
+```bash
+curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/occupancy \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+| Field | Meaning |
+| --- | --- |
+| `active` | The run holding the phone now, with `sessionId`, `startedAt` and the agent's `agentId`, `agentName` and `agentColor`. `null` when the phone is idle. `agentId` is `null` for a run started without an agent. |
+| `queue` | Agent turns waiting for the phone, oldest first, each with its `sessionId` and `queuedAt`. |
+| `assigned` | The agents attached to the phone. |
+
+## Use a phone
+
+- **With an agent.** Attach the phone to an agent, then send it turns. See [Send a turn](/agents/send-a-turn) and [Follow a session](/agents/follow-a-session).
+- **Directly.** Read the screen and send taps, swipes and text yourself. See [Direct control](/phones/direct-control).
+
+<CardGroup cols={2}>
+  <Card title="Direct control" icon="hand-pointer" href="/phones/direct-control">
+    Read the screen and act on it one step at a time.
+  </Card>
+  <Card title="Chains and capture" icon="link" href="/phones/chains-and-capture">
+    Run several actions in one request and get the screen back.
+  </Card>
+  <Card title="Live view" icon="video" href="/phones/live-view">
+    Stream your own phone's screen to your app.
+  </Card>
+  <Card title="Add and remove" icon="plus" href="/phones/add-and-remove">
+    Add and remove Lusor Phones with a price preview.
+  </Card>
+  <Card title="Location and timezone" icon="location-dot" href="/phones/location-and-timezone">
+    Set the GPS location and timezone a Lusor Phone reports.
+  </Card>
+  <Card title="Language and identity" icon="id-card" href="/phones/language-and-identity">
+    Change a Lusor Phone's language, identity and advertising ID.
+  </Card>
+  <Card title="Internet and static IP" icon="globe" href="/phones/internet-and-static-ip">
+    Read where a Lusor Phone's traffic exits and its static IP.
+  </Card>
+  <Card title="Shell" icon="terminal" href="/phones/shell">
+    Run a restricted shell command on a Lusor Phone.
+  </Card>
+  <Card title="Phone numbers and email" icon="envelope" href="/phones/phone-numbers-and-email">
+    Read your workspace's SMS and Agent Mail.
+  </Card>
+</CardGroup>

@@ -1,0 +1,73 @@
+---
+title: "Let an AI agent use your phone"
+description: "Let ChatGPT, Claude, Cursor or your own code use your own iPhone or Android phone with Lusor. Connect the phone, add the Lusor MCP server, and give the agent a task."
+---
+
+Lusor lets an AI agent, such as ChatGPT, Claude, Cursor or your own code, use your own iPhone or Android phone. The agent sees the screen, taps, types, opens apps and finishes the task you give it. Lusor records every task the agent runs, so you can check what it did.
+
+## Connect your phone
+
+**iPhone.** On iOS 27, install the [Lusor iPhone app](/help/install-the-iphone-app). It works over Wi-Fi with no computer. On earlier iOS, your iPhone connects through the Lusor Mac app. You need a Mac with Apple silicon, Xcode with your Apple ID, a USB cable for the first connection, and iOS 16 or later.
+
+1. [Install the Lusor Mac app](/help/install-the-mac-app) and sign in.
+2. Plug in your iPhone, tap **Trust**, and turn on Developer Mode.
+3. Choose **Build and Install** to put the Lusor Link driver on the iPhone.
+
+After setup, the iPhone works over Wi-Fi on the same network as the Mac. See [Connect your iPhone](/help/connect-your-iphone).
+
+**Android.** Your Android phone connects through Lusor Launcher, an app on the phone. You need Android 12 or later, and no Mac or cable.
+
+1. In the [Lusor app](https://app.lusor.ai), open **Phones**, choose **Add phone**, then **Personal Android**.
+2. On the phone, open **lusor.ai/android** and install Lusor Launcher.
+3. Tap **Sign in** on the phone, then enter its code on your computer.
+4. Turn on the **Lusor agent** accessibility service.
+
+See [Connect your Android phone](/help/connect-your-android).
+
+## Connect your AI app
+
+Lusor runs a remote MCP server at:
+
+```
+https://mcp.lusor.ai/mcp
+```
+
+Add that URL to an AI app that supports custom MCP connectors, then sign in with your Lusor account. The app never sees a key. ChatGPT can also install Lusor from its app directory. See the steps for [Claude](/connect/claude), [ChatGPT](/connect/chatgpt), [Codex](/connect/codex), [Cursor](/connect/cursor), [Factory Droid](/connect/droid), [Grok](/connect/grok), [Hermes](/connect/hermes), [OpenCode](/connect/opencode), [Perplexity](/connect/perplexity) or [Pi](/connect/pi).
+
+Your own code uses an API key with the [Lusor API](/api-reference/introduction) to [send a task to an agent](/agents/send-a-turn), [control the phone directly](/phones/direct-control) or [get the answer as JSON](/app-data/agent).
+
+## What the agent can do
+
+When you sign in with Lusor, the AI app can:
+
+- List your phones and see whether each one is online or busy.
+- Show the steps to connect your iPhone or Android phone.
+- Start a task with a prompt, follow it, read the result, answer the agent's question, or stop it.
+- Take a screenshot and read the elements on the screen.
+- Tap, type, swipe, press a button or open an app.
+- Report a bug, suggest a feature, or open a private support ticket. You see the exact text before it is sent.
+
+See [Connect an AI app](/connect) for the tool names.
+
+## What stays with you
+
+- **Passwords and sign-in codes.** When the agent asks for one, you answer in the Lusor app. Lusor never accepts one through the API. See [Answer the agent](/agents/answer-the-agent#passwords-and-codes).
+- **Your account.** Billing, API keys and members stay in the Lusor app. An AI app connected over MCP can't change them.
+
+## Questions
+
+### Can ChatGPT control my iPhone?
+
+Yes. On iOS 27, the [Lusor iPhone app](/help/install-the-iphone-app) connects the iPhone over Wi-Fi with no computer. On earlier iOS, you need a Mac with Apple silicon. Your iPhone connects through the Lusor Mac app, which doesn't run on Intel Macs or Windows. Connect the iPhone, then add Lusor to ChatGPT from its app directory. ChatGPT can then see the screen, tap, type and run tasks on it. With the Mac app, keep the Mac on with Lusor open, and keep the iPhone unlocked.
+
+### Does it work with my own Android phone?
+
+Yes, on Android 12 or later, through Lusor Launcher. Once the phone shows **Ready for agents**, you can lock it and put it down.
+
+### Do I need a cloud phone?
+
+No. Agents use your own iPhone or Android phone. Lusor also runs cloud phones, called [Lusor Phones](/help/lusor-phones), that stay on so you can put your own phone down.
+
+### Is every action recorded?
+
+Every task an agent runs is recorded: your messages, the agent's steps, a screenshot of each step, and a video of the screen. If the phone cannot record, for example because it is locked, the replay says so. Watch it back with **Replay** in the Lusor app. See [Recordings and history](/help/recordings-and-history).

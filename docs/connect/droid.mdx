@@ -1,0 +1,53 @@
+---
+title: "Factory Droid"
+description: "Add Lusor to Factory Droid as a plugin or a remote MCP server."
+---
+
+<Steps>
+  <Step title="Install the Lusor plugin">
+    ```bash
+    droid plugin marketplace add lusor-ai/plugins
+    droid plugin install lusor@plugins
+    ```
+
+    Or add the server on its own:
+
+    ```bash
+    droid mcp add lusor https://mcp.lusor.ai/mcp --type http
+    ```
+  </Step>
+  <Step title="Sign in">
+    In Droid, run `/mcp`, select `lusor` and authenticate. Sign in to Lusor in your browser and choose your organization.
+  </Step>
+  <Step title="Try it">
+    `droid mcp list` shows `lusor` as connected. In a session, ask: *"List my Lusor phones."*
+  </Step>
+</Steps>
+
+## Share with your team
+
+To give everyone in a project Lusor, commit it to `.factory/mcp.json` in the project:
+
+```json .factory/mcp.json
+{
+  "mcpServers": {
+    "lusor": {
+      "type": "http",
+      "url": "https://mcp.lusor.ai/mcp"
+    }
+  }
+}
+```
+
+Each person signs in with their own Lusor account.
+
+## Use an API key instead
+
+```bash
+droid mcp add lusor https://mcp.lusor.ai/mcp --type http \
+  --header 'Authorization: Bearer ${LUSOR_API_KEY}' --no-oauth
+```
+
+Use a key from your workspace's **API keys** page in the Lusor app, and keep it in the `LUSOR_API_KEY` environment variable. The single quotes keep the key itself out of `~/.factory/mcp.json`: Droid reads the variable when it connects.
+
+See [Connect an AI app](/connect) for what Lusor allows over MCP.

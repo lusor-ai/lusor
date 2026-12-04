@@ -1,0 +1,33 @@
+---
+title: "Codex"
+description: "Add Lusor to the Codex CLI as a remote MCP server."
+---
+
+<Steps>
+  <Step title="Add the server">
+    ```bash
+    codex mcp add lusor --url https://mcp.lusor.ai/mcp
+    ```
+
+    This writes a `[mcp_servers.lusor]` entry to `~/.codex/config.toml`. Codex detects that Lusor uses sign-in and starts it right away.
+  </Step>
+  <Step title="Sign in">
+    Sign in to Lusor in the browser window and choose your organization. If you skipped it, run:
+
+    ```bash
+    codex mcp login lusor
+    ```
+  </Step>
+  <Step title="Try it">
+    Start `codex` and ask: *"List my Lusor phones."*
+  </Step>
+</Steps>
+
+## Use an API key instead
+
+```bash
+export LUSOR_API_KEY="lusor_..."
+codex mcp add lusor --url https://mcp.lusor.ai/mcp --bearer-token-env-var LUSOR_API_KEY
+```
+
+See [Connect an AI app](/connect) for what Lusor allows over MCP.

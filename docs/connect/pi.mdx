@@ -1,0 +1,41 @@
+---
+title: "Pi"
+description: "Add Lusor to the Pi coding agent as a remote MCP server."
+---
+
+[Pi](https://pi.dev) connects to remote MCP servers over streamable HTTP and handles sign-in itself.
+
+<Steps>
+  <Step title="Add the server">
+    ```bash
+    pi mcp add lusor --url https://mcp.lusor.ai/mcp
+    ```
+
+    This adds Lusor to your user-level `~/.pi/agent/mcp.json`.
+  </Step>
+  <Step title="Sign in">
+    ```bash
+    pi mcp login lusor
+    ```
+
+    Pi opens the Lusor sign-in. Sign in and choose your organization. Over SSH, paste the redirected URL into the terminal when Pi asks. Inside a session you can use `/mcp login lusor` instead.
+  </Step>
+  <Step title="Check the connection">
+    ```bash
+    pi mcp list
+    ```
+
+    Lusor shows as connected with its tools. Run `/reload` in an open session to pick it up.
+  </Step>
+</Steps>
+
+## Use an API key instead
+
+```bash
+export LUSOR_API_KEY="lusor_..."
+pi mcp add lusor --url https://mcp.lusor.ai/mcp --bearer-token-env-var LUSOR_API_KEY
+```
+
+Pi then sends `Authorization: Bearer $LUSOR_API_KEY` and skips sign-in.
+
+See [Connect an AI app](/connect) for what Lusor allows over MCP.

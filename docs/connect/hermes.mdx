@@ -1,0 +1,49 @@
+---
+title: "Hermes"
+description: "Add Lusor to Hermes Agent as a remote MCP server."
+---
+
+Hermes Agent connects to remote MCP servers with OAuth sign-in. No API key is needed.
+
+<Steps>
+  <Step title="Add the server">
+    ```bash
+    hermes mcp add --url https://mcp.lusor.ai/mcp --auth oauth lusor
+    ```
+
+    This writes the entry to `~/.hermes/config.yaml`:
+
+    ```yaml
+    mcp_servers:
+      lusor:
+        url: "https://mcp.lusor.ai/mcp"
+        auth: oauth
+    ```
+  </Step>
+  <Step title="Sign in">
+    On first connect, Hermes opens the Lusor sign-in in your browser. Sign in and choose your organization. Hermes stores the token under `~/.hermes/mcp-tokens/` and refreshes it automatically.
+
+    On a remote host, open the printed link on your own machine and paste the redirected URL back into Hermes when it asks.
+  </Step>
+  <Step title="Check the connection">
+    ```bash
+    hermes mcp test lusor
+    ```
+
+    It lists Lusor's tools. In a running session, use `/reload-mcp` after changing the config.
+  </Step>
+</Steps>
+
+## Use an API key instead
+
+```yaml
+mcp_servers:
+  lusor:
+    url: "https://mcp.lusor.ai/mcp"
+    headers:
+      Authorization: "Bearer ${LUSOR_API_KEY}"
+```
+
+Use a key from your workspace's **API keys** page in the Lusor app, and keep it in an environment variable rather than in the file.
+
+See [Connect an AI app](/connect) for what Lusor allows over MCP.

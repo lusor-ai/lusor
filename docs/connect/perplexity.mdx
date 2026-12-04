@@ -1,0 +1,38 @@
+---
+title: "Perplexity"
+description: "Add Lusor to Perplexity as a custom remote connector."
+---
+
+Custom remote connectors are available on Perplexity Pro, Max and Enterprise. In an Enterprise organization, an admin first turns on **Allow members to add custom connectors**.
+
+<Steps>
+  <Step title="Add the connector">
+    Open **Plugins** in the sidebar (or **Customize → Connectors** if you don't see Plugins yet). Select **Add custom → Add MCP connector**, then **Remote**.
+  </Step>
+  <Step title="Fill in the form">
+    | Field | Value |
+    | --- | --- |
+    | Name | `Lusor` |
+    | MCP server URL | `https://mcp.lusor.ai/mcp` |
+    | Authentication (under **Advanced**) | OAuth |
+    | Transport | Streamable HTTP |
+
+    Leave the client ID and secret empty. Perplexity registers itself with Lusor. Tick the acknowledgement and select **Add**.
+  </Step>
+  <Step title="Sign in">
+    Select the Lusor card to start the sign-in. Sign in to Lusor and choose your organization.
+  </Step>
+  <Step title="Try it">
+    Ask Perplexity: *"Using Lusor, list my phones."*
+  </Step>
+</Steps>
+
+## Install as a plugin
+
+Perplexity can also import Lusor as a plugin from GitHub. On the Plugins page, select **Add custom → Upload plugin or skill**, import `https://github.com/lusor-ai/plugins/tree/main/plugins/lusor`, then connect the Lusor connector it adds.
+
+## Organization connector
+
+An admin opens **Organization settings → Connectors**, selects **Custom connector** and fills in the same fields. A new organization connector starts turned off: turn it on to make it available to members, who then sign in with their own Lusor account.
+
+See [Connect an AI app](/connect) for what Lusor allows over MCP.

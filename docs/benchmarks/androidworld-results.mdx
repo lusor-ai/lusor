@@ -1,0 +1,42 @@
+---
+title: "AndroidWorld results"
+description: "Lusor's 9 November 2026 AndroidWorld run: 116 of 116 tasks on one grader, 114 of 116 on Google's, one attempt per task."
+---
+
+On 9 November 2026, Lusor ran all 116 tasks of [AndroidWorld](https://github.com/google-research/android_world), Google Research's Android benchmark, one attempt each.
+
+| | Result |
+| --- | --- |
+| Passed, Mobilerun's fork of the grader ([droidrun/android-world](https://github.com/droidrun/android-world/tree/c5467e6) `c5467e6`) | 116 / 116 |
+| Passed, Google's original grader ([google-research/android_world](https://github.com/google-research/android_world/tree/30583e2) `30583e2`) | 114 / 116 |
+| Median time per task | 48.2 s |
+| Cost, all 116 tasks | $2.95 ($2.75 for the model choosing actions, $0.20 for Lusor's check models) |
+| Model | DeepSeek V4.1 Flash, low reasoning effort |
+| Agent | The Lusor Harness, at the build in production on 9 November 2026 |
+
+The pass counts, the median time and the total cost are computed from [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv) and match the [results page on lusor.ai](https://lusor.ai/benchmarks/androidworld). The cost split is from [METHOD.md](https://github.com/lusor-ai/androidworld/blob/main/METHOD.md#time-and-cost). [How time and cost were measured](/benchmarks/run-androidworld#how-time-and-cost-were-measured) says what each figure includes.
+
+## Scope
+
+- **One trial per task (pass@1).** Each task ran once, and that run is the score. No retries, no best of several.
+- **The whole system, not the model alone.** The result is for the Lusor Harness with DeepSeek V4.1 Flash choosing its actions. The open-source release of the harness has not been benchmarked.
+- **No step budget.** AndroidWorld sets a step budget for each task. This run did not enforce it, and 22 of the 116 tasks used more device actions than their budget.
+- **Self-reported.** AndroidWorld results, this one included, are reported by the team that ran them. The AndroidWorld community leaderboard does not verify entries. Every task is published so the run can be checked.
+
+## Where the graders differ
+
+Google's original grader failed two tasks that Mobilerun's fork passes:
+
+- [AudioRecorderRecordAudioWithFileName](https://lusor.ai/benchmarks/androidworld/audio-recorder-record-audio-with-file-name): the app adds `.m4a` itself, so the agent typed the name without it and saved exactly the requested file. Google's grader looks for the file you get by typing the full name (`….m4a.m4a`).
+- [ExpenseAddMultipleFromMarkor](https://lusor.ai/benchmarks/androidworld/expense-add-multiple-from-markor): Google's grader expects the expense notes without the "Reimbursable." marker the source file puts on them.
+
+On one task, `BrowserMultiply`, the agent read the page's code to get the answer.
+
+## Full results
+
+- [lusor.ai/benchmarks/androidworld](https://lusor.ai/benchmarks/androidworld): the results page, with the comparison with other systems and the time and cost breakdowns.
+- [lusor.ai/benchmarks/androidworld/tasks](https://lusor.ai/benchmarks/androidworld/tasks): all 116 tasks, each with a video of the whole session and its steps.
+- [results.csv](https://github.com/lusor-ai/androidworld/blob/main/results.csv): one row per task, with both grader results, time and cost.
+- [lusor-ai/androidworld](https://github.com/lusor-ai/androidworld): the method, every task's record and the six AndroidWorld skills.
+
+To set up a run the same way, see [Run AndroidWorld with Lusor](/benchmarks/run-androidworld).

@@ -1,0 +1,77 @@
+---
+title: "Introduction"
+description: "Run AI agents on real phones, or drive a phone yourself, with the Lusor API."
+---
+
+Lusor gives AI agents real phones. The phones in your workspace are your own phones, such as your iPhone or Android phone, and Lusor Phones, the cloud phones Lusor runs for you.
+
+You can use the API in two ways:
+
+<CardGroup cols={2}>
+  <Card title="Send tasks to an agent" icon="robot" href="/agents/send-a-turn">
+    Describe a task in plain language. A Lusor agent operates the phone until the task is done and returns the result.
+  </Card>
+  <Card title="Control a phone directly" icon="hand-pointer" href="/phones/direct-control">
+    Drive the phone yourself with deterministic actions: read the screen, tap, type, swipe and launch apps.
+  </Card>
+</CardGroup>
+
+## Your first request
+
+Create an API key in the [Lusor app](https://app.lusor.ai) under **Settings → API Keys**, then list the phones in your workspace:
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/devices \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```python Python
+import os, requests
+
+r = requests.get(
+    "https://api.lusor.ai/v1/devices",
+    headers={"X-Api-Key": os.environ["LUSOR_API_KEY"]},
+)
+print(r.json())
+```
+
+```javascript Node.js
+const res = await fetch("https://api.lusor.ai/v1/devices", {
+  headers: { "X-Api-Key": process.env.LUSOR_API_KEY },
+});
+console.log(await res.json());
+```
+
+</CodeGroup>
+
+The response lists each phone with its `id` and whether it is `connected`. The [Quickstart](/quickstart) takes it from there to your first agent task.
+
+## Base URL
+
+```
+https://api.lusor.ai
+```
+
+All endpoints are versioned under `/v1`. Requests and responses are JSON unless an endpoint says otherwise. The screenshot endpoint, for example, returns PNG bytes.
+
+## Explore the docs
+
+<CardGroup cols={2}>
+  <Card title="Get started" icon="rocket" href="/quickstart">
+    Create an API key, send your first task, and learn the core concepts.
+  </Card>
+  <Card title="Agents & sessions" icon="robot" href="/agents/create-an-agent">
+    Create agents, send turns, follow sessions, and answer the agent's questions.
+  </Card>
+  <Card title="Phones" icon="mobile" href="/phones/overview">
+    The phones in your workspace, and how to control one directly.
+  </Card>
+  <Card title="Billing and limits" icon="credit-card" href="/billing/credits-and-minutes">
+    Credits, Lusor Phone minutes, errors and rate limits.
+  </Card>
+  <Card title="API reference" icon="code" href="/api-reference/introduction">
+    Every endpoint, with an interactive playground.
+  </Card>
+</CardGroup>

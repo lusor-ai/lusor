@@ -1,0 +1,58 @@
+---
+title: "Connect an AI app"
+description: "Give Claude, ChatGPT, Cursor, Grok, Perplexity and other AI apps your phones through the Lusor MCP server."
+---
+
+Lusor runs a remote [MCP](https://modelcontextprotocol.io) server at:
+
+```
+https://mcp.lusor.ai/mcp
+```
+
+Add that URL to an AI app that supports custom MCP connectors, sign in with your Lusor account, and the app can run agents on your phones and control them directly. You don't need to wait for an app directory listing. Adding Lusor by URL works today in every app below.
+
+<CardGroup cols={2}>
+  <Card title="Claude" href="/connect/claude">Free, Pro, Max, Team and Enterprise</Card>
+  <Card title="ChatGPT" href="/connect/chatgpt">From the app directory</Card>
+  <Card title="Grok" href="/connect/grok">Every plan, including Free</Card>
+  <Card title="Hermes" href="/connect/hermes">Hermes Agent, any install</Card>
+  <Card title="Pi" href="/connect/pi">The Pi coding agent</Card>
+  <Card title="Codex" href="/connect/codex">The Codex CLI</Card>
+  <Card title="Cursor" href="/connect/cursor">The Cursor editor and agent</Card>
+  <Card title="Perplexity" href="/connect/perplexity">Pro, Max and Enterprise</Card>
+  <Card title="OpenCode" href="/connect/opencode">The OpenCode agent</Card>
+  <Card title="Factory Droid" href="/connect/droid">Droid, as a plugin or MCP server</Card>
+</CardGroup>
+
+## What the app gets
+
+When you sign in with Lusor, the app gets tools for your own iPhone or Android and the tasks it runs on it:
+
+| Tools | What they do |
+| --- | --- |
+| `list_phones`, `get_phone` | See your phones, whether each is online, and whether it is busy. |
+| `connect_phone` | Show the steps to connect your own iPhone or Android, and report when it is connected. |
+| `run_task`, `get_task`, `list_tasks` | Start an AI agent on a phone with a prompt, follow it, and read the result. To install a free app from the App Store or Google Play on your phone, ask for it in a task. |
+| `reply_to_task`, `stop_task` | Answer the agent's question, or stop a task. |
+| `get_screenshot`, `get_screen_state` | See the screen and its elements. |
+| `phone_action` | Tap, type, swipe, press a button or open an app. |
+| `report_issue` | Report a bug or suggest a feature as a public issue in [lusor-ai/lusor](https://github.com/lusor-ai/lusor), or report an account problem as a private support ticket. Emails, phone numbers and codes are removed, and you see the exact text before anything is sent. |
+
+That is the whole set when you sign in with Lusor. A connection that uses an API key also gets tools for Lusor Phones (`add_phone`, `remove_phone`, `wipe_phone`, and installs from the Lusor app catalog with `install_app` and `list_app_installs`), and two advanced tools, `search` and `execute`, that find and call any documented `/v1` operation of the [Lusor API](/api-reference/introduction). Every call is checked by the API, so the app can do no more than an API key can.
+
+## Signing in
+
+There are two ways to authenticate. Signing in with Lusor gives the tools above; an API key also gives the Lusor Phone and advanced tools.
+
+- **Sign in with Lusor (OAuth).** The app shows a Lusor sign-in when you connect. You choose the organization to connect, and the app never sees a key. This is the default in every app below.
+- **API key.** For apps that let you set request headers, send `Authorization: Bearer lusor_...` with a key from your workspace's **API keys** page in the [Lusor app](https://app.lusor.ai). A key is tied to one workspace. See [Authentication](/authentication).
+
+With OAuth, requests use your organization's default workspace. An app can choose another workspace by sending the `X-Lusor-Workspace` header, and a workspace id in an API path always takes precedence.
+
+<Note>
+An MCP connection can do what an API key can and nothing more. Billing, API keys, members, the vault, static IPs and workspace creation answer `403 forbidden_for_mcp_oauth`. Manage those in the Lusor app.
+</Note>
+
+## App directories
+
+Lusor is listed in [ChatGPT's app directory](/connect/chatgpt) and is being submitted to Claude's Connectors Directory and the Cursor, Grok, Hermes and Perplexity catalogs. When a listing is approved, the app's page here links to it for one-click setup. Until then, and on plans where a directory isn't available, use the add-by-URL steps. Plugin files for Cursor, Factory Droid, Grok Build, Hermes and Perplexity are in [lusor-ai/plugins](https://github.com/lusor-ai/plugins).

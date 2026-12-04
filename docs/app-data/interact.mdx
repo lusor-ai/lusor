@@ -1,0 +1,194 @@
+---
+title: "Interact"
+description: "Open a screen and work on it. Reach a screen that needs steps, run them as code or in plain words, and read the answer."
+---
+
+Interact opens a screen and works on it. For apps it is the call that leads: send an address and the steps to run there — a script, or an instruction in plain words — and read the answer in one call. A screen with an address that needs no steps is a [Scrape](/app-data/scrape), interact's shorthand.
+
+Interact also continues a task you already ran. Pass the id a [Scrape](/app-data/scrape) or [Agent](/app-data/agent) task returned, and interact works on the screen that task left open. Send as many turns as you need on the id, then stop.
+
+Use interact when reaching the right screen takes steps — search, a tap, a login — and you want to work on it: open the most recent order after a search, or read a field on the screen an agent left open.
+
+<Note>Interact methods aren't in the published SDKs yet. The examples here use the REST API.</Note>
+
+## Send a turn
+
+Send the first turn with an address, and later turns with the task's id. A turn is either a `prompt` — an instruction in plain words, carried out by an AI agent — or `code` — a script on the `page` handle, run without an agent.
+
+Start from an address with `POST /v1/interact`:
+
+```bash
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "app://amazon", "prompt": "Search for fluffy slippers and open the first result.", "formats": ["markdown"] }'
+```
+
+Interact opens the address exactly as [Scrape](/app-data/scrape) does, runs the turn on the screen it reached, and reads `formats` off the screen the turn ended on. The request returns `202` with the new task's id, and `liveViewUrl` while its run records:
+
+```json
+{
+  "id": "8b2d4f71-…",
+  "liveViewUrl": "https://api.lusor.ai/v1/live/8b2d4f71-…"
+}
+```
+
+Send the next turn with `POST /v1/interact/{id}`:
+
+```bash
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "prompt": "Open the most recent order and read its status." }'
+```
+
+The turn continues the task's own session, so the id it answers is the task's id. Read the turn while its `status` is `processing`. If it reads `awaiting_human`, see [Status](#status) before you read again.
+
+```bash
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+### Response
+
+```json
+{
+  "success": true,
+  "status": "completed",
+  "output": "Order #1042 is out for delivery.",
+  "recordingUrl": "https://api.lusor.ai/v1/sessions/8b2d4f71-…/recording",
+  "error": null,
+  "creditsUsed": 8
+}
+```
+
+| Field | What it is |
+| --- | --- |
+| `success` | `false` once the turn failed or was cancelled. |
+| `status` | Where the latest turn is. See [Status](#status). |
+| `output` | The completed turn's answer as text, or `null` when the turn wrote no answer. A task that ran with a `schema` answers that object as JSON text. |
+| `data` | The screen the turn ended on, as a scrape document, when the turn was sent with `formats`. See [Formats](#formats). |
+| `recordingUrl` | The task's recording. Turns themselves aren't recorded yet. |
+| `error` | Why the latest turn failed, when it did. |
+| `creditsUsed` | Credits the task has been charged so far: the run that started it and every turn. A turn's charge is written when it ends. |
+
+### Formats
+
+A turn can take [Scrape](/app-data/scrape)'s `formats`. When it does, `data` holds the document of the screen the turn ended on, read once as a scrape of that one screen (`screensRead: 1`). It is scrape's document — `markdown`, `json`, `screenshot`, `screenshots` — with the same metadata, but no `url` or `sourceURL`, because the screen wasn't reached by an address. Send `formats` with either a `prompt` or `code`:
+
+```bash
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "prompt": "Open the most recent order", "formats": ["markdown"] }'
+```
+
+If the screen can't be read, the turn still completes with its `output`, `data` is absent, and `error` says why — the read isn't charged.
+
+## Status
+
+| Status | Meaning |
+| --- | --- |
+| `processing` | The turn is waiting for its phone or working. Keep reading. |
+| `awaiting_human` | The agent stopped to ask a question. Answer it with the task id, on a Scrape or an Agent task; see [Answer the agent](/agents/answer-the-agent). The turn then carries on. |
+| `completed` | The turn ended. `output` holds its answer, or `null` when it wrote none. |
+| `failed` | `error` says why. |
+| `cancelled` | The turn was stopped. |
+
+While the scrape is within your plan's history window, `GET /v1/scrape/{id}` still returns the scrape's own document, during a turn and after it. A turn's answer is read through interact.
+
+## Stop
+
+`POST /v1/interact/{id}/stop` stops the turn running on the task's phone:
+
+```bash
+curl -X POST "https://api.lusor.ai/v1/interact/$TASK_ID/stop" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```json
+{
+  "success": true,
+  "id": "8b2d4f71-…",
+  "status": "stopping",
+  "sessionDurationMs": 41250,
+  "creditsBilled": 8
+}
+```
+
+A `200` acknowledges the stop. `status` says what it did:
+
+| `status` | Meaning |
+| --- | --- |
+| `stopping` | Cancellation was requested. Keep reading the turn until it ends before you send the next one. |
+| `cancelled` | A turn that was waiting for a reply is now ended. |
+| `noop` | The stop found no run it could cancel. A scrape or agent task still waiting for its phone also answers `noop` and can still start. Each stop acts on the task's latest run, so a later stop can cancel a turn you sent after the first one. |
+
+`sessionDurationMs` is the time since the stopped run took the phone, or `0` when it never took the phone or the stop answered `noop`. A turn the stop ended is charged as its run winds down, so read the turn again for the final `creditsUsed`.
+
+## The phone between turns
+
+The phone is not held between calls. Each turn takes the phone again, and no phone time is charged in between. A later turn on the same id still works, as long as the screen the task left is still there: another task on the same phone in between can change it.
+
+- A turn sent by a task's id answers `429` `device_busy` when the phone is running another task. Try again when it frees. A start from an address queues for the phone instead, like a scrape.
+- A turn sent while the task's own run, or an earlier turn, is still going answers `409` `task_running`. Wait for it to end. If you asked it to stop, keep reading the turn until it ends.
+
+### Retry safely
+
+Use a new `Idempotency-Key` for each new turn. If you can't tell whether a turn was accepted, retry with the same key. The request is checked again (body, credits, billing), and if it reaches the phone while the first result is still kept, it answers that result instead of starting a second turn. After `409` `task_running` or `429` `device_busy`, wait for the task or the phone to free up, then send the turn with a new key.
+
+## What a turn costs
+
+| Turn | Cost |
+| --- | --- |
+| `code` | 2 credits per started minute of the script's runner, so at least 2 (1m 1s = 4); 0 when no runner starts. Its AI checks are included. |
+| `prompt` | The AI it uses, at 2×. |
+| `formats` | 1 credit per screen read, plus 4 for a model format such as `json`, on top of the turn's own charge. |
+
+Opening the address on a start from an address costs nothing; only the turn and its `formats` are charged. Lusor cloud phone minutes are billed as for any task. `creditsUsed` is the task's total so far and settles a moment after the run ends.
+
+## Options
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `url` | On the first turn | The address to open, on a start from an address. A string with a scheme (`app://amazon`, `https://example.com`) is an address; on a later turn pass the task id in the path instead. |
+| `prompt` | One of `prompt`/`code` | The instruction in plain words, carried out by an AI agent. Up to 8,192 characters. |
+| `code` | One of `prompt`/`code` | A script run on the `page` handle, without an agent. Up to 20,000 characters. |
+| `formats` | No | Scrape's formats, read off the screen the turn ends on and returned as `data`. |
+| `device` | No | Which phone, when the workspace has more than one. |
+| `workspaceId` | No | The workspace, for a credential that can reach several. An API key is bound to one workspace and can leave it out. |
+| `expiresIn` | No | On a start from an address, how long the result is kept. |
+
+## Errors
+
+Errors are JSON with an `error` code, and a `message` when there is one. See [Errors](/billing/errors).
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| `400` | `bad_request` | The body is invalid: neither `prompt` nor `code`, or `workspaceId` is not a UUID. On a start from an address, also a malformed address, a web address on an iPhone, or `maxScreens` or `app` sent beside `prompt` or `code`. |
+| `400` | `unsupported_format` | A `formats` entry isn't supported. |
+| `401` | `unauthenticated`, `invalid_api_key` | The API key is missing, wrong or revoked. |
+| `402` | `credits_exhausted` | The workspace is out of credits. The body also has `balance`, `tier` and `upgradeTo`. No turn started. |
+| `402` | `billing_required` | The Lusor Phone isn't covered by an active paid plan or by the plan's phone count. No turn started. |
+| `403` | `tenant_paused` | The account is paused and can't start runs. Contact support. |
+| `404` | `not_found` | No `agent`, `scrape` or interact-from-address task with this id in the key's workspace. |
+| `409` | `task_running` | The task's own run or an earlier turn is still going. |
+| `429` | `device_busy` | The phone is running another task. |
+| `503` | `interact_unavailable` | Interact isn't available right now. |
+| `503` | `cancel_unconfirmed` | On stop: the stop couldn't be confirmed. Read the turn before you send another. |
+
+## Known limits
+
+- **A turn by id isn't recorded yet.** `recordingUrl` is the recording of the task that started it, and a turn has no live view link. A start from an address records, like a scrape.
+- **An answered question returns no `data`.** A prompt turn that stops to ask a question and is answered doesn't carry the `formats` into the resumed run, so its answer has no `data`.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Scrape" icon="file-lines" href="/app-data/scrape">
+    Read a screen you already know, with no agent.
+  </Card>
+  <Card title="Agent" icon="robot" href="/app-data/agent">
+    Describe a task in plain words and get the answer.
+  </Card>
+</CardGroup>

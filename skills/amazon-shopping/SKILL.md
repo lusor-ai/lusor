@@ -10,7 +10,7 @@ app_package: com.amazon.mShop.android.shopping
 
 ## App Launch
 - Package: `com.amazon.mShop.android.shopping`
-- Launch via verb: `launch({ app: "com.amazon.mShop.android.shopping", activity: ".HomeActivity" })`
+- Launch via verb: `open_app({ app: "com.amazon.mShop.android.shopping", activity: ".HomeActivity" })`
   (or omit `activity` to dispatch the LAUNCHER intent).
 - Cold start takes 3-5s; wait before interacting.
 

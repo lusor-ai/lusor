@@ -9,7 +9,6 @@ import * as environments from "../../../../environments.js";
 import { handleNonStatusCodeError } from "../../../../errors/handleNonStatusCodeError.js";
 import * as errors from "../../../../errors/index.js";
 import * as Lusor from "../../../index.js";
-import { LiveViewClient } from "../resources/liveView/client/Client.js";
 
 export declare namespace SessionsClient {
     export type Options = BaseClientOptions;
@@ -24,14 +23,9 @@ export declare namespace SessionsClient {
  */
 export class SessionsClient {
     protected readonly _options: NormalizedClientOptionsWithAuth<SessionsClient.Options>;
-    protected _liveView: LiveViewClient | undefined;
 
     constructor(options: SessionsClient.Options = {}) {
         this._options = normalizeClientOptionsWithAuth(options);
-    }
-
-    public get liveView(): LiveViewClient {
-        return (this._liveView ??= new LiveViewClient(this._options));
     }
 
     /**
@@ -44,9 +38,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.get({
-     *         id: "id"
-     *     })
+     *     await session.get()
      */
     public get(
         request: Lusor.GetSessionsRequest,
@@ -127,9 +119,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.update({
-     *         id: "id"
-     *     })
+     *     await session.update()
      */
     public update(
         request: Lusor.UpdateSessionInput,
@@ -205,9 +195,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.events({
-     *         id: "id"
-     *     })
+     *     await session.events()
      */
     public events(
         request: Lusor.EventsSessionsRequest,
@@ -293,9 +281,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.breakdown({
-     *         id: "id"
-     *     })
+     *     await session.breakdown()
      */
     public breakdown(
         request: Lusor.BreakdownSessionsRequest,
@@ -550,94 +536,6 @@ export class SessionsClient {
     }
 
     /**
-     * @deprecated
-     *
-     * The original session shape, kept for older clients. Use
-     * `GET /v1/sessions/{id}`.
-     *
-     * @param {Lusor.GetLegacySessionsRequest} request
-     * @param {SessionsClient.RequestOptions} requestOptions - Request-specific configuration.
-     *
-     * @throws {@link Lusor.BadRequestError}
-     * @throws {@link Lusor.UnauthorizedError}
-     * @throws {@link Lusor.NotFoundError}
-     * @throws {@link errors.LusorError}
-     * @throws {@link errors.LusorTimeoutError}
-     *
-     * @example
-     *     await client.sessions.getLegacy({
-     *         id: "id"
-     *     })
-     */
-    public getLegacy(
-        request: Lusor.GetLegacySessionsRequest,
-        requestOptions?: SessionsClient.RequestOptions,
-    ): core.HttpResponsePromise<Lusor.LegacySession> {
-        return core.HttpResponsePromise.fromPromise(this.__getLegacy(request, requestOptions));
-    }
-
-    private async __getLegacy(
-        request: Lusor.GetLegacySessionsRequest,
-        requestOptions?: SessionsClient.RequestOptions,
-    ): Promise<core.WithRawResponse<Lusor.LegacySession>> {
-        const { id, workspaceId } = request;
-        const _queryParams: Record<string, unknown> = {
-            workspaceId,
-        };
-        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
-        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
-            _authRequest.headers,
-            this._options?.headers,
-            requestOptions?.headers,
-        );
-        const _response = await core.fetcher({
-            url: core.url.join(
-                (await core.Supplier.get(this._options.baseUrl)) ??
-                    (await core.Supplier.get(this._options.environment)) ??
-                    environments.LusorEnvironment.Production,
-                `v1/sessions/${core.url.encodePathParam(id)}/legacy`,
-            ),
-            method: "GET",
-            headers: _headers,
-            queryString: core.url
-                .queryBuilder()
-                .addMany(_queryParams)
-                .mergeAdditional(requestOptions?.queryParams)
-                .build(),
-            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
-            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
-            abortSignal: requestOptions?.abortSignal,
-            fetchFn: this._options?.fetch,
-            logging: this._options.logging,
-        });
-        if (_response.ok) {
-            return { data: _response.body as Lusor.LegacySession, rawResponse: _response.rawResponse };
-        }
-
-        if (_response.error.reason === "status-code") {
-            switch (_response.error.statusCode) {
-                case 400:
-                    throw new Lusor.BadRequestError(_response.error.body as unknown, _response.rawResponse);
-                case 401:
-                    throw new Lusor.UnauthorizedError(
-                        _response.error.body as Lusor.ErrorResponse,
-                        _response.rawResponse,
-                    );
-                case 404:
-                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                default:
-                    throw new errors.LusorError({
-                        statusCode: _response.error.statusCode,
-                        body: _response.error.body,
-                        rawResponse: _response.rawResponse,
-                    });
-            }
-        }
-
-        return handleNonStatusCodeError(_response.error, _response.rawResponse, "GET", "/v1/sessions/{id}/legacy");
-    }
-
-    /**
      * @param {Lusor.StatusSessionsRequest} request
      * @param {SessionsClient.RequestOptions} requestOptions - Request-specific configuration.
      *
@@ -646,9 +544,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.status({
-     *         id: "id"
-     *     })
+     *     await session.status()
      */
     public status(
         request: Lusor.StatusSessionsRequest,
@@ -720,9 +616,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.artifacts({
-     *         id: "id"
-     *     })
+     *     await session.artifacts()
      */
     public artifacts(
         request: Lusor.ArtifactsSessionsRequest,
@@ -789,6 +683,11 @@ export class SessionsClient {
      * Idempotent cancel. Repeated calls after a successful cancel return
      * `status: "noop"`.
      *
+     * While the session's run is still starting on its phone, the answer is
+     * `202` with `status: "stopping"` and `reason: "stop_queued"`: the stop
+     * is accepted and applied as soon as the run can take it. A run that has
+     * already ended is left as it is. Read the session for its final status.
+     *
      * Workspace scope is resolved in this order (first non-empty wins):
      * `workspaceId` in the JSON body, then `?workspaceId=`, then the
      * workspace bound to the API key, so API-key callers may omit it.
@@ -804,8 +703,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.stop({
-     *         id: "id",
+     *     await session.stop({
      *         body: {}
      *     })
      */
@@ -887,14 +785,12 @@ export class SessionsClient {
      * @throws {@link Lusor.BadRequestError}
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.NotFoundError}
-     * @throws {@link Lusor.BadGatewayError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.getUiState({
-     *         id: "id",
+     *     await session.getUiState({
      *         file: "file"
      *     })
      */
@@ -954,8 +850,6 @@ export class SessionsClient {
                     );
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -997,13 +891,12 @@ export class SessionsClient {
      * @throws {@link Lusor.BadRequestError}
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.NotFoundError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.cancelQueued({
-     *         id: "id",
+     *     await session.cancelQueued({
      *         invocationId: "invocationId"
      *     })
      */
@@ -1063,8 +956,11 @@ export class SessionsClient {
                     );
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -1083,9 +979,12 @@ export class SessionsClient {
     }
 
     /**
-     * Continues the session with a new prompt on the same transcript. The
-     * follow-up runs on the session's phone (for an agent's session, the
-     * phone the agent has now). If the session is still running, the
+     * Continues a session started without an agent with a new prompt on
+     * the same transcript. The follow-up runs on the session's phone. An
+     * agent turn's session answers `409` (`recording_required`, or
+     * `agent_needs_device` when the agent has no phone); send the agent a
+     * new turn with `POST /v1/agents/{id}/turns` instead, which keeps the
+     * context of its earlier turns. If the session is still running, the
      * follow-up is queued behind it (`queued: true`) and runs when the
      * current run ends. Continuing a finished session is allowed.
      *
@@ -1101,16 +1000,16 @@ export class SessionsClient {
      * @throws {@link Lusor.BadRequestError}
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.PaymentRequiredError}
+     * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
      * @throws {@link Lusor.TooManyRequestsError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.continue({
-     *         id: "id",
+     *     await session.continue({
      *         prompt: "prompt"
      *     })
      */
@@ -1170,14 +1069,19 @@ export class SessionsClient {
                         _response.error.body as Lusor.ErrorResponse,
                         _response.rawResponse,
                     );
+                case 403:
+                    throw new Lusor.ForbiddenError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 429:
                     throw new Lusor.TooManyRequestsError(_response.error.body as Lusor.Busy, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -1232,13 +1136,12 @@ export class SessionsClient {
      * @throws {@link Lusor.GoneError}
      * @throws {@link Lusor.TooManyRequestsError}
      * @throws {@link Lusor.InternalServerError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.answer({
-     *         id: "id",
+     *     await session.answer({
      *         correlation_id: "correlation_id",
      *         response: "response"
      *     })
@@ -1313,8 +1216,11 @@ export class SessionsClient {
                         _response.error.body as Lusor.ErrorResponse,
                         _response.rawResponse,
                     );
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -1340,6 +1246,15 @@ export class SessionsClient {
      *   `complete`.
      * - `failed`: finalization failed; `recording_status_reason` says
      *   why.
+     * - `unavailable`: the phone could not record the session;
+     *   `recording_status_reason` says why: `screen_locked`, `screen_off`,
+     *   `projection_stopped` (screen sharing was stopped on the phone),
+     *   `projection_consent_failed` (screen sharing wasn't allowed),
+     *   `background_start_blocked` (on Xiaomi, Redmi and POCO phones,
+     *   Lusor needs "Display pop-up windows while running in the
+     *   background"), `consent_not_shown` (the phone didn't show the
+     *   screen sharing request) or `recorder_unconfirmed`. More reasons
+     *   may be added.
      *
      * `data` is null until there is playable media. A recording follows
      * the workspace's history window: past it, `402` with
@@ -1352,15 +1267,12 @@ export class SessionsClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
-     * @throws {@link Lusor.BadGatewayError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.recording({
-     *         id: "id"
-     *     })
+     *     await session.recording()
      */
     public recording(
         request: Lusor.RecordingSessionsRequest,
@@ -1421,8 +1333,6 @@ export class SessionsClient {
                     );
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -1453,15 +1363,12 @@ export class SessionsClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
-     * @throws {@link Lusor.BadGatewayError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.sessions.replay({
-     *         id: "id"
-     *     })
+     *     await session.replay()
      */
     public replay(
         request: Lusor.ReplaySessionsRequest,
@@ -1522,8 +1429,6 @@ export class SessionsClient {
                     );
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -1549,7 +1454,6 @@ export class SessionsClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
-     * @throws {@link Lusor.BadGatewayError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
@@ -1615,8 +1519,6 @@ export class SessionsClient {
                     );
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,

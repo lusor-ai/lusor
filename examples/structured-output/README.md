@@ -19,9 +19,9 @@ Model SM-A166P, software version 15, battery 100%.
 
 How it works:
 
-1. Passes the schema as `schema` to `lusor.devices.sessions.create()`, which starts a run on one phone without an agent.
-2. Waits for the run to finish, then reads `session.output`, which matches the schema.
+1. Passes the schema as `schema` to `phone.sessions.create()`, which starts a run on one phone without an agent. `lusor.devices.list()` returns a handle for each phone.
+2. Waits for the run to finish through its handle, `lusor.session(run.id)`, then reads `session.output`, which matches the schema.
 
-Describe each field in the schema: the agent reads the descriptions. A run on a phone is addressed by workspace; the example takes the workspace id from your agents, and creates an "SDK example" agent on the phone if there is none yet.
+Describe each field in the schema: the agent reads the descriptions.
 
 Docs: [Structured output](https://docs.lusor.ai/agents/structured-output)

@@ -33,10 +33,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.sessions.list({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.sessions.list()
      */
     public list(
         request: Lusor.devices.ListSessionsRequest,
@@ -126,6 +123,7 @@ export class SessionsClient {
      * @throws {@link Lusor.BadRequestError}
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.PaymentRequiredError}
+     * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
      * @throws {@link Lusor.PreconditionFailedError}
@@ -135,9 +133,7 @@ export class SessionsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.sessions.create({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.sessions.create({
      *         prompt: "prompt"
      *     })
      */
@@ -197,6 +193,8 @@ export class SessionsClient {
                         _response.error.body as Lusor.ErrorResponse,
                         _response.rawResponse,
                     );
+                case 403:
+                    throw new Lusor.ForbiddenError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:

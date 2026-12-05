@@ -308,7 +308,8 @@ export class DevicesClient {
      * number of phones and the quoted amount is charged to the saved card
      * now. If the payment does not go through, the quantity stays
      * unchanged, `paymentPending` is true and no phone is deployed;
-     * complete the payment in billing management.
+     * `payment`, when present, names the invoice to pay. Paying it, or
+     * completing the payment in billing management, deploys the phones.
      *
      * Each new phone appears in `GET /devices` once the payment is
      * confirmed (seconds), and is ready to use once it has deployed
@@ -446,9 +447,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.previewRemove({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.previewRemove({
      *         body: {
      *             "key": "value"
      *         }
@@ -553,9 +552,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.remove({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.remove({
      *         body: {
      *             previewId: "previewId"
      *         }
@@ -653,15 +650,12 @@ export class DevicesClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.getGeo({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.getGeo()
      */
     public getGeo(
         request: Lusor.GetGeoDevicesRequest,
@@ -712,8 +706,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -751,15 +748,12 @@ export class DevicesClient {
      * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
-     * @throws {@link Lusor.GatewayTimeoutError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.setGeo({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.setGeo({
      *         latitude: 1.1,
      *         longitude: 1.1,
      *         timezone: "timezone"
@@ -822,10 +816,8 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 504:
-                    throw new Lusor.GatewayTimeoutError(
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
                         _response.rawResponse,
                     );
@@ -858,16 +850,12 @@ export class DevicesClient {
      * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
-     * @throws {@link Lusor.GatewayTimeoutError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.clearGeo({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.clearGeo()
      */
     public clearGeo(
         request: Lusor.ClearGeoDevicesRequest,
@@ -921,10 +909,8 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 504:
-                    throw new Lusor.GatewayTimeoutError(
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
                         _response.rawResponse,
                     );
@@ -960,10 +946,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.occupancy({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.occupancy()
      */
     public occupancy(
         request: Lusor.OccupancyDevicesRequest,
@@ -1117,6 +1100,8 @@ export class DevicesClient {
      * phone is on its static IP (`route: "static"`) or the shared
      * residential route (`route: "residential"`). `applied` is `pending`
      * until the phone's route is recorded.
+     * `exitObserved` and `generationAt` tell whether the phone's current
+     * location has an exit yet.
      *
      * @param {Lusor.GetInternetLocationDevicesRequest} request
      * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -1129,10 +1114,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.getInternetLocation({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.getInternetLocation()
      */
     public getInternetLocation(
         request: Lusor.GetInternetLocationDevicesRequest,
@@ -1209,17 +1191,50 @@ export class DevicesClient {
     }
 
     /**
-     * Moves the phone's Internet exit to `country` (lowercase ISO 3166-1
-     * alpha-2, one of `GET /internet/locations` `rotating`), and optionally
-     * its `network` (`home` or `mobile`; omit it to keep the current one).
-     * A change re-rolls the phone's IP and moves its GPS location. Not
-     * billed.
+     * Moves the phone's Internet exit to `country` (ISO 3166-1 alpha-2,
+     * one of `GET /internet/locations` `rotating`), and optionally its
+     * `network` (`home` or `mobile`; omit it to keep the current one),
+     * `state`, `city` and network operator (`asn`). `country`, `state` and
+     * `city` are trimmed and lowercased. A change gives a routed phone a
+     * new IP, and its GPS location follows unless one was set with
+     * `PUT …/geo`. Not billed.
+     *
+     * `state` and `city` pin the exit to a place, on either network: place
+     * names in lowercase letters only, for example `washington` and
+     * `seattle`, or `bavaria` and `munich`. A place the residential route
+     * doesn't serve is refused with 400 `state_unavailable` or
+     * `city_unavailable`. Omit both to
+     * keep the phone's state and city while the country stays the same; a
+     * new country clears them. Sending either one sets both, and the one
+     * you omit becomes null: `state` alone clears the city, and
+     * `city: null` alone clears both. A city name needs a `state`.
+     *
+     * `asn` pins the exit to one network operator by its AS number, any
+     * integer from 1 to 4294967295, on Home or Mobile: for example `7922`
+     * (Comcast) on Home or `21928` (T-Mobile) on Mobile. It never changes
+     * `network`. If that operator has no exit in the chosen place, the
+     * phone has no internet until you change or clear it. `null` clears it.
+     * Omit `asn` to keep it while the country and network stay the same; a
+     * new country or network clears it unless you send it again.
+     *
+     * A change of a phone's active Lusor Internet route that leaves it
+     * pinned to both a `city` and an `asn` waits up to 60 seconds for the
+     * phone's new exit before it answers, and answers as soon as the exit
+     * arrives. If the phone's exit reads succeed and find none in that time,
+     * the location is still saved and never switched back, and the answer
+     * carries `warning` with `code` `no_exit`: that operator likely has no
+     * exit in that city right now. Change the location or clear `asn` to get
+     * the phone online. A request for the location the phone already has,
+     * an answer with `applied` `pending`, a phone on your own proxy and a
+     * phone whose route can't be read answer without a wait or a warning.
+     * An exit read that fails during the wait ends it there, without a
+     * warning.
      *
      * A phone on its static IP answers 409 `persistent_ip_active`: take it
      * off with `DELETE …/static-ip` first. An API key may change phones in
      * its own workspace; a signed-in user needs the admin or member role.
      *
-     * **Retries:** safe: setting the same country and network again changes nothing (`changed: false`).
+     * **Retries:** safe: sending the location the phone already has changes nothing (`changed: false`).
      *
      * @param {Lusor.DeviceInternetLocationInput} request
      * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -1234,9 +1249,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.setInternetLocation({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.setInternetLocation({
      *         country: "country"
      *     })
      */
@@ -1271,7 +1284,7 @@ export class DevicesClient {
             queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
             requestType: "json",
             body: mergeAdditionalBodyParameters(_body, requestOptions?.additionalBodyParameters),
-            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 90) * 1000,
             maxRetries: 0,
             abortSignal: requestOptions?.abortSignal,
             fetchFn: this._options?.fetch,
@@ -1322,6 +1335,538 @@ export class DevicesClient {
     }
 
     /**
+     * The last check started with `POST …/internet-location/check`: the
+     * IP, city, region, country and network the phone's traffic exits
+     * from, read on the phone itself. `null` before the first check, and
+     * again after `POST …/internet-location/rotate` gives the phone a new
+     * IP. `state` is `pending` while a check runs; read again until it is
+     * not.
+     *
+     * @param {Lusor.GetInternetLocationCheckDevicesRequest} request
+     * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.TooManyRequestsError}
+     * @throws {@link Lusor.ServiceUnavailableError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await phone.getInternetLocationCheck()
+     */
+    public getInternetLocationCheck(
+        request: Lusor.GetInternetLocationCheckDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.GetInternetLocationCheckDevicesResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__getInternetLocationCheck(request, requestOptions));
+    }
+
+    private async __getInternetLocationCheck(
+        request: Lusor.GetInternetLocationCheckDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.GetInternetLocationCheckDevicesResponse>> {
+        const { workspaceId, deviceId } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/workspaces/${core.url.encodePathParam(workspaceId)}/devices/${core.url.encodePathParam(deviceId)}/internet-location/check`,
+            ),
+            method: "GET",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return {
+                data: _response.body as Lusor.GetInternetLocationCheckDevicesResponse,
+                rawResponse: _response.rawResponse,
+            };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 409:
+                    throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 429:
+                    throw new Lusor.TooManyRequestsError(_response.error.body as Lusor.Busy, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "GET",
+            "/v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/check",
+        );
+    }
+
+    /**
+     * Checks, on the phone itself, the IP, city, region, country and
+     * network its traffic exits from, whichever connection it is on.
+     * Nothing on the phone changes. Answers at once:
+     *
+     * - `200` with the phone's last reading when it settled under 30
+     *   seconds ago; no new check runs.
+     * - `202` with `state: "pending"` when a check started or one is
+     *   already running. Read `GET …/internet-location/check` until it
+     *   answers a check whose `state` is not `pending` and whose
+     *   `checkedAt` is the same as this one's or later: that is this
+     *   check's result.
+     *
+     * `state` is `connected` when the phone read its IP, `failing` when
+     * no traffic passed, and `inconclusive` when the reading was
+     * unusable. On `inconclusive`, `ip`, `country` and `timezone` may be
+     * Lusor's own view of the phone's current exit instead, with
+     * `gatewayObservedAt` set.
+     *
+     * **Retries:** safe: a repeat joins the running check or answers the
+     * recent reading.
+     *
+     * @param {Lusor.CheckInternetLocationDevicesRequest} request
+     * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.PaymentRequiredError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.TooManyRequestsError}
+     * @throws {@link Lusor.ServiceUnavailableError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await phone.checkInternetLocation()
+     */
+    public checkInternetLocation(
+        request: Lusor.CheckInternetLocationDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.CheckInternetLocationDevicesResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__checkInternetLocation(request, requestOptions));
+    }
+
+    private async __checkInternetLocation(
+        request: Lusor.CheckInternetLocationDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.CheckInternetLocationDevicesResponse>> {
+        const { workspaceId, deviceId } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/workspaces/${core.url.encodePathParam(workspaceId)}/devices/${core.url.encodePathParam(deviceId)}/internet-location/check`,
+            ),
+            method: "POST",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: 0,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return {
+                data: _response.body as Lusor.CheckInternetLocationDevicesResponse,
+                rawResponse: _response.rawResponse,
+            };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 402:
+                    throw new Lusor.PaymentRequiredError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 409:
+                    throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 429:
+                    throw new Lusor.TooManyRequestsError(_response.error.body as Lusor.Busy, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "POST",
+            "/v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/check",
+        );
+    }
+
+    /**
+     * Gives the phone a new IP on its rotating Lusor Internet route, in
+     * the same country, state and city. Read the new exit with
+     * `POST …/internet-location/check`; the phone's last check is cleared.
+     * Changes to the phone's IP are at least 60 seconds apart: a call
+     * sooner answers `429` `rotate_cooldown`. A phone on its Persistent IP
+     * or on your own proxy is refused with `409`.
+     *
+     * An API key may change phones in its own workspace; a signed-in user
+     * needs the admin or member role.
+     *
+     * **Retries:** not safe: each call that succeeds gives the phone
+     * another IP.
+     *
+     * @param {Lusor.RotateIpDevicesRequest} request
+     * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.PaymentRequiredError}
+     * @throws {@link Lusor.ForbiddenError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.TooManyRequestsError}
+     * @throws {@link Lusor.ServiceUnavailableError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await phone.rotateIp()
+     */
+    public rotateIp(
+        request: Lusor.RotateIpDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.RotateIpDevicesResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__rotateIp(request, requestOptions));
+    }
+
+    private async __rotateIp(
+        request: Lusor.RotateIpDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.RotateIpDevicesResponse>> {
+        const { workspaceId, deviceId } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/workspaces/${core.url.encodePathParam(workspaceId)}/devices/${core.url.encodePathParam(deviceId)}/internet-location/rotate`,
+            ),
+            method: "POST",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: 0,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Lusor.RotateIpDevicesResponse, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 402:
+                    throw new Lusor.PaymentRequiredError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 403:
+                    throw new Lusor.ForbiddenError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 409:
+                    throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 429:
+                    throw new Lusor.TooManyRequestsError(_response.error.body as Lusor.Busy, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "POST",
+            "/v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/rotate",
+        );
+    }
+
+    /**
+     * The interval at which the phone takes a new IP on rotating Lusor
+     * Internet, and when the next change is due. A phone whose interval
+     * was never set reads `intervalSecs: 86400` with `explicit: false`:
+     * it keeps its IP for up to 24 hours.
+     *
+     * @param {Lusor.GetIpRotationDevicesRequest} request
+     * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.TooManyRequestsError}
+     * @throws {@link Lusor.ServiceUnavailableError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await phone.getIpRotation()
+     */
+    public getIpRotation(
+        request: Lusor.GetIpRotationDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.GetIpRotationDevicesResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__getIpRotation(request, requestOptions));
+    }
+
+    private async __getIpRotation(
+        request: Lusor.GetIpRotationDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.GetIpRotationDevicesResponse>> {
+        const { workspaceId, deviceId } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/workspaces/${core.url.encodePathParam(workspaceId)}/devices/${core.url.encodePathParam(deviceId)}/internet-location/rotation`,
+            ),
+            method: "GET",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Lusor.GetIpRotationDevicesResponse, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 409:
+                    throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 429:
+                    throw new Lusor.TooManyRequestsError(_response.error.body as Lusor.Busy, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "GET",
+            "/v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/rotation",
+        );
+    }
+
+    /**
+     * Sets the interval at which the phone takes a new IP on rotating
+     * Lusor Internet: `300`, `900`, `3600`, `21600` or `86400` seconds,
+     * or `null` for only when you ask (`POST …/internet-location/rotate`).
+     * The countdown to the next change starts now. A change due while a
+     * run is using the phone waits for the run to end. The IP can still
+     * change sooner if the exit drops.
+     *
+     * A phone on its Persistent IP or on your own proxy is refused with
+     * `409`. An API key may change phones in its own workspace; a
+     * signed-in user needs the admin or member role.
+     *
+     * **Retries:** safe: a repeat sets the same interval and starts its
+     * countdown again.
+     *
+     * @param {Lusor.DeviceIpRotationInput} request
+     * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.BadRequestError}
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.ForbiddenError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.TooManyRequestsError}
+     * @throws {@link Lusor.ServiceUnavailableError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await phone.setIpRotation({
+     *         intervalSecs: 3600
+     *     })
+     */
+    public setIpRotation(
+        request: Lusor.DeviceIpRotationInput,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.SetIpRotationDevicesResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__setIpRotation(request, requestOptions));
+    }
+
+    private async __setIpRotation(
+        request: Lusor.DeviceIpRotationInput,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.SetIpRotationDevicesResponse>> {
+        const { workspaceId, deviceId, ..._body } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/workspaces/${core.url.encodePathParam(workspaceId)}/devices/${core.url.encodePathParam(deviceId)}/internet-location/rotation`,
+            ),
+            method: "PUT",
+            headers: _headers,
+            contentType: "application/json",
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            requestType: "json",
+            body: mergeAdditionalBodyParameters(_body, requestOptions?.additionalBodyParameters),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: 0,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Lusor.SetIpRotationDevicesResponse, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 400:
+                    throw new Lusor.BadRequestError(_response.error.body as unknown, _response.rawResponse);
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 403:
+                    throw new Lusor.ForbiddenError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 409:
+                    throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 429:
+                    throw new Lusor.TooManyRequestsError(_response.error.body as Lusor.Busy, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "PUT",
+            "/v1/workspaces/{workspaceId}/devices/{deviceId}/internet-location/rotation",
+        );
+    }
+
+    /**
      * Without `operation`, returns the phone's static IP state. With the
      * `operation` id returned when a static IP was requested, returns that
      * operation's outcome: `200` once it settled, `202` while it is still
@@ -1341,10 +1886,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.getStaticIp({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.getStaticIp()
      */
     public getStaticIp(
         request: Lusor.GetStaticIpDevicesRequest,
@@ -1465,10 +2007,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.enableStaticIp({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.enableStaticIp()
      */
     public enableStaticIp(
         request: Lusor.DeviceStaticIpEnableInput,
@@ -1575,10 +2114,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.disableStaticIp({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.disableStaticIp()
      */
     public disableStaticIp(
         request: Lusor.DisableStaticIpDevicesRequest,
@@ -1664,15 +2200,12 @@ export class DevicesClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.getReset({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.getReset()
      */
     public getReset(
         request: Lusor.GetResetDevicesRequest,
@@ -1723,8 +2256,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -1754,7 +2290,7 @@ export class DevicesClient {
      * may wipe phones in its own workspace; a signed-in user needs the
      * admin role. Confirm with the person you act for before calling.
      *
-     * **Retries:** not safe once the wipe has finished: a later call is a new wipe. On a lost response (`502 reset_outcome_unknown`), read `GET …/reset` before calling again.
+     * **Retries:** not safe once the wipe has finished: a later call is a new wipe. On a lost response (`503 reset_outcome_unknown`), read `GET …/reset` before calling again.
      *
      * @param {Lusor.WipeDevicesRequest} request
      * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -1763,15 +2299,12 @@ export class DevicesClient {
      * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.wipe({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.wipe()
      */
     public wipe(
         request: Lusor.WipeDevicesRequest,
@@ -1824,8 +2357,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -1844,6 +2380,208 @@ export class DevicesClient {
     }
 
     /**
+     * The progress of the phone's most recent restart: `idle` (none has
+     * run), `accepted` (it has not gone down yet), `offline` (restarting),
+     * `back` (it reconnected after the restart), `needs_unlock` (it
+     * reconnected locked) or `failed` (see `reason`).
+     *
+     * @param {Lusor.GetRestartDevicesRequest} request
+     * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.ServiceUnavailableError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await phone.getRestart()
+     */
+    public getRestart(
+        request: Lusor.GetRestartDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.GetRestartDevicesResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__getRestart(request, requestOptions));
+    }
+
+    private async __getRestart(
+        request: Lusor.GetRestartDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.GetRestartDevicesResponse>> {
+        const { workspaceId, deviceId } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/workspaces/${core.url.encodePathParam(workspaceId)}/devices/${core.url.encodePathParam(deviceId)}/restart`,
+            ),
+            method: "GET",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Lusor.GetRestartDevicesResponse, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 409:
+                    throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "GET",
+            "/v1/workspaces/{workspaceId}/devices/{deviceId}/restart",
+        );
+    }
+
+    /**
+     * Restarts the phone. Nothing on it is erased. Answers `202`; follow the
+     * progress with `GET …/restart` until it reads `back`, `needs_unlock`
+     * or `failed` (a few minutes). Tasks can't run on the phone while it
+     * restarts.
+     *
+     * Lusor Phones and Android phones with full access can be restarted;
+     * other phones answer 409 `not_supported`. An Android phone in limited
+     * access answers 409 `full_access_required`, and an offline Android
+     * phone 409 `device_offline`. Refused with 409 `phone_busy` while the
+     * phone runs a task, or is restarting, resetting or still being set up. One
+     * restart per phone per minute. An API key may restart phones in its
+     * own workspace; a signed-in user needs the admin role.
+     *
+     * **Retries:** not safe once accepted: a later call is a new restart. On a lost response (`503 restart_outcome_unknown`), read `GET …/restart` before calling again.
+     *
+     * @param {Lusor.RestartDevicesRequest} request
+     * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.PaymentRequiredError}
+     * @throws {@link Lusor.ForbiddenError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.TooManyRequestsError}
+     * @throws {@link Lusor.ServiceUnavailableError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await phone.startRestart()
+     */
+    public restart(
+        request: Lusor.RestartDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.RestartDevicesResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__restart(request, requestOptions));
+    }
+
+    private async __restart(
+        request: Lusor.RestartDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.RestartDevicesResponse>> {
+        const { workspaceId, deviceId } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/workspaces/${core.url.encodePathParam(workspaceId)}/devices/${core.url.encodePathParam(deviceId)}/restart`,
+            ),
+            method: "POST",
+            headers: _headers,
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: 0,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Lusor.RestartDevicesResponse, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 402:
+                    throw new Lusor.PaymentRequiredError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 403:
+                    throw new Lusor.ForbiddenError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 409:
+                    throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 429:
+                    throw new Lusor.TooManyRequestsError(_response.error.body as Lusor.Busy, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "POST",
+            "/v1/workspaces/{workspaceId}/devices/{deviceId}/restart",
+        );
+    }
+
+    /**
      * Captures the current UI tree and screen dimensions. The `a11yTree`
      * field carries the formatted element tree (with 1-based interactive
      * indices) used by `POST /tap { index }`.
@@ -1857,16 +2595,12 @@ export class DevicesClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
-     * @throws {@link Lusor.BadGatewayError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.state({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.state()
      */
     public state(
         request: Lusor.StateDevicesRequest,
@@ -1920,8 +2654,6 @@ export class DevicesClient {
                     );
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -1954,7 +2686,7 @@ export class DevicesClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ConflictError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
@@ -2012,8 +2744,8 @@ export class DevicesClient {
                     );
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 409:
+                    throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2059,9 +2791,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.takeScreenshot({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.takeScreenshot({
      *         body: {}
      *     })
      */
@@ -2148,6 +2878,111 @@ export class DevicesClient {
     }
 
     /**
+     * Lists the apps installed on the phone. On Android each app is its
+     * package name. On an iPhone each app is its bundle id, with its name
+     * and version when the phone reports them.
+     *
+     * An iPhone whose Lusor software can't list apps yet answers
+     * `unsupported: true` with an empty `apps` and a `note`.
+     *
+     * On a Lusor Phone, an API-key read meters phone minutes like any
+     * other direct action.
+     *
+     * @param {Lusor.ListAppsDevicesRequest} request
+     * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.PaymentRequiredError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.ServiceUnavailableError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await phone.listApps()
+     */
+    public listApps(
+        request: Lusor.ListAppsDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.InstalledApps> {
+        return core.HttpResponsePromise.fromPromise(this.__listApps(request, requestOptions));
+    }
+
+    private async __listApps(
+        request: Lusor.ListAppsDevicesRequest,
+        requestOptions?: DevicesClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.InstalledApps>> {
+        const { workspaceId, deviceId, includeSystem } = request;
+        const _queryParams: Record<string, unknown> = {
+            includeSystem,
+        };
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/workspaces/${core.url.encodePathParam(workspaceId)}/devices/${core.url.encodePathParam(deviceId)}/apps`,
+            ),
+            method: "GET",
+            headers: _headers,
+            queryString: core.url
+                .queryBuilder()
+                .addMany(_queryParams)
+                .mergeAdditional(requestOptions?.queryParams)
+                .build(),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Lusor.InstalledApps, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 402:
+                    throw new Lusor.PaymentRequiredError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "GET",
+            "/v1/workspaces/{workspaceId}/devices/{deviceId}/apps",
+        );
+    }
+
+    /**
      * Tap an interactive element by `{ index }` (1-based, from
      * `/state.a11yTree`) OR an explicit `{ x, y }` coordinate. Supplying
      * both is accepted and `index` wins. At least one of the two forms is
@@ -2167,15 +3002,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.tap({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.tap()
      */
     public tap(
         request: Lusor.TapInput,
@@ -2237,6 +3070,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2271,14 +3109,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.swipe({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.swipe({
      *         startX: 1.1,
      *         startY: 1.1,
      *         endX: 1.1,
@@ -2343,6 +3180,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2377,14 +3219,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.type({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.type({
      *         text: "text"
      *     })
      */
@@ -2446,6 +3287,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2483,14 +3329,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.key({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.key({
      *         keyCode: 1
      *     })
      */
@@ -2552,6 +3397,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2585,14 +3435,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.clear({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.clear({
      *         body: {}
      *     })
      */
@@ -2654,6 +3503,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2686,14 +3540,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.back({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.back({
      *         body: {}
      *     })
      */
@@ -2755,6 +3608,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2787,14 +3645,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.home({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.home({
      *         body: {}
      *     })
      */
@@ -2856,6 +3713,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2888,14 +3750,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.recent({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.recent({
      *         body: {}
      *     })
      */
@@ -2957,6 +3818,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -2996,14 +3862,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.startApp({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.startApp({
      *         "package": "package"
      *     })
      */
@@ -3067,6 +3932,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -3105,14 +3975,13 @@ export class DevicesClient {
      * @throws {@link Lusor.PaymentRequiredError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
+     * @throws {@link Lusor.UnprocessableEntityError}
      * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.stopApp({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.stopApp({
      *         "package": "package"
      *     })
      */
@@ -3176,6 +4045,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 case 503:
                     throw new Lusor.ServiceUnavailableError(
                         _response.error.body as Lusor.ErrorResponse,
@@ -3253,9 +4127,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.chain({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.chain({
      *         steps: [{
      *                 verb: "tap",
      *                 params: {}
@@ -3349,7 +4221,7 @@ export class DevicesClient {
      * server-side denylist (shell metacharacters such as `|`, `;`, `&`
      * and backticks are refused anywhere in the string) and every
      * attempt, allowed or denied, is audit-logged. The response reports
-     * whether the command ran; command output is not returned.
+     * whether the command ran and its output.
      *
      * @param {Lusor.ShellInput} request
      * @param {DevicesClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -3365,9 +4237,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.shell({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.shell({
      *         command: "command"
      *     })
      */
@@ -3466,15 +4336,12 @@ export class DevicesClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.getLanguage({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.getLanguage()
      */
     public getLanguage(
         request: Lusor.GetLanguageDevicesRequest,
@@ -3525,8 +4392,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -3559,14 +4429,12 @@ export class DevicesClient {
      * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.setLanguage({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.setLanguage({
      *         language: "de"
      *     })
      */
@@ -3627,8 +4495,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -3657,15 +4528,12 @@ export class DevicesClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.getIdentity({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.getIdentity()
      */
     public getIdentity(
         request: Lusor.GetIdentityDevicesRequest,
@@ -3716,8 +4584,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -3753,14 +4624,12 @@ export class DevicesClient {
      * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.setIdentity({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.setIdentity({
      *         body: {}
      *     })
      */
@@ -3821,8 +4690,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -3849,15 +4721,12 @@ export class DevicesClient {
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.getAdvertisingId({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.getAdvertisingId()
      */
     public getAdvertisingId(
         request: Lusor.GetAdvertisingIdDevicesRequest,
@@ -3911,8 +4780,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -3944,15 +4816,12 @@ export class DevicesClient {
      * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
-     * @throws {@link Lusor.BadGatewayError}
+     * @throws {@link Lusor.ServiceUnavailableError}
      * @throws {@link errors.LusorError}
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.resetAdvertisingId({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.resetAdvertisingId()
      */
     public resetAdvertisingId(
         request: Lusor.ResetAdvertisingIdDevicesRequest,
@@ -4014,8 +4883,11 @@ export class DevicesClient {
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
                     throw new Lusor.ConflictError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
-                case 502:
-                    throw new Lusor.BadGatewayError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 503:
+                    throw new Lusor.ServiceUnavailableError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
                 default:
                     throw new errors.LusorError({
                         statusCode: _response.error.statusCode,
@@ -4047,10 +4919,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.listDeviceActivity({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.listDeviceActivity()
      */
     public listDeviceActivity(
         request: Lusor.ListDeviceActivityRequest,
@@ -4151,9 +5020,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.update({
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.update()
      */
     public update(
         request: Lusor.DeviceUpdateInput,
@@ -4242,10 +5109,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.listOwnedStaticIps({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.listOwnedStaticIps()
      */
     public listOwnedStaticIps(
         request: Lusor.ListOwnedStaticIpsDevicesRequest,
@@ -4343,10 +5207,7 @@ export class DevicesClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.devices.getStaticIpReplacement({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.getStaticIpReplacement()
      */
     public getStaticIpReplacement(
         request: Lusor.GetStaticIpReplacementDevicesRequest,

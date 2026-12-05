@@ -3,12 +3,14 @@
 /**
  * `absent`: no recording. `pending`: still being finalized; poll again.
  * `complete`: finished. `failed`: finalization failed.
+ * `unavailable`: the phone could not record the session.
  */
 export const RecordingFinalizationStatus = {
     Absent: "absent",
     Pending: "pending",
     Complete: "complete",
     Failed: "failed",
+    Unavailable: "unavailable",
 } as const;
 export type RecordingFinalizationStatus =
     (typeof RecordingFinalizationStatus)[keyof typeof RecordingFinalizationStatus];

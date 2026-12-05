@@ -38,10 +38,7 @@ export class AppInstallsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.appInstalls.list({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.installs.list()
      */
     public list(
         request: Lusor.ListAppInstallsRequest,
@@ -141,10 +138,8 @@ export class AppInstallsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.appInstalls.create({
+     *     await phone.installs.create({
      *         "Idempotency-Key": "Idempotency-Key",
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
      *         "package": "package"
      *     })
      */
@@ -341,9 +336,7 @@ export class AppInstallsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.appInstalls.uninstall({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.installs.uninstall({
      *         installId: "installId"
      *     })
      */
@@ -448,9 +441,7 @@ export class AppInstallsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.appInstalls.createBatch({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.installs.createBatch({
      *         packages: ["packages"]
      *     })
      */
@@ -550,10 +541,7 @@ export class AppInstallsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.appInstalls.getActiveBatch({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.installs.getActiveBatch()
      */
     public getActiveBatch(
         request: Lusor.GetActiveBatchAppInstallsRequest,
@@ -641,9 +629,7 @@ export class AppInstallsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.appInstalls.cancelBatch({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
+     *     await phone.installs.cancelBatch({
      *         batchId: "batchId"
      *     })
      */
@@ -745,10 +731,8 @@ export class AppInstallsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.appInstalls.createFromAppStore({
+     *     await phone.installs.createFromAppStore({
      *         "Idempotency-Key": "Idempotency-Key",
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId",
      *         packages: ["packages"]
      *     })
      */

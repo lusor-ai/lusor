@@ -71,44 +71,45 @@ export function normalizeClientOptions<T extends BaseClientOptions = BaseClientO
         options?.headers,
     );
 
+    // Modified by Lusor: built from the settings requests read, never a copy of
+    // the caller's options, so no credential passed in is kept. Header values,
+    // suppliers included, are kept only inside closures of our own, so serialising
+    // a client, a resource or a phone handle shows none of them.
     return {
-        ...options,
+        environment: options?.environment,
+        baseUrl: options?.baseUrl,
+        timeoutInSeconds: options?.timeoutInSeconds,
+        maxRetries: options?.maxRetries,
+        fetch: options?.fetch,
+        stream: options?.stream,
+        authProvider: (options as { authProvider?: core.AuthProvider } | undefined)?.authProvider,
         logging: core.logging.createLogger(options?.logging),
-        headers,
+        headers: Object.fromEntries(
+            Object.entries(headers).map(([name, value]) => [name, inClosure(value as core.Supplier<string>)]),
+        ),
     } as NormalizedClientOptions<T>;
+}
+
+function inClosure<T>(value: core.Supplier<T>): () => T | Promise<T> {
+    return typeof value === "function" ? () => (value as () => T | Promise<T>)() : () => value;
 }
 
 export function normalizeClientOptionsWithAuth<T extends BaseClientOptions = BaseClientOptions>(
     options: T,
 ): NormalizedClientOptionsWithAuth<T> {
     const normalized = normalizeClientOptions(options) as NormalizedClientOptionsWithAuth<T>;
-
-    if (options.auth === false) {
-        normalized.authProvider = new core.NoOpAuthProvider();
-        return normalized;
-    }
-    if (options.auth != null) {
-        if (typeof options.auth === "function") {
-            normalized.authProvider = { getAuthRequest: options.auth };
-            return normalized;
-        }
-        if (core.isAuthProvider(options.auth)) {
-            normalized.authProvider = options.auth;
-            return normalized;
-        }
-        Object.assign(normalized, options.auth);
-    }
-
-    const normalizedWithNoOpAuthProvider = withNoOpAuthProvider(normalized);
-    normalized.authProvider ??= new HeaderAuthProvider(normalizedWithNoOpAuthProvider);
+    normalized.authProvider = authProviderOf(options);
     return normalized;
 }
 
-function withNoOpAuthProvider<T extends BaseClientOptions = BaseClientOptions>(
-    options: NormalizedClientOptions<T>,
-): NormalizedClientOptionsWithAuth<T> {
-    return {
-        ...options,
-        authProvider: new core.NoOpAuthProvider(),
-    };
+// Modified by Lusor: every way of passing a key ends up inside the auth provider,
+// in a closure, and only there.
+function authProviderOf(options: BaseClientOptions & { authProvider?: core.AuthProvider }): core.AuthProvider {
+    const { auth } = options;
+    if (auth === false) return new core.NoOpAuthProvider();
+    if (typeof auth === "function") return { getAuthRequest: (arg) => auth(arg) };
+    if (core.isAuthProvider(auth)) return { getAuthRequest: (arg) => auth.getAuthRequest(arg) };
+    if (auth == null && options.authProvider) return options.authProvider;
+    const apiKey = auth != null && "apiKey" in auth ? auth.apiKey : options.apiKey;
+    return new HeaderAuthProvider({ apiKey: apiKey == null ? apiKey : inClosure(apiKey) });
 }

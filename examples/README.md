@@ -22,6 +22,6 @@ npm install
 LUSOR_API_KEY=lusor_... npm start
 ```
 
-Each example uses the first connected phone. Set `LUSOR_DEVICE_ID` to choose one; `GET /v1/devices` (`lusor.devices.list()`) lists their ids.
+Each example uses the first connected phone. Set `LUSOR_DEVICE_ID` to choose one; `GET /v1/devices` (`lusor.devices.list()`) lists them, each with its `id`.
 
 Agent runs use credits, and on a Lusor Phone, agent runs and direct control use Lusor Phone minutes. See [Credits and minutes](https://docs.lusor.ai/billing/credits-and-minutes).

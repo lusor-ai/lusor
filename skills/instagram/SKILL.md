@@ -10,7 +10,7 @@ app_package: com.instagram.android
 
 ## App Launch
 - Package: `com.instagram.android`
-- Launch via verb: `launch({ app: "com.instagram.android", activity: ".activity.MainTabActivity" })`
+- Launch via verb: `open_app({ app: "com.instagram.android", activity: ".activity.MainTabActivity" })`
   (or omit `activity` to dispatch the LAUNCHER intent).
 - Cold start takes 3-5s; wait before interacting.
 - The app opens to the Home feed by default.
@@ -60,7 +60,7 @@ Credentials). The available secret ids are listed in the CREDENTIALS section of 
 system prompt (e.g. `instagram.username`, `instagram.password`). If no CREDENTIALS
 section exists, the session has no vault: do not attempt login; call `request_human()`.
 
-1. Launch the app: `launch({ app: "com.instagram.android" })`. If the login
+1. Launch the app: `open_app({ app: "com.instagram.android" })`. If the login
    screen appears (username + password fields with a "Log in" button), proceed;
    if you land on the Home feed you are already logged in.
 2. Observe the screen: the login form fields carry `[N]` markers in the UI state.

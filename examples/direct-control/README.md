@@ -17,8 +17,8 @@ Saved screenshot.png
 
 How it works:
 
-1. `lusor.devices.stopApp()` and `startApp()` open Settings on its main screen.
-2. `lusor.devices.state()` returns the UI tree. Interactive elements are numbered `[N]`, and `tap({ index: N })` taps one.
+1. `lusor.devices.list()` returns a handle for each phone; the handle's `stopApp()` and `startApp()` open Settings on its main screen.
+2. `state()` returns the UI tree. Interactive elements are numbered `[N]`, and `tap({ index: N })` taps one.
 3. `type()` types into the focused field; `clear: true` replaces what was there.
 4. `screenshot()` returns the screen as PNG bytes.
 

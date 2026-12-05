@@ -699,6 +699,107 @@ export class AgentsClient {
     }
 
     /**
+     * Turns the skill `skillId` on (`enabled: true`) or off
+     * (`enabled: false`) for this agent, and returns the ids of the
+     * agent's skills that are now off.
+     *
+     * **Retries:** safe without an `Idempotency-Key`: a repeat converges on the same state.
+     *
+     * @param {Lusor.AgentSkillInput} request
+     * @param {AgentsClient.RequestOptions} requestOptions - Request-specific configuration.
+     *
+     * @throws {@link Lusor.BadRequestError}
+     * @throws {@link Lusor.UnauthorizedError}
+     * @throws {@link Lusor.NotFoundError}
+     * @throws {@link Lusor.UnprocessableEntityError}
+     * @throws {@link Lusor.TooManyRequestsError}
+     * @throws {@link errors.LusorError}
+     * @throws {@link errors.LusorTimeoutError}
+     *
+     * @example
+     *     await client.agents.setSkill({
+     *         id: "id",
+     *         skillId: "skillId",
+     *         enabled: true
+     *     })
+     */
+    public setSkill(
+        request: Lusor.AgentSkillInput,
+        requestOptions?: AgentsClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.SetSkillAgentsResponse> {
+        return core.HttpResponsePromise.fromPromise(this.__setSkill(request, requestOptions));
+    }
+
+    private async __setSkill(
+        request: Lusor.AgentSkillInput,
+        requestOptions?: AgentsClient.RequestOptions,
+    ): Promise<core.WithRawResponse<Lusor.SetSkillAgentsResponse>> {
+        const { id, skillId, ..._body } = request;
+        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
+        let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+            _authRequest.headers,
+            this._options?.headers,
+            requestOptions?.headers,
+        );
+        const _response = await core.fetcher({
+            url: core.url.join(
+                (await core.Supplier.get(this._options.baseUrl)) ??
+                    (await core.Supplier.get(this._options.environment)) ??
+                    environments.LusorEnvironment.Production,
+                `v1/agents/${core.url.encodePathParam(id)}/skills/${core.url.encodePathParam(skillId)}`,
+            ),
+            method: "PUT",
+            headers: _headers,
+            contentType: "application/json",
+            queryString: core.url.queryBuilder().mergeAdditional(requestOptions?.queryParams).build(),
+            requestType: "json",
+            body: mergeAdditionalBodyParameters(_body, requestOptions?.additionalBodyParameters),
+            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 60) * 1000,
+            maxRetries: 0,
+            abortSignal: requestOptions?.abortSignal,
+            fetchFn: this._options?.fetch,
+            logging: this._options.logging,
+        });
+        if (_response.ok) {
+            return { data: _response.body as Lusor.SetSkillAgentsResponse, rawResponse: _response.rawResponse };
+        }
+
+        if (_response.error.reason === "status-code") {
+            switch (_response.error.statusCode) {
+                case 400:
+                    throw new Lusor.BadRequestError(_response.error.body as unknown, _response.rawResponse);
+                case 401:
+                    throw new Lusor.UnauthorizedError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 404:
+                    throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
+                case 422:
+                    throw new Lusor.UnprocessableEntityError(
+                        _response.error.body as Lusor.ErrorResponse,
+                        _response.rawResponse,
+                    );
+                case 429:
+                    throw new Lusor.TooManyRequestsError(_response.error.body as Lusor.Busy, _response.rawResponse);
+                default:
+                    throw new errors.LusorError({
+                        statusCode: _response.error.statusCode,
+                        body: _response.error.body,
+                        rawResponse: _response.rawResponse,
+                    });
+            }
+        }
+
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "PUT",
+            "/v1/agents/{id}/skills/{skillId}",
+        );
+    }
+
+    /**
      * After the agent's phone is replaced (`PATCH /v1/agents/{id}`), its
      * turns still queued on the old phone keep waiting there. This moves
      * them: each is cancelled on the old phone and sent again, as a new

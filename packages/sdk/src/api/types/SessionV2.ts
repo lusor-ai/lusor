@@ -27,7 +27,8 @@ export interface SessionV2 {
      * the dashboard. Known code: `credits_exhausted` - the run's model
      * cost reached the workspace's credit balance at the time the run
      * started, so it stopped; upgrade the plan or buy a credit pack,
-     * then continue the session.
+     * then send the agent a new turn, or continue a session started
+     * without an agent.
      */
     error?: (string | null) | undefined;
     createdAt: string;

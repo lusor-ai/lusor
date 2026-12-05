@@ -6,6 +6,6 @@ export interface SessionRecordingResponse {
     /** The playable recording, or null when there is none to play yet. */
     data: Lusor.SessionRecording | null;
     recording_status: Lusor.RecordingFinalizationStatus;
-    /** Why finalization failed. Present only when `data` is null. */
+    /** Why finalization failed, or why the phone could not record. Present only when `data` is null. */
     recording_status_reason?: (string | null) | undefined;
 }

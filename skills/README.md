@@ -53,6 +53,9 @@ which controls to use, what to check before finishing, and what to avoid.
   add `bundle_id` for the iOS bundle id. Give each platform its own section
   where the steps differ. Use a separate `<app>-ios/` folder only when the
   iOS flow is substantially different.
+- A skill for a kind of app, such as web browsers, names the apps it covers in
+  its `description`, because that is what the agent matches on, and lists
+  their packages: `app_package: [com.android.chrome, com.brave.browser]`.
 
 ## Scope
 

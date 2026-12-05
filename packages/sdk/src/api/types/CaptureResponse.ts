@@ -24,7 +24,9 @@ export interface CaptureResponse {
     error?: string | undefined;
     /**
      * Formatted element tree. Present iff `capture.ui` was true.
-     * The exact shape depends on `capture.verbosity`.
+     * The exact shape depends on `capture.verbosity`. On an iPhone it
+     * is the same tree as `GET …/state`, whatever `verbosity` and
+     * `only` say.
      */
     elements?: string | undefined;
     /**

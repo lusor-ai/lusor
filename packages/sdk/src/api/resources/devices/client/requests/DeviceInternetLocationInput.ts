@@ -13,10 +13,16 @@ export interface DeviceInternetLocationInput {
     workspaceId: string;
     /** Device id (paired into the workspace). */
     deviceId: string;
-    /** ISO 3166-1 alpha-2. */
+    /** ISO 3166-1 alpha-2; trimmed and lowercased. */
     country: string;
     /** Omit to keep the phone's current network. */
     network?: DeviceInternetLocationInput.Network;
+    /** A state's place name, letters only (e.g. `washington`), trimmed and lowercased; null for none. Omit both `state` and `city` to keep them while the country stays the same; `city: null` without `state` clears both. */
+    state?: string | null;
+    /** A city in `state`, letters only (e.g. `seattle`), trimmed and lowercased; null for none. Sending only `state` sets `city` to null. */
+    city?: string | null;
+    /** The network operator's AS number, on either network; null for none. Omit to keep it while the country and network stay the same. */
+    asn?: number | null;
 }
 
 export namespace DeviceInternetLocationInput {

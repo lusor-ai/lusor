@@ -51,7 +51,7 @@
 
 | You want to | Use | Start here |
 | --- | --- | --- |
-| Hand tasks to an agent on your own **iPhone** | Lusor for Mac (Apple silicon), which connects the iPhone | [Connect your iPhone](https://docs.lusor.ai/help/connect-your-iphone) |
+| Hand tasks to an agent on your own **iPhone** | The Lusor iPhone app, in public beta on TestFlight (iOS 17+). An agent uses the iPhone without a computer on iOS 27, and through Lusor for Mac (Apple silicon) on iOS 17 to 26 | [Join the TestFlight beta](https://testflight.apple.com/join/uk1zgamU) · [Install the iPhone app](https://docs.lusor.ai/help/install-the-iphone-app) · [Connect your iPhone](https://docs.lusor.ai/help/connect-your-iphone) |
 | Hand tasks to an agent on your own **Android** phone | Lusor Launcher on the phone. No cable; you approve its sign-in once from a computer | [Connect your Android phone](https://docs.lusor.ai/help/connect-your-android) |
 | Give the agent **its own phone** | A Lusor Phone in the cloud, from [app.lusor.ai](https://app.lusor.ai) | [Lusor Phones](https://docs.lusor.ai/help/lusor-phones) |
 | Run agents **from your own code** | The Lusor API and `@lusor/sdk` | [Quickstart](#quickstart) |
@@ -81,14 +81,14 @@ import { LusorClient } from "@lusor/sdk";
 const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
 
 // 1. Find a connected phone and create an agent on it
-const { data: devices } = await lusor.devices.list();
+const phone = (await lusor.devices.list()).find((p) => p.connected)!;
 const { data: agent } = await lusor.agents.create({
   name: "My agent",
-  devices: [{ device_id: devices[0].id }],
+  devices: [{ device_id: phone.id }],
 });
 
 // 2. Send it a task
-const { data: turn } = await lusor.agents.turns.create({
+const run = await lusor.agents.turns.create({
   id: agent.id,
   prompt: "Open Settings and tell me which software version this phone runs.",
   "Idempotency-Key": randomUUID(),
@@ -96,12 +96,10 @@ const { data: turn } = await lusor.agents.turns.create({
 
 // 3. Wait for the result
 const done = new Set(["completed", "complete", "failed", "cancelled"]);
-let status = await lusor.sessions.status({ id: turn.sessionId });
-while (!done.has(status.status)) {
+while (!done.has((await run.status()).status)) {
   await new Promise((r) => setTimeout(r, 3000));
-  status = await lusor.sessions.status({ id: turn.sessionId });
 }
-const session = await lusor.sessions.get({ id: turn.sessionId });
+const session = await run.get();
 console.log(session.status, session.output);
 ```
 
@@ -126,7 +124,9 @@ curl https://api.lusor.ai/v1/agents/<agent id>/turns \
 
 </details>
 
-The full walkthrough, including how to follow the session and answer the agent's questions, is in the [Quickstart](https://docs.lusor.ai/quickstart). The SDK's own guide is in [`packages/sdk`](packages/sdk), and runnable examples are in [`examples`](examples).
+The example creates a named agent with `agents.create` and sends it a task with `agents.turns.create`, which returns the handle of the run the task starts. The full walkthrough, including how to follow the session and answer the agent's questions, is in the [Quickstart](https://docs.lusor.ai/quickstart). Runnable examples that install the SDK from npm are in [`examples`](examples).
+
+The SDK's [README](packages/sdk/README.md) also covers the app-data calls that `@lusor/sdk` 2.0.0 adds: `agent()`, which runs one task in a single call without a named agent, `scrape()`, `map()`, `crawl()` and `interact()`, and `lusor.device(id)`. The [changelog](packages/sdk/CHANGELOG.md) lists every change.
 
 ---
 
@@ -164,7 +164,7 @@ Give your AI app your phones through the Lusor MCP server at `https://mcp.lusor.
 | API client | `@lusor/sdk` | The Lusor API it calls |
 | App skills | The skills catalog | Loaded into every agent run |
 | Agent | Coming: an open-source version of the Lusor Harness, the agent that runs these on your own machine | The hosted Lusor Harness, with recordings, questions and structured output |
-| Phones | | Your own iPhone or Android through Lusor for Mac or Lusor Launcher, and Lusor Phones in the cloud |
+| Phones | | Your own iPhone or Android through Lusor for Mac, Lusor Launcher or the Lusor iPhone app ([Join the TestFlight beta](https://testflight.apple.com/join/uk1zgamU) · [Install the iPhone app](https://docs.lusor.ai/help/install-the-iphone-app), no computer on iOS 27), and Lusor Phones in the cloud |
 | AI apps | | The Lusor MCP server |
 
 ## Benchmark data

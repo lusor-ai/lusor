@@ -9,8 +9,22 @@ export interface DeviceInternetLocation {
     generation: number | null;
     applied: DeviceInternetLocation.Applied;
     network: DeviceInternetLocation.Network;
+    /** The exit state's place name, or null for none. */
+    state: string | null;
+    /** The exit city in `state`, or null for none. */
+    city: string | null;
+    /** The network operator's AS number the exit is pinned to, or null for none. Null on a static IP. */
+    asn: number | null;
     route: DeviceInternetLocation.Route;
     static: Lusor.DeviceStaticIp | null;
+    /** The latest exit the Lusor Internet gateway reported for the phone, or null for none. An exit whose `generation` is below the phone's `generation` belongs to an earlier location. */
+    exitObserved: DeviceInternetLocation.ExitObserved | null;
+    /** `unavailable` when the exit or the phone's static IP could not be read, so `exitObserved` can't tell whether the phone is connecting. */
+    exitObservedStatus: DeviceInternetLocation.ExitObservedStatus;
+    /** When the phone's current `generation` began, or null when it isn't known. */
+    generationAt: string | null;
+    /** `unavailable` when that time could not be read. */
+    generationAtStatus: DeviceInternetLocation.GenerationAtStatus;
 }
 
 export namespace DeviceInternetLocation {
@@ -29,4 +43,22 @@ export namespace DeviceInternetLocation {
         Residential: "residential",
     } as const;
     export type Route = (typeof Route)[keyof typeof Route];
+
+    export interface ExitObserved {
+        generation: number;
+        observedAt: string;
+    }
+
+    /** `unavailable` when the exit or the phone's static IP could not be read, so `exitObserved` can't tell whether the phone is connecting. */
+    export const ExitObservedStatus = {
+        Ok: "ok",
+        Unavailable: "unavailable",
+    } as const;
+    export type ExitObservedStatus = (typeof ExitObservedStatus)[keyof typeof ExitObservedStatus];
+    /** `unavailable` when that time could not be read. */
+    export const GenerationAtStatus = {
+        Ok: "ok",
+        Unavailable: "unavailable",
+    } as const;
+    export type GenerationAtStatus = (typeof GenerationAtStatus)[keyof typeof GenerationAtStatus];
 }

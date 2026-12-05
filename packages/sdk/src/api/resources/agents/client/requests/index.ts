@@ -1,3 +1,4 @@
+export type { AgentSkillInput } from "./AgentSkillInput.js";
 export type { ArchiveAgentsRequest } from "./ArchiveAgentsRequest.js";
 export type { CreateAgentInput } from "./CreateAgentInput.js";
 export type { GetAgentsRequest } from "./GetAgentsRequest.js";

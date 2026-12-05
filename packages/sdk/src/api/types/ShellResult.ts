@@ -5,4 +5,6 @@ export interface ShellResult {
     status: string;
     commandId: string;
     durationMs?: (number | null) | undefined;
+    /** The command's stdout and stderr; null when the phone did not reply in time. */
+    output?: (string | null) | undefined;
 }

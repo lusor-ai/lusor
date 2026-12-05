@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@lusor/sdk": "^1.1.0"
+    "@lusor/sdk": "^2.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

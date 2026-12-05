@@ -43,23 +43,23 @@ export class DatasetsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.datasets.promote({
-     *         id: "id",
+     *     await client.datasets.create({
+     *         sessionId: "id",
      *         run_id: "run_id"
      *     })
      */
-    public promote(
+    public create(
         request: Lusor.PromoteDatasetInput,
         requestOptions?: DatasetsClient.RequestOptions,
     ): core.HttpResponsePromise<Lusor.DatasetResponse> {
-        return core.HttpResponsePromise.fromPromise(this.__promote(request, requestOptions));
+        return core.HttpResponsePromise.fromPromise(this.__create(request, requestOptions));
     }
 
-    private async __promote(
+    private async __create(
         request: Lusor.PromoteDatasetInput,
         requestOptions?: DatasetsClient.RequestOptions,
     ): Promise<core.WithRawResponse<Lusor.DatasetResponse>> {
-        const { id, ..._body } = request;
+        const { sessionId, ..._body } = request;
         const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
         let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
             _authRequest.headers,
@@ -71,7 +71,7 @@ export class DatasetsClient {
                 (await core.Supplier.get(this._options.baseUrl)) ??
                     (await core.Supplier.get(this._options.environment)) ??
                     environments.LusorEnvironment.Production,
-                `v1/sessions/${core.url.encodePathParam(id)}/datasets`,
+                `v1/sessions/${core.url.encodePathParam(sessionId)}/datasets`,
             ),
             method: "POST",
             headers: _headers,
@@ -109,7 +109,12 @@ export class DatasetsClient {
             }
         }
 
-        return handleNonStatusCodeError(_response.error, _response.rawResponse, "POST", "/v1/sessions/{id}/datasets");
+        return handleNonStatusCodeError(
+            _response.error,
+            _response.rawResponse,
+            "POST",
+            "/v1/sessions/{sessionId}/datasets",
+        );
     }
 
     /**

@@ -36,10 +36,7 @@ export class NotificationsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.notifications.getSettings({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.notifications.getSettings()
      */
     public getSettings(
         request: Lusor.GetSettingsNotificationsRequest,
@@ -124,10 +121,7 @@ export class NotificationsClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.notifications.listApps({
-     *         workspaceId: "workspaceId",
-     *         deviceId: "deviceId"
-     *     })
+     *     await phone.notifications.listApps()
      */
     public listApps(
         request: Lusor.ListAppsNotificationsRequest,

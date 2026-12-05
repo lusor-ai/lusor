@@ -3,13 +3,13 @@
 /**
  * @example
  *     {
- *         id: "id",
+ *         sessionId: "id",
  *         run_id: "run_id"
  *     }
  */
 export interface PromoteDatasetInput {
     /** Session ID. */
-    id: string;
+    sessionId: string;
     run_id: string;
     name?: string;
 }

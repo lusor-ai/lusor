@@ -23,7 +23,7 @@ export interface CreateSessionInput {
     prompt: string;
     /** Optional cap on the run's duration, in seconds. The server applies its own upper bound. */
     maxDurationSecs?: number;
-    /** Record a video of the run. */
+    /** Record a video of the run. Omitted records it; `false` opts out. */
     recording?: boolean;
     /**
      * Run every device action of this session in human-like (stealth)

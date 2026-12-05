@@ -5,8 +5,14 @@ export interface DeviceInternetLocationChange {
     generation: number | null;
     applied: DeviceInternetLocationChange.Applied;
     network: DeviceInternetLocationChange.Network;
-    /** False when the phone already had this country and network. */
+    state: string | null;
+    city: string | null;
+    /** The network operator's AS number the exit is pinned to, or null for none. */
+    asn: number | null;
+    /** True when the request moved the phone's route to a new `generation`. False when the phone already had this location, and on every `applied: pending` answer, even one that changed the saved location. */
     changed: boolean;
+    /** Present when a change of an active Lusor Internet route that pins a city and an `asn` got no exit within 60 seconds, by exit reads that succeeded. The location is saved. */
+    warning?: DeviceInternetLocationChange.Warning | undefined;
 }
 
 export namespace DeviceInternetLocationChange {
@@ -20,4 +26,20 @@ export namespace DeviceInternetLocationChange {
         Mobile: "mobile",
     } as const;
     export type Network = (typeof Network)[keyof typeof Network];
+
+    /**
+     * Present when a change of an active Lusor Internet route that pins a city and an `asn` got no exit within 60 seconds, by exit reads that succeeded. The location is saved.
+     */
+    export interface Warning {
+        code: Warning.Code;
+        /** A sentence to show the user, for example `No homes for this provider in Pasco right now. Try without a provider.` */
+        message: string;
+    }
+
+    export namespace Warning {
+        export const Code = {
+            NoExit: "no_exit",
+        } as const;
+        export type Code = (typeof Code)[keyof typeof Code];
+    }
 }

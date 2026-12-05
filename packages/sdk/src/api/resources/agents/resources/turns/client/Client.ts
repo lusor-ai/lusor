@@ -123,13 +123,32 @@ export class TurnsClient {
     }
 
     /**
-     * Starts a run on the agent's phone, or queues it if the phone is busy
-     * (`queued: true`). An agent with no phone gets a turn that waits for
-     * one (`needsDevice: true`). Track the run with the returned
-     * `sessionId` under `/v1/sessions/{id}`.
+     * Queues a run for the agent. A queued turn returns `queued: true`,
+     * `needsDevice: false`, `deviceId: null`, `recording: false` and an
+     * `invocationId`. The agent does its phone work in separate sessions
+     * on the phone. Track the turn with the returned `sessionId` under
+     * `/v1/sessions/{id}`.
      *
-     * Send an `Idempotency-Key` header to make retries safe: the same key
-     * returns the original turn.
+     * A prompt that only asks to stop, such as `Stop!`, cancels the agent's
+     * live turns and their phone tasks. The reply is `Stopped.`. The POST
+     * returns `status: completed`, `queued: false` and no `invocationId`.
+     * The acknowledgment uses no credits.
+     *
+     * A prompt that starts with a stop command and asks for more work,
+     * such as `Stop and open Settings`, cancels live turns and their phone
+     * tasks before queuing the whole prompt. The new turn uses the normal
+     * credit check. If cancellation cannot be confirmed, the request
+     * returns an error without queuing a new turn.
+     *
+     * A prompt sent while a phone task waits for a password or code first
+     * tries to cancel the turn that started that task, so the prompt does
+     * not wait behind it. This cancel is best-effort: if it fails or times
+     * out, the prompt is still accepted and queued (202). A stop command
+     * instead returns an error when cancellation cannot be confirmed.
+     *
+     * Send an `Idempotency-Key` header to make retries safe. A request that
+     * repeats a key starts no new run. It answers the original turn with
+     * its current `status` and no `invocationId`.
      *
      * @param {Lusor.agents.CreateAgentTurnInput} request
      * @param {TurnsClient.RequestOptions} requestOptions - Request-specific configuration.
@@ -137,6 +156,7 @@ export class TurnsClient {
      * @throws {@link Lusor.BadRequestError}
      * @throws {@link Lusor.UnauthorizedError}
      * @throws {@link Lusor.PaymentRequiredError}
+     * @throws {@link Lusor.ForbiddenError}
      * @throws {@link Lusor.NotFoundError}
      * @throws {@link Lusor.ConflictError}
      * @throws {@link errors.LusorError}
@@ -204,6 +224,8 @@ export class TurnsClient {
                         _response.error.body as Lusor.ErrorResponse,
                         _response.rawResponse,
                     );
+                case 403:
+                    throw new Lusor.ForbiddenError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 404:
                     throw new Lusor.NotFoundError(_response.error.body as Lusor.ErrorResponse, _response.rawResponse);
                 case 409:
@@ -221,7 +243,8 @@ export class TurnsClient {
     }
 
     /**
-     * Retracts a queued turn before it starts. Idempotent: a turn that has
+     * Retracts a queued turn before it starts. A turn stays queued while
+     * the agent works on its earlier turns. Idempotent: a turn that has
      * already finished answers `200` with `cancelled: false`. A turn that
      * has started returns `400`; stop it with
      * `POST /v1/sessions/{id}/stop` instead. `409` means the cancel's

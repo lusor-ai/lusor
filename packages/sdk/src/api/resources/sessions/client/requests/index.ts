@@ -4,7 +4,6 @@ export type { BreakdownSessionsRequest } from "./BreakdownSessionsRequest.js";
 export type { CancelQueuedSessionsRequest } from "./CancelQueuedSessionsRequest.js";
 export type { ContinueSessionInput } from "./ContinueSessionInput.js";
 export type { EventsSessionsRequest } from "./EventsSessionsRequest.js";
-export type { GetLegacySessionsRequest } from "./GetLegacySessionsRequest.js";
 export type { GetSessionsRequest } from "./GetSessionsRequest.js";
 export type { GetUiStateSessionsRequest } from "./GetUiStateSessionsRequest.js";
 export type { HistoryPolicySessionsRequest } from "./HistoryPolicySessionsRequest.js";

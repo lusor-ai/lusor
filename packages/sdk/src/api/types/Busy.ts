@@ -4,7 +4,8 @@
  * A `429` refusal. `device_busy` carries `currentSessionId` (the run
  * holding the phone); `cap_busy` does not. A Persistent IP
  * replacement can also answer `replace_limit` (3 in 24 hours) or
- * `refund_pending`. Any authenticated request
+ * `refund_pending`, and a new IP `rotate_cooldown` (60 seconds
+ * between changes). Any authenticated request
  * can also get `rate_limit_exceeded` when the API's request rate limit
  * is exceeded; it comes with a `Retry-After` header in seconds.
  */
@@ -20,6 +21,7 @@ export namespace Busy {
         CapBusy: "cap_busy",
         ReplaceLimit: "replace_limit",
         RefundPending: "refund_pending",
+        RotateCooldown: "rotate_cooldown",
         RateLimitExceeded: "rate_limit_exceeded",
     } as const;
     export type Error_ = (typeof Error_)[keyof typeof Error_];

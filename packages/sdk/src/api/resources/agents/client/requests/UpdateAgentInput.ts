@@ -17,10 +17,11 @@ export interface UpdateAgentInput extends Lusor.WorkspaceScopeInput {
     avatar?: string;
     description?: string | null;
     /**
-     * Provider-qualified model id, for example `deepseek/deepseek-flash`
-     * (the default), `openai/gpt-6-luna` or `anthropic/claude-opus-5-5`.
-     * `auto` is accepted as an alias for the default model and is
-     * stored as `deepseek/deepseek-flash`.
+     * Provider-qualified model id, for example `openai/gpt-6.1-sol`,
+     * `openai/gpt-6-luna` or `anthropic/claude-opus-5-5`. `auto` is
+     * stored as `deepseek/deepseek-flash`. Changing to a model turned
+     * off for the workspace is refused with 400 `model_hidden`; an
+     * agent already on one keeps it.
      */
     model?: string;
     /**

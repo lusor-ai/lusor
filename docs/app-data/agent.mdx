@@ -11,9 +11,11 @@ There is no `app` field. Name the app in the prompt.
 
 ## Run a task
 
-Agent is a task. Start it with `POST /v1/agent`, then read it with `GET /v1/agent/{id}`.
+Agent is a task. Start it with `POST /v1/agent`, then read it with `GET /v1/agent/{id}`. The TypeScript SDK's `agent()` does both and waits for the answer.
 
-```bash
+<CodeGroup>
+
+```bash cURL
 curl https://api.lusor.ai/v1/agent \
   -H "X-Api-Key: $LUSOR_API_KEY" \
   -H "Content-Type: application/json" \
@@ -30,6 +32,27 @@ curl https://api.lusor.ai/v1/agent \
   }'
 ```
 
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const task = await lusor.agent({
+  prompt: "In Settings, open General, then About, and read the iOS version and the model name.",
+  schema: {
+    type: "object",
+    properties: {
+      version: { type: "string" },
+      model: { type: "string" },
+    },
+    required: ["version", "model"],
+  },
+});
+console.log(task.status, task.data, task.recordingUrl);
+```
+
+</CodeGroup>
+
 The request returns `202` with the task's id at once:
 
 ```json
@@ -41,10 +64,25 @@ The request returns `202` with the task's id at once:
 
 Read the task until its `status` is neither `processing` nor `awaiting_human`. `$TASK_ID` is the `id` the start call returned:
 
-```bash
+<CodeGroup>
+
+```bash cURL
 curl "https://api.lusor.ai/v1/agent/$TASK_ID" \
   -H "X-Api-Key: $LUSOR_API_KEY"
 ```
+
+```ts TypeScript
+const { id } = await lusor.startAgent({
+  prompt: "In Settings, open General, then About, and read the iOS version.",
+});
+
+const task = await lusor.getAgentStatus(id);
+console.log(task.status, task.data);
+```
+
+</CodeGroup>
+
+`agent()` reads the status every 2 seconds and stops waiting when the task ends or reads `awaiting_human`. It answers no id, so start a task you want to follow by id with `startAgent()`.
 
 ### Response
 
@@ -106,6 +144,15 @@ The task id is also the id of its session, so the session endpoints work on it:
 - An `awaiting_human` task is answered like any session. See [Answer the agent](/agents/answer-the-agent).
 - `POST /v1/sessions/{id}/stop` stops it. See [Stop a session](/agents/stop-a-session).
 
+In the TypeScript SDK, `lusor.session(id)` is the handle for the same run, with the run's id filled in:
+
+```ts
+const run = lusor.session(id);
+const { data: events } = await run.events();
+const { status } = await run.status();
+console.log(status, events.length);
+```
+
 ### Watch it run
 
 While the task runs, `liveViewUrl` is a watch-only link to the phone: a player page you can open or embed with no Lusor login. Taps and typing through it are refused, and it stops working when the task ends. Send `expiresIn` (seconds) in the body, or as a query parameter on the status read, to make the link expire sooner. The response leaves `liveViewUrl` out once the run has ended, or when the phone cannot serve one.
@@ -122,7 +169,7 @@ Send an `Idempotency-Key` header with a value you choose. A retry with the same 
 
 ## Spending cap
 
-`maxCredits` is the most credits a run may spend. The run stops once its charge would pass it: the task ends `failed`, with `error` set to `Agent reached max credits` and `stopReason` set to `credit_limit_reached`, and it is charged at most `maxCredits`. Without `maxCredits` a default cap applies. Send a number to replace it.
+`maxCredits` is the most credits a run may spend, counted over its whole bill: its AI, its Lusor Phone minutes and its recording minutes together. The agent checks that total after each model reply and stops the run when it reaches `maxCredits`. On a Lusor Phone, the phone meter also stops the run within 5 minutes once the minutes it has charged leave no room. The task then ends `failed`, with `error` set to `Agent reached max credits` and `stopReason` set to `credit_limit_reached`. The bill never settles above `maxCredits`, because what passes the cap is not billed. The cap defaults to 10,000 credits. Send a number to replace it. Internet data is billed monthly and does not count toward `maxCredits`.
 
 ```json
 {
@@ -134,7 +181,12 @@ Send an `Idempotency-Key` header with a value you choose. A retry with the same 
 }
 ```
 
-`creditsUsed` is what the task has been charged so far. Charges are written when a run ends, so a running task reads less than it will cost. Phone minutes on a Lusor Phone are billed apart and are not in it. See [Credits and minutes](/billing/credits-and-minutes).
+```ts TypeScript
+const task = await lusor.agent({ prompt: "Find the cheapest flight to Lisbon", maxCredits: 200 });
+if (task.stopReason === "credit_limit_reached") console.log("stopped at", task.creditsUsed);
+```
+
+`creditsUsed` is what the task has been charged so far, its Lusor Phone minutes, its recording minutes and every `interact` turn on it included. Lusor Phone minutes are charged every 5 minutes while a run goes and everything else when it ends, so the figure can grow during a run. It settles a moment after the run ends. See [Credits and minutes](/billing/credits-and-minutes).
 
 ## Options
 
@@ -142,7 +194,8 @@ Send an `Idempotency-Key` header with a value you choose. A retry with the same 
 | --- | --- | --- |
 | `prompt` | Yes | The task, in plain words. Up to 8,192 characters. Name the app here. |
 | `schema` | No | A JSON Schema for the answer. `data` is then that object. |
-| `maxCredits` | No | The most credits this run may spend. See [Spending cap](#spending-cap). |
+| `maxCredits` | No | The most credits this run may spend. Defaults to `10000`. See [Spending cap](#spending-cap). |
+| `read` | No | How the agent reads the phone's screen. `"hybrid"`, the default, reads the accessibility tree and checks it against the screen picture. `"tree"` reads the tree with no model. `"screen"` (beta) reads the screen picture alone. |
 | `device` | When the workspace has more than one phone | The id of the phone to run on. A workspace with one phone uses it. |
 | `workspaceId` | No | The workspace, for a credential that can reach several. An API key is bound to one workspace and can leave it out. |
 | `expiresIn` | No | Shortens the live view link, in seconds. |
@@ -161,6 +214,7 @@ Errors are JSON with an `error` code and a `message`. See [Errors](/billing/erro
 | `400` | `unknown_device` | `device` is not one of the workspace's phones. `devices` lists their ids. |
 | `401` | `unauthenticated`, `invalid_api_key` | The API key is missing, wrong or revoked. |
 | `402` | `credits_exhausted` | The workspace is out of credits. Nothing ran. |
+| `403` | `tenant_paused` | The account is paused and cannot start runs. Contact support. |
 | `404` | `not_found` | On `GET`: no task with this id in the key's workspace. |
 | `429` | `device_busy` | The phone is being updated and cannot take a task yet. Try again shortly. A phone that is running another task queues the task instead. |
 

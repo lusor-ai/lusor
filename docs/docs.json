@@ -60,6 +60,7 @@
             "pages": [
               "app-data/scrape",
               "app-data/map",
+              "app-data/crawl",
               "app-data/agent",
               "app-data/interact"
             ]

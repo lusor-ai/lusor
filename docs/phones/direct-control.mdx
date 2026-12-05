@@ -11,7 +11,7 @@ Every direct-control endpoint lives under the phone:
 https://api.lusor.ai/v1/workspaces/{workspaceId}/devices/{deviceId}/…
 ```
 
-See [Phones overview](/phones/overview) for how to find both ids.
+See [Phones overview](/phones/overview) for how to find both ids. In the TypeScript SDK, `lusor.device(id)` is a handle on one phone: it reads the workspace from your API key and fills both ids in for every call.
 
 <Note>
 On a Lusor Phone, direct control with an API key uses Lusor Phone minutes. See [Billing](#billing) below. Your own iPhone never uses them.
@@ -46,6 +46,16 @@ const state = await (await fetch(`${BASE}/state`, { headers: H })).json();
 console.log(state.a11yTree);
 ```
 
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+const phone = lusor.device(process.env.DEVICE!);
+
+const state = await phone.state();
+console.log(state.a11yTree);
+```
+
 </CodeGroup>
 
 | Field | Meaning |
@@ -56,10 +66,21 @@ console.log(state.a11yTree);
 
 For an image instead, `GET …/screenshot` takes a new screenshot and returns it as PNG bytes:
 
-```bash
+<CodeGroup>
+
+```bash cURL
 curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/screenshot \
   -H "X-Api-Key: $LUSOR_API_KEY" -o screen.png
 ```
+
+```ts TypeScript
+import { writeFile } from "node:fs/promises";
+
+const png = Buffer.from(await (await phone.screenshot()).arrayBuffer());
+await writeFile("screen.png", png);
+```
+
+</CodeGroup>
 
 ## Act
 
@@ -109,6 +130,13 @@ const r = await fetch(`${BASE}/tap`, {
 console.log((await r.json()).ok);
 ```
 
+```ts TypeScript
+const result = await phone.tap({ index: 12 });
+console.log(result.ok);
+
+await phone.type({ text: "hello" });
+```
+
 </CodeGroup>
 
 <Warning>
@@ -116,6 +144,27 @@ A tap, swipe or other action is not undone or deduplicated on its own: resending
 </Warning>
 
 Add `capture` to any action to get the screen back in the same response. See [Chains and capture](/phones/chains-and-capture).
+
+## By the text on the screen
+
+The TypeScript SDK's phone handle can also find an element by what the screen shows, then tap it or read it:
+
+```ts TypeScript
+const phone = lusor.device(deviceId);
+
+await phone.getByText("General").tap();
+await phone.getByText("About").tap();
+console.log(await phone.getByText("iOS Version").textContent());
+
+await phone.getByLabel("Photo").tap();
+console.log(await phone.getByTestId("com.app:id/save").textContent());
+```
+
+- `getByText` matches an element's whole text, ignoring case and extra spaces.
+- `getByLabel` matches an accessibility label. On Android, that is an element's text, or its content description when it shows no text.
+- `getByTestId` matches an element id exactly: an Android resource id or an iPhone accessibility identifier. On Android, only the part after the last `/` is compared.
+
+Each `tap()` or `textContent()` reads the screen until exactly one element matches, then acts. `timeout` bounds the wait: 10000 ms by default, at most 30000. A match on two elements throws `LusorAmbiguousError` and taps nothing. No match in time throws `LusorTimeoutError`. The locator does not scroll.
 
 ## Human-like input
 

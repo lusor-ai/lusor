@@ -9,7 +9,9 @@ Use it to find the addresses in an app, then scrape the ones you need.
 
 ## Map an app
 
-```bash
+<CodeGroup>
+
+```bash cURL
 curl https://api.lusor.ai/v1/map \
   -H "X-Api-Key: $LUSOR_API_KEY" \
   -H "Content-Type: application/json" \
@@ -19,6 +21,18 @@ curl https://api.lusor.ai/v1/map \
     "limit": 50
   }'
 ```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const map = await lusor.map("app://settings", { search: "about", limit: 50 });
+const doc = await lusor.scrape(map.links[0].url, { formats: ["markdown"] });
+console.log(map.coverage, doc.markdown);
+```
+
+</CodeGroup>
 
 ### Response
 
@@ -47,7 +61,7 @@ Map is not a task. There is no id to read later and nothing to poll: the respons
 
 ## Where the links come from
 
-- **Your runs.** Every scrape and agent run in your workspace records the screens it passes through and the rows it taps, so the map grows as you use the app. Each address is the shortest chain of tapped row names from the app's first screen, in lowercase with dashes, so scrape can follow it as written. Back buttons are never steps.
+- **Your runs.** Every scrape, crawl, interact and agent run in your workspace records the screens it passes through and the rows it taps, so the map grows as you use the app. A [Crawl](/app-data/crawl) adds every page it opens. Each address is the shortest chain of tapped row names from the app's first screen, in lowercase with dashes, so scrape can follow it as written. Back buttons are never steps.
 - **Lusor's base map.** Addresses scrape has completed on a real phone. Today that is English iPhone Settings: `general`, `general/about`, `battery`, `wi-fi` and `privacy-&-security`.
 
 Screen names differ between iPhone and Android, so a recorded map is per platform. Map reads:
@@ -80,11 +94,11 @@ An app no run has passed through returns an empty `links` and a `message`:
   "links": [],
   "coverage": { "recorded": 0, "base": 0 },
   "checkedAt": null,
-  "message": "No screens of \"amazon\" are known yet. Every scrape and agent run in the app adds the screens it passes through."
+  "message": "No screens of \"amazon\" are known yet. Every scrape, crawl and agent run in the app adds the screens it passes through."
 }
 ```
 
-To add an app's screens to its map, run [Scrape](/app-data/scrape) or [Agent](/app-data/agent) in that app.
+To add an app's screens to its map, run [Crawl](/app-data/crawl), [Scrape](/app-data/scrape) or [Agent](/app-data/agent) in that app. One crawl opens up to 50 pages, so it can add many screens at once.
 
 ## Billing and safe retries
 
@@ -119,9 +133,12 @@ Send an `Idempotency-Key` header to retry without a second charge:
 
 ## Related
 
-<CardGroup cols={2}>
+<CardGroup cols={3}>
   <Card title="Scrape" icon="file-lines" href="/app-data/scrape">
     Read one of the screens map returned.
+  </Card>
+  <Card title="Crawl" icon="layer-group" href="/app-data/crawl">
+    Walk an app's rows and tabs, and add every page to its map.
   </Card>
   <Card title="Agent" icon="robot" href="/app-data/agent">
     Do a task in an app when you do not know which screen holds the data.

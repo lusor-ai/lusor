@@ -115,6 +115,29 @@ The same flow in one script. It stops waiting if the agent asks you a question.
 
 <CodeGroup>
 
+```ts TypeScript
+import { randomUUID } from "node:crypto";
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+const DONE = new Set(["completed", "complete", "failed", "cancelled"]);
+
+const run = await lusor.agents.turns.create({
+  id: "<agent id>",
+  prompt: "Open Settings and tell me which software version this phone runs.",
+  "Idempotency-Key": randomUUID(),
+});
+
+let { status } = await run.status();
+while (!DONE.has(status) && status !== "awaiting_human") {
+  await new Promise((r) => setTimeout(r, 3000));
+  ({ status } = await run.status());
+}
+
+const session = await run.get();
+console.log(status, session.output, session.error);
+```
+
 ```python Python
 import os, time, uuid, requests
 
@@ -169,6 +192,27 @@ console.log(status.status, reply?.summary, status.error);
 ```
 
 </CodeGroup>
+
+## One call with the TypeScript SDK
+
+`@lusor/sdk` runs a task without an agent setup: `lusor.agent()` starts the task on the workspace's phone and waits for its answer.
+
+```bash
+npm install @lusor/sdk
+```
+
+```ts
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const task = await lusor.agent({
+  prompt: "Open Settings and tell me which software version this phone runs.",
+});
+console.log(task.status, task.data, task.recordingUrl);
+```
+
+When the workspace has more than one phone, pass `device` with the phone's id. To read a screen you already know, use [Scrape](/app-data/scrape). To read many screens in one call, use [Crawl](/app-data/crawl).
 
 ## Next steps
 

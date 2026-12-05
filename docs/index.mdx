@@ -16,6 +16,8 @@ You can use the API in two ways:
   </Card>
 </CardGroup>
 
+The app-data calls, [Agent](/app-data/agent), [Scrape](/app-data/scrape), [Map](/app-data/map), [Crawl](/app-data/crawl) and [Interact](/app-data/interact), return the data inside phone apps as documents: Markdown, JSON fields and screenshots.
+
 ## Your first request
 
 Create an API key in the [Lusor app](https://app.lusor.ai) under **Settings → API Keys**, then list the phones in your workspace:
@@ -44,9 +46,84 @@ const res = await fetch("https://api.lusor.ai/v1/devices", {
 console.log(await res.json());
 ```
 
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const phones = await lusor.devices.list();
+for (const phone of phones) console.log(phone.id, phone.name, phone.connected);
+```
+
 </CodeGroup>
 
 The response lists each phone with its `id` and whether it is `connected`. The [Quickstart](/quickstart) takes it from there to your first agent task.
+
+## TypeScript SDK
+
+`@lusor/sdk` is the TypeScript client for the API. It needs Node 18.17 or later, or any runtime with `fetch`.
+
+```bash
+npm install @lusor/sdk
+```
+
+Each app-data call is one method. `agent`, `scrape`, `crawl` and `interact` start a task and wait for its result, and `map` answers at once. `lusor.device(id)` is a handle on one phone, and `lusor.session(id)` is a handle on one run.
+
+<CodeGroup>
+
+```ts Agent
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const task = await lusor.agent({
+  prompt: "Open Settings and tell me which software version this phone runs.",
+});
+console.log(task.data, task.recordingUrl);
+```
+
+```ts Scrape
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown", "screenshot"],
+});
+console.log(doc.markdown, doc.screenshot);
+```
+
+```ts Map
+const map = await lusor.map("app://settings", { search: "about" });
+console.log(map.links);
+```
+
+```ts Crawl
+const general = await lusor.crawl("app://settings/general", { limit: 30, maxDiscoveryDepth: 1 });
+for (const page of general.data) console.log(page.metadata.url, page.markdown);
+```
+
+```ts Interact
+const turn = await lusor.interact("app://settings", {
+  code: 'await page.getByText("General").tap();',
+  formats: ["markdown"],
+});
+const next = await lusor.interact(turn.id, { prompt: "Open About and read the model name." });
+console.log(next.output);
+```
+
+```ts Phone
+const phone = lusor.device(deviceId);
+await phone.getByText("General").tap();
+console.log(await phone.getByText("About").textContent());
+```
+
+```ts Session
+const { id } = await lusor.startAgent({ prompt: "Open Settings and tap About" });
+const run = lusor.session(id);
+const { status } = await run.status();
+console.log(status);
+```
+
+</CodeGroup>
+
+The package's [README](https://www.npmjs.com/package/@lusor/sdk) covers every method.
 
 ## Base URL
 
@@ -64,6 +141,9 @@ All endpoints are versioned under `/v1`. Requests and responses are JSON unless 
   </Card>
   <Card title="Agents & sessions" icon="robot" href="/agents/create-an-agent">
     Create agents, send turns, follow sessions, and answer the agent's questions.
+  </Card>
+  <Card title="App data" icon="table-list" href="/app-data/scrape">
+    Scrape, map and crawl phone apps, run agent tasks, and work on a screen with interact.
   </Card>
   <Card title="Phones" icon="mobile" href="/phones/overview">
     The phones in your workspace, and how to control one directly.

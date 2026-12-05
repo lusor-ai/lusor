@@ -28,8 +28,11 @@ import { LusorClient } from "@lusor/sdk";
 const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
 
 const map = await lusor.map("app://settings", { search: "about", limit: 50 });
-const doc = await lusor.scrape(map.links[0].url, { formats: ["markdown"] });
-console.log(map.coverage, doc.markdown);
+const first = map.links[0];
+if (first) {
+  const doc = await lusor.scrape(first.url, { formats: ["markdown"] });
+  console.log(map.coverage, doc.markdown);
+}
 ```
 
 </CodeGroup>

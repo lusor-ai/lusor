@@ -217,7 +217,8 @@
   },
   "footer": {
     "socials": {
-      "website": "https://lusor.ai"
+      "website": "https://lusor.ai",
+      "github": "https://github.com/lusor-ai/lusor"
     }
   },
   "icons": {

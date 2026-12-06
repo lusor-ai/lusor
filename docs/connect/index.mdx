@@ -26,19 +26,33 @@ Add that URL to an AI app that supports custom MCP connectors, sign in with your
 
 ## What the app gets
 
-When you sign in with Lusor, the app gets tools for your own iPhone or Android and the tasks it runs on it:
+Every tool name starts with `lusor_`. When you sign in with Lusor, the app gets these 17 tools for app data, agent tasks and your own iPhone or Android:
 
 | Tools | What they do |
 | --- | --- |
-| `list_phones`, `get_phone` | See your phones, whether each is online, and whether it is busy. |
-| `connect_phone` | Show the steps to connect your own iPhone or Android, and report when it is connected. |
-| `run_task`, `get_task`, `list_tasks` | Start an AI agent on a phone with a prompt, follow it, and read the result. To install a free app from the App Store or Google Play on your phone, ask for it in a task. |
-| `reply_to_task`, `stop_task` | Answer the agent's question, or stop a task. |
-| `get_screenshot`, `get_screen_state` | See the screen and its elements. |
-| `phone_action` | Tap, type, swipe, press a button or open an app. |
-| `report_issue` | Report a bug or suggest a feature as a public issue in [lusor-ai/lusor](https://github.com/lusor-ai/lusor), or report an account problem as a private support ticket. Emails, phone numbers and codes are removed, and you see the exact text before anything is sent. |
+| `lusor_scrape` | Read one page of an app as Markdown, JSON fields or a screenshot. See [Scrape](/app-data/scrape). |
+| `lusor_map` | List an app's known pages as `app://` addresses. It answers at once and never opens the app. See [Map](/app-data/map). |
+| `lusor_crawl`, `lusor_check_crawl_status` | Read a page and the pages its rows and tabs open, then read the crawl's status and pages a few at a time. See [Crawl](/app-data/crawl). |
+| `lusor_interact`, `lusor_interact_stop` | Open an address and run a prompt or a script on its screen, send the next turn, or stop the task. See [Interact](/app-data/interact). |
+| `lusor_agent`, `lusor_agent_status` | Start an AI agent on a phone with a prompt, follow it, read the result, or list earlier tasks. To install a free app from the App Store or Google Play on your phone, ask for it in a task. |
+| `lusor_agent_reply`, `lusor_stop` | Answer the agent's question, or stop any task. |
+| `lusor_list_phones`, `lusor_get_phone` | See your phones, whether each is online, and whether it is busy. |
+| `lusor_connect_phone` | Show the steps to connect your own iPhone or Android, and report when it is connected. |
+| `lusor_screenshot`, `lusor_screen_state` | See the screen and its elements. |
+| `lusor_phone_action` | Tap, type, swipe, press a button or open an app. |
+| `lusor_report_issue` | Report a bug or suggest a feature as a public issue in [lusor-ai/lusor](https://github.com/lusor-ai/lusor), or report an account problem as a private support ticket. Emails, phone numbers and codes are removed, and you see the exact text before anything is sent. |
 
-That is the whole set when you sign in with Lusor. A connection that uses an API key also gets tools for Lusor Phones (`add_phone`, `remove_phone`, `wipe_phone`, and installs from the Lusor app catalog with `install_app` and `list_app_installs`), and two advanced tools, `search` and `execute`, that find and call any documented `/v1` operation of the [Lusor API](/api-reference/introduction). Every call is checked by the API, so the app can do no more than an API key can.
+That is the whole set when you sign in with Lusor. A connection that uses an API key gets 24 tools: those 17 plus seven more.
+
+| Tools | What they do |
+| --- | --- |
+| `lusor_add_phone`, `lusor_remove_phone` | Buy or remove a Lusor Phone. The first call returns a price quote and changes nothing; the second call, after you agree, applies it. |
+| `lusor_wipe_phone` | Reset a Lusor Phone. It needs the phone's name as you type it. |
+| `lusor_install_app`, `lusor_list_app_installs` | Install apps from the Lusor app catalog on a Lusor Phone, and follow their progress. |
+| `lusor_api_ref` | Search the [Lusor API](/api-reference/introduction) reference for an operation. It is read-only. |
+| `lusor_api_call` | Call any documented `/v1` operation of the Lusor API. |
+
+The API checks every call, so the app can do no more than an API key can. On a connection that signs in with Lusor, these seven tools refuse and start nothing.
 
 ## Signing in
 

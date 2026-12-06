@@ -4,6 +4,45 @@ description: "New features and changes in the Lusor app, the API, Lusor Phones a
 rss: true
 ---
 
+<Update label="December 6, 2026" description="December 5–6" tags={["App data", "SDK", "MCP", "API", "Agents", "Lusor Mac app"]} rss={{ title: "December 6, 2026", description: "Crawl is live for every workspace, @lusor/sdk 2.0.0 is on npm, the MCP server gets scrape, map, crawl and interact tools, and a failed task's error now starts with a code you can branch on.", date: "2026-12-06" }}>
+## App data
+
+**Crawl is live for every workspace: start at an `app://` address and get that page, plus each page its rows and tabs open, back as Markdown.** See [Crawl](/app-data/crawl).
+
+- `includePaths` and `excludePaths` choose which rows and tabs a crawl opens.
+- A crawl that stops early answers `stoppedAt`. Pass its handle as `continueFrom` to pick up the same list, with `resume` set to `continue`, `startOver` or `goto`.
+- A failed scrape, crawl, agent or interact task's `error` now starts with a code, such as `app_not_installed: …`. Branch on the part before the first colon.
+- In an `interact` script, an error your own code throws reads `script: …`, and a phone refusal keeps its own code, such as `passcode_prompt`.
+
+## SDK
+
+**`@lusor/sdk` 2.0.0 is on npm, with `agent`, `scrape`, `map`, `crawl` and `interact`.** See the [Quickstart](/quickstart).
+
+- `lusor.device(id)` drives one phone by what its screen shows, such as `lusor.device(id).getByText("General").tap()`.
+- `lusor.session(id)` follows one run of any kind.
+- Coming from 1.x? The package's CHANGELOG lists what moved and what was removed.
+
+## MCP
+
+**Every MCP tool name now starts with `lusor_`, and the server adds `lusor_scrape`, `lusor_map`, `lusor_crawl` and `lusor_interact`.** See [Connect](/connect).
+
+- A call to an old name, such as `run_task`, returns an error that names its replacement, `lusor_agent`, and starts nothing.
+- On an API key connection, `search` and `execute` are now `lusor_api_ref` and `lusor_api_call`.
+
+## API
+
+- The API's spec at `https://api.lusor.ai/openapi.yaml` lists each operation's error codes, each with a one-line meaning, under `x-lusor-error-codes`.
+
+## Agents
+
+- Fix: after you change an agent's phone, the next turn in the same chat runs on the new phone, not the one an earlier turn used.
+- Fix: the agent no longer starts a task on an iPhone you paused in Lusor for Mac. It tells you the phone is paused instead of asking you to restart Lusor.
+
+## Lusor Mac app
+
+- Fix: on iOS 27, an iPhone whose connection dropped while idle reconnects by itself, instead of failing the first action of your next run.
+</Update>
+
 <Update label="December 4, 2026" description="December 2–4" tags={["App data", "API", "Agents", "Lusor Phone", "Lusor Mac app", "Android"]} rss={{ title: "December 4, 2026", description: "A spending cap that covers an agent task's whole bill, short live view links, agents that stay out of apps their task didn't open, Lusor Phones located in the city you pick, and Developer Mode turned on for you from the Mac app.", date: "2026-12-04" }}>
 ## App data
 

@@ -21,7 +21,8 @@ The API changes the number of phones on an existing Phone plan. Your workspace n
     | --- | --- |
     | `quantity` | How many Lusor Phones to add, 1 to 100. Default 1. |
     | `internetExitCountry` | Where the new phones' Internet traffic exits, as a lowercase two-letter country code. Default `us`. Must be one of the `rotating` countries from [`GET …/internet/locations`](/phones/internet-and-static-ip). |
-    | `internetConnection` | `persistent` (default) gives each phone a static IP where one is sold in that country. `rotating` adds the phones without one. |
+    | `internetConnection` | `persistent` (default) gives each phone a static IP where one is sold in that country. `rotating` adds the phones without one. `byop` connects each phone to one of your saved proxies. |
+    | `byopProxyId` | With `internetConnection: "byop"` only, and required then: the id of one of your saved proxies. |
 
     Nothing is charged. The quote is valid for 10 minutes.
   </Step>
@@ -176,4 +177,4 @@ These changes are made by someone signed in to the [Lusor app](https://app.lusor
 - Adding or removing your own iPhone.
 - Wiping and resetting a Lusor Phone (admins only).
 - Renaming a phone, or moving it to another workspace.
-- Changing a Lusor Phone's Internet location or static IP. See [Internet and static IP](/phones/internet-and-static-ip).
+- Saving your own proxies, moving an existing phone onto one, and replacing a static IP. Changing a phone's Internet location or turning its static IP on or off works with an API key. See [Lusor Internet and static IP](/phones/internet-and-static-ip).

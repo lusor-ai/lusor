@@ -1,0 +1,83 @@
+---
+title: "Results"
+description: "What a crawl returns: its status, every page it read as Markdown, where it stopped, and the pages it could not return."
+---
+
+Read a crawl with `GET /v1/crawl/{id}`, or with the SDK's `getCrawlStatus(id)`. While the crawl runs, `data` already holds the pages stored so far. The first read that says `completed` carries every page.
+
+## Response
+
+| Field | What it is |
+| --- | --- |
+| `success` | `false` once the crawl failed or was cancelled. |
+| `id` | The task id. It is also the id of the crawl's session. |
+| `status` | Where the crawl is. See [Start and status](/core/crawl#start-and-status). |
+| `completed`, `total` | The pages stored so far. A crawl does not know how many rows a list has before it reaches them, so the two are the same number. |
+| `data` | The pages stored, the start page first. While the crawl runs, it holds the pages stored so far. |
+| `creditsUsed` | The credits the task has been charged so far. See [Credits](/core/crawl#credits). |
+| `expiresAt` | When the pages leave your plan's history window. `null` when your plan keeps them. |
+| `next` | Always `null`. Every page is in `data`. |
+| `stoppedAt` | Where the walk stopped, as `{ url, handle }`, when it stopped before the end of its list, at its `limit` too. See [Resume a crawl](/core/crawl/resume). |
+| `continues` | The id of the crawl this one resumed. Present only on a resumed crawl. |
+| `liveViewUrl` | A watch-only link to the phone while the crawl is live. See [Watch it run](/core/crawl#watch-it-run). |
+| `error` | Why the crawl failed. On a completed crawl that stopped before its walk ended, for a reason other than its `limit`, it says why. Otherwise `null`. |
+
+## Pages
+
+Each entry in `data` is one page:
+
+| Field | What it is |
+| --- | --- |
+| `markdown` | The page as Markdown, in the same form [Scrape](/core/scrape#response) returns. |
+| `warning` | The interruptions the crawl closed on its way to this page, and how it closed each one. Absent when it closed none. See [Interruptions](/core/crawl#interruptions). |
+| `metadata.url` | The page's address. Scrape can follow it. |
+| `metadata.sourceURL` | The same address. |
+| `metadata.title` | The page's title, when the read found one. |
+| `metadata.depth` | Steps from the start page. `0` is the start page. |
+| `metadata.screensRead` | How many screens of the page were read. |
+| `metadata.reachedEnd` | `true` when the read reached the end of the page. |
+| `metadata.handle` | The row handle of the row that opened the page. Absent on the start page and on tab pages. See [Resume a crawl](/core/crawl/resume). |
+
+The start page is stored as its title, then one line for each row the walk listed, in list order. Its `screensRead` counts every list screen the crawl read on it, and its `reachedEnd` says whether the walk reached the end of the list. With `limit: 1` or `maxDiscoveryDepth: 0` there is no walk, and the start page is read as a scrape reads it.
+
+## Pages it did not return
+
+`GET /v1/crawl/{id}/errors` lists each page the crawl could not read or store, with the reason. For a crawl that failed, it also lists why the crawl stopped.
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/crawl/$TASK_ID/errors" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const job = await lusor.crawl("app://settings", { limit: 30 });
+const { errors } = await lusor.getCrawlErrors(job.id);
+for (const e of errors) console.log(e.url, e.error);
+```
+
+</CodeGroup>
+
+```json
+{
+  "errors": [
+    {
+      "id": "5d8e4990-…",
+      "timestamp": "2026-12-05T14:20:00.000Z",
+      "url": "app://settings/backup",
+      "error": "other_app: the row opens com.google.android.gms, not com.android.settings; a crawl reads no other app, so it went Back to the list and went on"
+    }
+  ],
+  "robotsBlocked": []
+}
+```
+
+A row is listed here when its tap did not open its page, when the screen after the tap could not be confirmed as the row's page, when it opened another app, or when its page needs the phone's passcode. `robotsBlocked` is always empty, because an app has no robots.txt. Rows that `includePaths` and `excludePaths` leave out are not listed.
+
+When the crawl cannot prove the top of its start list, it stops with `TOP_UNPROVEN` before it opens any row. A crawl that ends while the phone's screen stream gives no picture fails with `stream_unavailable` and keeps the pages it stored.
+

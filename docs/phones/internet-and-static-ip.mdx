@@ -1,9 +1,17 @@
 ---
-title: "Internet and static IP"
-description: "See where a Lusor Phone's Internet traffic exits, and the state of its static IP."
+title: "Lusor Internet and static IP"
+description: "See and change where a Lusor Phone's Internet traffic exits: its country and network, its rotating IP, its static IP, and your own proxy."
 ---
 
-Every Lusor Phone has its own Internet connection. Its traffic exits either from a **static IP** that stays the same, or from a shared **residential** route whose IP changes over time. The API reads both. Changing them happens in the app.
+Every Lusor Phone has its own Internet connection. Its traffic exits from one of three connections:
+
+- **Rotating Lusor Internet.** A shared residential route, on a home or a mobile network, whose IP changes over time. The API calls it `residential`.
+- **Persistent IP.** A static IP that stays the same. The API calls it `static`.
+- **Your own proxy.** One of the proxies you saved in the Lusor app.
+
+An API key can read all of this, and can change most of it. [What needs the app](#what-needs-the-app) lists the rest.
+
+In the TypeScript SDK, the phone handle carries these calls, for example `lusor.device(id).setInternetLocation({ country: "de" })`. See [TypeScript SDK](/sdks/typescript).
 
 ## Available countries
 
@@ -14,10 +22,12 @@ curl https://api.lusor.ai/v1/workspaces/$WS/internet/locations \
 
 | Field | Meaning |
 | --- | --- |
-| `rotating` | Countries a phone can be added in, or moved to, on the residential route. |
+| `rotating` | Countries a phone can be added in, or moved to, on rotating Lusor Internet. |
 | `persistent` | Countries where a static IP is sold. |
 
 Codes are lowercase two-letter country codes, such as `us`. Any other country returns `400 unsupported_country` when you [add a phone](/phones/add-and-remove) or change its location.
+
+`GET /v1/workspaces/{workspaceId}/internet/catalog` lists every country rotating Lusor Internet can exit from, with its network providers and its states and cities. `GET /v1/workspaces/{workspaceId}/internet/locations/{country}/states/{state}/cities` lists one state's cities. Their values are what `state`, `city` and `asn` take below.
 
 ## Where a phone's traffic exits
 
@@ -29,13 +39,52 @@ curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/internet-location \
 | Field | Meaning |
 | --- | --- |
 | `country` | The country the phone's traffic exits from. |
-| `route` | `static` when the phone is on its static IP, `residential` when it is on the shared residential route. |
+| `route` | `static` when the phone is on its static IP, `residential` when it is on rotating Lusor Internet. |
 | `network` | `home` or `mobile`. |
+| `state`, `city` | The place the exit is pinned to, or `null`. |
+| `asn` | The network provider the exit is pinned to, by AS number, or `null`. |
 | `applied` | `route` once the phone's route is recorded, `pending` until then. |
 | `generation` | Changes each time the phone's route changes. `null` until it has one. |
 | `static` | The static IP, in the shape below, or `null`. |
 
 A phone that is not a Lusor Phone returns `409 not_managed_phone`. `503 internet_location_unavailable` means the information is not available yet; retry later.
+
+## Change where a phone's traffic exits
+
+`PUT …/internet-location` moves a phone on rotating Lusor Internet to another country, and optionally another network, place or network provider:
+
+```bash
+curl -X PUT https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/internet-location \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "country": "us", "network": "mobile", "state": "washington", "city": "seattle" }'
+```
+
+| Field | Meaning |
+| --- | --- |
+| `country` | Required. One of the `rotating` countries. |
+| `network` | `home` or `mobile`. Leave it out to keep the current one. |
+| `state`, `city` | Pin the exit to a place, in lowercase letters. Leave both out to keep them while the country stays the same. A new country clears them. |
+| `asn` | Pin the exit to one network provider by its AS number. `null` clears it. |
+
+A change gives the phone a new IP, and its GPS location follows unless you set one with [location and timezone](/phones/location-and-timezone). The change is not billed. Sending the location the phone already has changes nothing. A phone on its static IP answers `409 persistent_ip_active`. Take it off its static IP first.
+
+<Warning>
+A change that pins both `city` and `asn` waits up to 60 seconds for the phone's new exit. If none appears, the location is still saved and the answer carries `warning.code: "no_exit"`: that network provider likely has no exit in that city right now, and the phone has no internet until you change the location. Pick another city, clear `asn` for a wider region, or go back to a location that works.
+</Warning>
+
+## Check the phone's public IP
+
+`POST …/internet-location/check` reads, on the phone itself, the IP, city, region, country and network its traffic exits from. Nothing on the phone changes. It answers `200` with a reading from the last 30 seconds, or `202` with `state: "pending"` while a check runs. Read `GET …/internet-location/check` until `state` is no longer `pending`.
+
+## Rotate the IP
+
+On rotating Lusor Internet:
+
+- `POST …/internet-location/rotate` gives the phone a new IP now, in the same country, state and city. Changes are at least 60 seconds apart; a call sooner answers `429 rotate_cooldown`. Each call that succeeds gives the phone another IP, so don't retry it blindly.
+- `PUT …/internet-location/rotation` with `{ "intervalSecs": 3600 }` sets how often the phone takes a new IP: `300`, `900`, `3600`, `21600` or `86400` seconds, or `null` for only when you ask. A phone whose interval was never set keeps its IP for up to 24 hours. `GET …/internet-location/rotation` reads the interval and when the next change is due.
+
+A phone on its static IP or on your own proxy answers both with `409`.
 
 ## Static IP
 
@@ -51,6 +100,14 @@ curl https://api.lusor.ai/v1/workspaces/$WS/devices/$DEVICE/static-ip \
 | `static.country` | The static IP's country. |
 | `static.expiresAt` | The end of the paid term. |
 | `operationId` | Present while a change is in progress. `static` is absent then. |
+
+### Turn a static IP on or off
+
+- `POST …/static-ip` with no body puts the phone on its own static IP. Each Lusor Phone includes one, so this call doesn't charge the workspace. It answers `200` when the IP is active, or `202` with an `operationId` while it is set up, which can take minutes.
+- `POST …/static-ip` with `{ "proxyId": … }` moves the phone onto a static IP the workspace already owns. `GET …/static-ip/owned` lists them.
+- `DELETE …/static-ip` moves the phone back to rotating Lusor Internet. The static IP is kept, unrenewed, to the end of its paid term. Nothing is refunded.
+
+To buy another static IP, quote it with `POST /v1/internet/persistent-ips/preview`, then confirm the quote with `POST /v1/internet/persistent-ips`. `DELETE /v1/internet/persistent-ips/{id}` stops its renewal.
 
 ### Follow a change
 
@@ -73,13 +130,24 @@ It returns `202` while the change is still in progress (ask again later) and `20
 
 An `operation` id that does not belong to this phone returns `400 bad_request`.
 
-## Choosing a static IP when you add a phone
+## Choose the connection when you add a phone
 
-When you [add Lusor Phones](/phones/add-and-remove) with the API, `internetConnection: "persistent"` (the default) gives each phone a static IP where one is sold in its country. `"rotating"` adds it on the residential route.
+When you [add Lusor Phones](/phones/add-and-remove) with the API, `internetConnection` sets each new phone's connection:
 
-## Only in the app
+| `internetConnection` | Connection |
+| --- | --- |
+| `persistent` | The default. A static IP where one is sold in the phone's country. |
+| `rotating` | Rotating Lusor Internet, with no static IP. |
+| `byop` | One of your saved proxies, named by `byopProxyId`. Your App tier must include bring-your-own-proxy. |
 
-These changes are made from the phone's settings in the [Lusor app](https://app.lusor.ai). They are not available to API keys:
+Traffic through your own proxy doesn't use your Lusor Internet data.
 
-- Changing a phone's exit country, or switching between home and mobile IPs (admins and members).
-- Turning a phone's static IP on or off, moving a phone onto a static IP the workspace already has, or replacing a static IP (admins).
+## What needs the app
+
+These changes are made in the [Lusor app](https://app.lusor.ai). They are not available to API keys:
+
+- Saving, changing or removing your own proxies, with their addresses and credentials.
+- Moving an existing phone onto one of your own proxies.
+- Replacing a phone's static IP with a new one. `GET …/static-ip/replace` shows the price and follows a replacement started in the app.
+
+An AI app connected over MCP that signs in with Lusor can't change static IPs. Use an API key, or the app.

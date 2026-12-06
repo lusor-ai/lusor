@@ -1,0 +1,94 @@
+---
+title: "Turns and sessions"
+description: "Continue a Scrape, Agent or Interact task turn by turn, stop a turn, and retry a turn safely."
+---
+
+An interact task is one session on one phone. The first turn starts it, from an address or from the id of a [Scrape](/core/scrape) or [Agent](/core/agent) task. Each later turn continues that session on the screen the last turn left, and answers with the same task id.
+
+## Continue an earlier task
+
+Pass the id a Scrape or Agent task returned, and the turn works on the screen that task ended on:
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "code": "return await page.getByText(\"Model Name\").textContent();" }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const about = await lusor.scrape("app://settings/general/about");
+const turn = await lusor.interact(about.metadata.scrapeId, {
+  code: 'return await page.getByText("Model Name").textContent();',
+});
+console.log(turn.output);
+```
+
+</CodeGroup>
+
+A crawl id isn't taken. `POST /v1/interact/{id}` answers `404 not_found` for it.
+
+## Read a turn
+
+`GET /v1/interact/{id}` reads the task's latest turn. Keep reading while its `status` is `processing`. The statuses are listed in [Status](/interact#status).
+
+In the SDK, `interact()` sends a turn and waits for it. `startInteract(target, request)` sends a turn without waiting, and `getInteractStatus(id)` reads it.
+
+## Stop a turn
+
+`POST /v1/interact/{id}/stop` stops the turn running on the task's phone:
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST "https://api.lusor.ai/v1/interact/$TASK_ID/stop" \
+  -H "X-Api-Key: $LUSOR_API_KEY"
+```
+
+```ts TypeScript
+const stopped = await lusor.stopInteraction(turn.id);
+console.log(stopped.status, stopped.sessionDurationMs);
+```
+
+</CodeGroup>
+
+```json
+{
+  "success": true,
+  "id": "8b2d4f71-…",
+  "status": "stopping",
+  "sessionDurationMs": 41250,
+  "creditsBilled": 8
+}
+```
+
+A `200` acknowledges the stop. `status` says what it did:
+
+| `status` | Meaning |
+| --- | --- |
+| `stopping` | Cancellation was requested. Keep reading the turn until it ends before you send the next one. |
+| `cancelled` | A turn that was waiting for a reply is now ended. |
+| `noop` | The stop found no run it could cancel. A scrape or agent task still waiting for its phone also answers `noop` and can still start. Each stop acts on the task's latest run, so a later stop can cancel a turn you sent after the first one. |
+
+`sessionDurationMs` is the time since the stopped run took the phone, or `0` when it never took the phone or the stop answered `noop`. A turn the stop ended is charged as its run winds down, so read the turn again for the final `creditsUsed`.
+
+## The phone between turns
+
+The phone is not held between calls. Each turn takes the phone again, and no phone time is charged in between. A later turn on the same id still works, as long as the screen the task left is still there: another task on the same phone in between can change it.
+
+- A turn sent by a task's id answers `429` `device_busy` when the phone is running another task. Try again when it frees. A start from an address queues for the phone instead, like a scrape.
+- A turn sent while the task's own run, or an earlier turn, is still going answers `409` `task_running`. Wait for it to end. If you asked it to stop, keep reading the turn until it ends.
+
+## Retry safely
+
+Use a new `Idempotency-Key` for each new turn. If you can't tell whether a turn was accepted, retry with the same key. The request is checked again (body, credits, billing), and if it reaches the phone while the first result is still kept, it answers that result instead of starting a second turn. After `409` `task_running` or `429` `device_busy`, wait for the task or the phone to free up, then send the turn with a new key.
+
+## Recording and live view
+
+A start records, from an address like a scrape or from a `direct` turn, and answers `liveViewUrl` while its run is live. A turn by id isn't recorded yet: `recordingUrl` is the recording of the task that started it, and the turn has no live view link.

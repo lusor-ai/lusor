@@ -1,0 +1,185 @@
+---
+title: "TypeScript SDK"
+description: "Install @lusor/sdk, authenticate, call Lusor Core, manage a phone with lusor.device(id), follow a run with lusor.session(id), and handle errors and timeouts."
+---
+
+`@lusor/sdk` is the TypeScript client for the Lusor API. It covers every endpoint in the [API reference](/api-reference/introduction) with typed requests and responses, and adds methods that start a Lusor Core task and wait for its result.
+
+## Install
+
+```bash
+npm install @lusor/sdk
+```
+
+It needs Node 18.17 or later, or any runtime with `fetch`. This page describes version 2.0.0.
+
+## Authenticate
+
+Create an API key in the [Lusor app](https://app.lusor.ai) under **Settings**, then **API Keys**, and keep it on your server. See [Authentication](/authentication).
+
+```ts
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+```
+
+The client is also the package's default export, so `import Lusor from "@lusor/sdk"` gives the same class. An API key belongs to one workspace, so `workspaceId` is optional wherever it appears.
+
+## Lusor Core
+
+Each [Lusor Core](/core/overview) call is one method. `interact`, `scrape`, `crawl` and `agent` start a task and wait for its result. `map` answers at once.
+
+<CodeGroup>
+
+```ts Interact
+const turn = await lusor.interact("app://settings", {
+  code: 'await page.getByText("General").tap();',
+  formats: ["markdown"],
+});
+const next = await lusor.interact(turn.id, { prompt: "Open About and read the model name." });
+console.log(next.output);
+```
+
+```ts Scrape
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown", "screenshot"],
+});
+console.log(doc.markdown, doc.screenshot);
+```
+
+```ts Map
+const map = await lusor.map("app://settings", { search: "about" });
+console.log(map.links);
+```
+
+```ts Crawl
+const general = await lusor.crawl("app://settings/general", { limit: 30, maxDiscoveryDepth: 1 });
+for (const page of general.data) console.log(page.metadata.url, page.markdown);
+```
+
+```ts Agent
+const task = await lusor.agent({
+  prompt: "Open Settings and tell me which software version this phone runs.",
+});
+console.log(task.data, task.recordingUrl);
+```
+
+</CodeGroup>
+
+When the workspace has more than one phone, pass `device` with the phone's id.
+
+### Start without waiting
+
+Each task call has a pair that starts the task and returns its id at once, and a read for later:
+
+| Call | Start | Read |
+| --- | --- | --- |
+| Interact | `startInteract(target, request)` | `getInteractStatus(id)` |
+| Scrape | `startScrape(request)` | `getScrapeStatus(id)` |
+| Crawl | `startCrawl(url, options)` | `getCrawlStatus(id)`, `getCrawlErrors(id)` |
+| Agent | `startAgent(request)` | `getAgentStatus(id)` |
+
+`stopInteraction(id)` stops an Interact turn.
+
+```ts
+const { id } = await lusor.startScrape({ url: "app://settings/general/about" });
+const status = await lusor.getScrapeStatus(id);
+console.log(status.status);
+```
+
+### How long a call waits
+
+A waiting call reads the task's status on an interval until the task ends. Pass `pollIntervalSeconds` and `timeoutSeconds` in its last argument to change them. `timeoutSeconds: 0` waits for as long as the task runs.
+
+| Call | Reads every | Waits up to |
+| --- | --- | --- |
+| `interact()`, `agent()`, `scrape()` | 2 seconds | 900 seconds |
+| `crawl()` | 5 seconds | 3,600 seconds |
+
+`agent()` and `interact()` also stop waiting when the task reads `awaiting_human`. A wait that runs out throws `LusorTimeoutError`, and the error names the task's id so you can read it again.
+
+```ts
+const doc = await lusor.scrape(
+  "app://settings/privacy-&-security",
+  { maxScreens: 20 },
+  { pollIntervalSeconds: 5, timeoutSeconds: 1800 },
+);
+console.log(doc.metadata.screensRead);
+```
+
+## Manage a phone with lusor.device(id)
+
+`lusor.device(id)` is a handle on one phone. It carries every call the API has for that phone, with the phone's workspace and id filled in. `lusor.devices.list()` returns a handle for each phone in the workspace.
+
+```ts
+const phone = lusor.device(deviceId);
+
+const { apps } = await phone.listApps();
+console.log(apps.map((app) => app.package));
+```
+
+The handle also reads and sets the phone's location, language, identity and Internet, such as `setInternetLocation()` and `rotateIp()`, and starts its runs. Making a handle sends nothing. See [Lusor Internet and static IP](/phones/internet-and-static-ip).
+
+To tap, swipe, type or read the screen, send `direct` actions with `interact()`. They run in a tracked task with no model and no script runner. See [Direct turns](/interact/direct).
+
+```ts
+const turn = await lusor.interact({
+  device: deviceId,
+  direct: [{ type: "home" }, { type: "tap", x: 200, y: 640 }, { type: "screenshot" }],
+});
+await lusor.interact(turn.id, { direct: { type: "back" } });
+```
+
+## Follow a run with lusor.session(id)
+
+`lusor.session(id)` is a handle on one run, such as an Interact, Scrape, Crawl or Agent task, or an agent turn. A task's id is also its session's id.
+
+```ts
+const { id } = await lusor.startAgent({ prompt: "Open Settings and tap About" });
+const run = lusor.session(id);
+
+const { status } = await run.status();
+const { data: events } = await run.events();
+console.log(status, events.length);
+```
+
+The handle reads the run (`get()`, `status()`, `events()`, `artifacts()`, `recording()`), answers the agent's question (`answer()`), and stops the run (`stop()`). See [Follow a session](/agents/follow-a-session).
+
+## Errors
+
+A response with a non-2xx status throws a subclass of `LusorError`, with `statusCode` and the parsed `body`. The classes are on the named `Lusor` export, such as `Lusor.UnauthorizedError`, `Lusor.PaymentRequiredError` and `Lusor.NotFoundError`.
+
+```ts
+import { LusorClient, LusorError, LusorTimeoutError } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+try {
+  await lusor.scrape("app://settings/general/about");
+} catch (err) {
+  if (err instanceof LusorTimeoutError) console.log("timed out:", err.message);
+  else if (err instanceof LusorError) console.log(err.statusCode, err.body);
+  else throw err;
+}
+```
+
+| Error | When |
+| --- | --- |
+| `LusorError` | The API answered with an error status, or a phone reported a failed action. |
+| `LusorTimeoutError` | A request, or a wait for a task, ran out of time. |
+
+A task that ends `failed` says why in `error`, a string that starts with a code, such as `app_not_installed: …`. Branch on the part before the first colon. `agent()` and `crawl()` return the failed status. `scrape()` throws the string as its error's message. See [Errors](/billing/errors).
+
+### Retries and timeouts
+
+| Client option | Default | Meaning |
+| --- | --- | --- |
+| `apiKey` | none | Your Lusor API key. |
+| `timeoutInSeconds` | 60 | The timeout of each request. |
+| `maxRetries` | 2 | How often a read (`GET`) is retried on `408`, `429`, `502`, `503` and `504`. |
+
+`timeoutInSeconds` and `maxRetries` can also be set for one request, in its request options. A write is attempted once by default, because a retried tap taps twice, and the generated methods keep that limit. `lusor.fetch()` is the exception: when that request's options set `maxRetries`, a write is retried like a read, so a request that is not safe to repeat can run twice. A write that timed out may have run anyway. If you have the task's id, read the task instead of starting it again. If you retry a start yourself, send the same `Idempotency-Key` both times.
+
+## Reference
+
+The package's [README](https://www.npmjs.com/package/@lusor/sdk) lists every method.

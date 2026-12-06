@@ -3,7 +3,7 @@ title: "Shell"
 description: "Run a restricted Android shell command on a Lusor Phone, as a last resort."
 ---
 
-`POST …/shell` runs one Android shell command on a Lusor Phone. Use it only when no [direct-control action](/phones/direct-control) does the job.
+`POST …/shell` runs one Android shell command on a Lusor Phone. Use it only when no [direct action](/interact/direct) does the job.
 
 <CodeGroup>
 
@@ -48,7 +48,7 @@ The response says whether the command ran. It does **not** include the command's
 | `commandId` | An id for this command. |
 | `durationMs` | How long it took, when known. |
 
-To see the effect of a command, read the screen with `GET …/state` or `GET …/screenshot`.
+To see the effect of a command, read the screen with a `state` or `screenshot` [direct action](/interact/direct).
 
 ## Refused commands
 
@@ -75,4 +75,4 @@ Every attempt is recorded, whether it ran or was refused, with the workspace, th
 
 ## Billing
 
-On a Lusor Phone, a shell command with an API key uses Lusor Phone minutes like any other direct action, and can be refused with the same `402`, `409` and `503` errors. See [Billing](/phones/direct-control#billing).
+On a Lusor Phone, a shell command with an API key uses Lusor Phone minutes like any other direct action, and can be refused with the same `402`, `409` and `503` errors. See [Lusor Phone minutes](/billing/credits-and-minutes#lusor-phone-minutes).

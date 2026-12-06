@@ -1,0 +1,61 @@
+---
+title: "Proxies (Lusor Internet)"
+sidebarTitle: "Proxies"
+description: "Scrape, and every other Lusor Core call, uses the selected phone's own Internet connection. Set the connection on the phone, not on the request."
+---
+
+A scrape runs on a phone, and the apps on that phone reach the Internet through the phone's own connection. Scrape has no per-request `proxy` field. To change where a scrape's traffic exits, change the connection of the phone it runs on, or send the scrape to another phone with `device`. The same holds for Interact, Crawl and Agent.
+
+This page is about Lusor Phones, the cloud phones Lusor runs. Your own iPhone or Android phone uses its own Wi-Fi or mobile data.
+
+## Connection types
+
+A Lusor Phone is on one of three connections at a time:
+
+| Connection | Where traffic exits | Use it for |
+| --- | --- | --- |
+| Rotating Lusor Internet | A shared residential route in the country you choose, home or mobile. The IP changes on a schedule you set, or when you ask. | Most scraping. Move the exit to another country, state, city or network provider at any time. |
+| Persistent IP | A static IP that stays the same, in one country. Each Lusor Phone includes one. | Apps that expect the same IP every time, such as an account you stay signed in to. |
+| Bring your own proxy | One of your own proxies, saved in the Lusor app. | Exiting through a network you already pay for. Its traffic doesn't use your Lusor Internet data. Your App tier must include bring-your-own-proxy. |
+
+## What you can do with an API key
+
+| Task | Call |
+| --- | --- |
+| See where a phone's traffic exits | `GET …/devices/{deviceId}/internet-location` |
+| Move a rotating phone's exit | `PUT …/devices/{deviceId}/internet-location` with `country`, and optionally `network`, `state`, `city` and `asn` |
+| Check the phone's public IP from the phone itself | `POST …/devices/{deviceId}/internet-location/check` |
+| Give a rotating phone a new IP now | `POST …/devices/{deviceId}/internet-location/rotate` |
+| Set how often a rotating phone takes a new IP | `PUT …/devices/{deviceId}/internet-location/rotation` |
+| Put a phone on its static IP, or take it off | `POST` or `DELETE …/devices/{deviceId}/static-ip` |
+| Add phones on your own proxy | `POST …/devices/deploy/preview` with `internetConnection: "byop"` and `byopProxyId` quotes the price and adds nothing. Confirm the quote with `POST …/devices/deploy` and `{ "previewId": "…" }` to add the phones. |
+
+Saving, changing and removing your own proxy's address and credentials happens in the [Lusor app](https://app.lusor.ai). So does moving an existing phone onto your own proxy. [Lusor Internet and static IP](/phones/internet-and-static-ip) has every call, with its fields and errors.
+
+## Scrape from another country
+
+Move the phone's exit first, then scrape. In the TypeScript SDK the phone handle carries the Internet calls:
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const phone = lusor.device(deviceId);
+await phone.setInternetLocation({ country: "de" });
+const doc = await lusor.scrape("app://settings/general/about", { device: deviceId });
+console.log(doc.markdown);
+```
+
+A change gives the phone a new IP, and its GPS location follows unless you set one yourself. A change that pins both a `city` and an `asn` can leave the phone with no internet: if no exit appears within 60 seconds, the location is still saved and the answer carries `warning.code: "no_exit"`. Pick another city, clear `asn`, or go back to a location that works. A phone on its static IP refuses the change with `409 persistent_ip_active`. Take it off its static IP first.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Lusor Internet and static IP" icon="globe" href="/phones/internet-and-static-ip">
+    Every Internet call for a Lusor Phone, with fields and errors.
+  </Card>
+  <Card title="Location and timezone" icon="location-dot" href="/phones/location-and-timezone">
+    Set the phone's GPS location and timezone.
+  </Card>
+</CardGroup>

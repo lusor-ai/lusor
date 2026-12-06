@@ -1,5 +1,6 @@
 ---
 title: "Scrape"
+sidebarTitle: "Overview"
 description: "Read one screen of a phone app and get it back as Markdown, JSON fields and screenshots."
 ---
 
@@ -7,10 +8,10 @@ Scrape opens an app on a phone, follows an `app://` address to one screen, and r
 
 Scrape is mechanical. Fixed rules follow the address: open the app, tap the row each part of the path names, and check that the screen moved on. No model chooses where to go. If the screen does not match the address, the scrape fails and names the step. Only the `json` format uses a model, to read fields off the page.
 
-For work that needs judgment, such as signing in, searching or filling a form, use [Agent](/app-data/agent). To find the addresses an app has, use [Map](/app-data/map). To read many pages in one call, use [Crawl](/app-data/crawl). To keep working on the screen a scrape ended on, send it a turn with [Interact](/app-data/interact).
+For work that needs judgment, such as signing in, searching or filling a form, use [Agent](/core/agent). To find the addresses an app has, use [Map](/core/map). To read many pages in one call, use [Crawl](/core/crawl). To keep working on the screen a scrape ended on, send it a turn with [Interact](/interact).
 
 <Note>
-Lusor's app-data API is modeled on Firecrawl's: the same call names and result shapes where they fit, with changes where phones need them. A screen is an `app://` address instead of a URL. A scrape is a task you read back by id, because reading a phone screen takes seconds. Tasks queue per phone, because a phone runs one task at a time. Map lists the screens earlier runs recorded, plus base maps Lusor ships, since an app has no sitemap. [Firecrawl's calls, for phone apps](https://lusor.ai/blog/firecrawl-calls-for-phone-apps) goes through every difference.
+Lusor Core is modeled on Firecrawl's API: the same call names and result shapes where they fit, with changes where phones need them. A screen is an `app://` address instead of a URL. A scrape is a task you read back by id, because reading a phone screen takes seconds. Tasks queue per phone, because a phone runs one task at a time. Map lists the screens earlier runs recorded, plus base maps Lusor ships, since an app has no sitemap. [Firecrawl's calls, for phone apps](https://lusor.ai/blog/firecrawl-calls-for-phone-apps) goes through every difference.
 </Note>
 
 ## Scrape a screen
@@ -98,8 +99,8 @@ A completed scrape returns the document:
 | Field | What it is |
 | --- | --- |
 | `markdown` | The page as Markdown: its title as `# Title`, then one line per row, top to bottom. A row with a value is `- **Name**: value`, a row without one is `- **Name**`. Each row appears once, even when it was on two screens. |
-| `json` | The fields you asked for. See [Extract fields as JSON](#extract-fields-as-json). |
-| `screenshot`, `screenshots` | Pictures of the page. See [Screenshots](#screenshots). |
+| `json` | The fields you asked for. See [Extract fields as JSON](/core/scrape/json). |
+| `screenshot`, `screenshots` | Pictures of the page. See [Screenshots](/core/scrape/screenshots). |
 | `metadata.scrapeId` | The task id. |
 | `metadata.sourceURL` | The address you sent, as written. |
 | `metadata.url` | The address of the screen the read ended on. A scrape that does not reach its address fails, so a completed scrape answers the address it followed. |
@@ -115,27 +116,11 @@ A completed scrape returns the document:
 
 ## Addresses
 
-An address is one string in Lusor's own scheme, the way a web page has a URL:
-
-```
-app://settings/general/about
-```
-
-- **The host is the app.** Write a Lusor app name, such as `settings`, `photos`, `messages`, `safari` or `calendar`, and Lusor opens that app on the phone's platform. Or write the app's own package or bundle id, such as `app://com.apple.Preferences/general/about`, and Lusor opens it as written.
-- **The path is the screens to tap through.** Each part is a row's name as it appears on screen, in lowercase with dashes: "Software Update" is `software-update`. Parts match the names on screen ignoring case, and a dash matches a space.
-- **`app://settings` alone** reads the app's first screen.
-
-Scrape follows the path from the app's first screen. If the app was left on another page, Lusor taps back until it reaches the first screen or a screen on the address's path, then follows the rest. A step that is not on screen is found by scrolling the list. A name that matches two rows taps nothing and fails the scrape, listing the matches.
-
-A popup, sheet or passcode prompt over the app is closed once by its own close button, or the Back key on Android, and the scrape goes on. One that cannot be closed that way, or stays open, fails the scrape. Nothing is ever typed into the phone's passcode prompt.
-
-On an Android phone, an `http://` or `https://` address opens in the phone's browser, Chrome, and the page is read like any screen. `app` chooses the app that opens it, named the same way as an address's host: `"app": "firefox"`, or `"app": "amazon"` to open an Amazon product link in the Amazon app. For an app other than Chrome, an app already in front is sent to the Home screen first, and the page is read once the app comes back to the front for this link. An app the phone does not have fails with `app_not_installed`. On an iPhone, a web address is refused with `400 unsupported_address`.
-
-Any other address, including a deep link such as `instagram://…`, is refused with `400 bad_request`.
+An address is one string in Lusor's own scheme, such as `app://settings/general/about`. The host is the app, and the path is the screens to tap through, each written as the row's name in lowercase with dashes. [Addresses](/core/scrape/addresses) covers app names, web addresses on Android and how the path is followed.
 
 ### Open the app cold
 
-An `app://` address opens the app wherever it was left, and scrape backs out from there. Send `freshLaunch: true` to stop the app and launch it cold instead, so the scrape starts on the app's first screen with no backing out. An Android phone without privileged access cannot stop an app, so there the scrape backs out as it does by default.
+Send `freshLaunch: true` to stop the app and launch it cold before the path is followed. See [Open the app cold](/core/scrape/addresses#open-the-app-cold).
 
 ## Formats
 
@@ -152,108 +137,19 @@ Any other format is refused with `400 unsupported_format`, and the message names
 
 ### Extract fields as JSON
 
-Send a JSON Schema whose top-level properties are plain values: `string`, `number`, `integer` or `boolean`.
-
-<CodeGroup>
-
-```bash cURL
-curl https://api.lusor.ai/v1/scrape \
-  -H "X-Api-Key: $LUSOR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "app://settings/general/about",
-    "formats": [
-      "markdown",
-      {
-        "type": "json",
-        "schema": {
-          "type": "object",
-          "properties": {
-            "version": { "type": "string" },
-            "model": { "type": "string" }
-          }
-        }
-      },
-      "screenshot"
-    ]
-  }'
-```
-
-```ts TypeScript
-const doc = await lusor.scrape("app://settings/general/about", {
-  formats: [
-    "markdown",
-    {
-      type: "json",
-      schema: {
-        type: "object",
-        properties: {
-          version: { type: "string" },
-          model: { type: "string" },
-        },
-      },
-    },
-    "screenshot",
-  ],
-});
-console.log(doc.json?.version, doc.screenshot);
-```
-
-</CodeGroup>
-
-```json
-{
-  "status": "completed",
-  "markdown": "# About\n- **Name**: iPhone\n…",
-  "json": { "version": "26.1", "model": "iPhone 13 Pro Max" },
-  "screenshot": "https://…",
-  "metadata": { "scrapeId": "3f6c1e0a-…", "url": "app://settings/general/about", "…": "…" },
-  "error": null
-}
-```
-
-Every text and number value is checked against the page's own text. A value the page does not show comes back as `null`, and the field is listed in `metadata.unverified`: a missing value is safer than a wrong one. A field the model could not read is `null` too. Booleans describe the state of the screen rather than words on it, so they are not checked.
-
-Every leaf of the schema is a string, number, integer or boolean, at the top level or inside nested objects and arrays. An array's items are the page's rows, one item per row in order, up to the array's `maxItems` (at most 20), and each item is checked against its own row. An array's item can't hold another array. Objects and arrays nest at most 4 levels below the top-level properties, and one schema asks for at most 100 values. A schema past these limits, with a leaf of another type or with no `properties` is refused with `400 unsupported_schema`, and the message names the path. An unverified leaf is listed in `metadata.unverified` by its path, such as `rows[1].value`. For results that need judgment, use [Agent](/app-data/agent) with a schema. [Structured output](/agents/structured-output) explains how to write one.
+Send a JSON Schema in a `json` format, and `json` holds the fields read off the page. Every value is checked against the page's own text. See [Extract fields as JSON](/core/scrape/json).
 
 ### Screenshots
 
-`screenshot` is a PNG of the screen the address reached, taken before the page is scrolled. With `fullPage: true`, `screenshots` holds one PNG for each screen read. They are separate pictures, not one stitched image.
-
-Each picture is usually an `https` link, valid for 24 hours from the read and never past the moment the result leaves your plan's history. Read the task again for fresh links. A picture that could not be stored comes back inline, as a `data:image/png;base64,…` URL.
-
-A scrape that asks only for `screenshot` reads one screen and does not scroll.
+`screenshot` is a picture of the screen the address reached, and `fullPage: true` adds one picture for each screen read. See [Screenshots](/core/scrape/screenshots).
 
 ## Read the whole page
 
-After it reaches the address, scrape scrolls the page to its end and returns all of it. Each move scrolls a whole screen: the last row shown in full becomes the first row of the next screen.
+Scrape scrolls the page to its end and returns all of it, up to `maxScreens` screens, `10` by default. `read` sets how each screen is read. See [Read modes and page length](/core/scrape/read-modes).
 
-`maxScreens` caps how far it reads, the first screen included. It defaults to `10` and can be at most `50`. `"maxScreens": 1` reads only the screen the address reaches.
+## Internet connection
 
-<CodeGroup>
-
-```bash cURL
-curl https://api.lusor.ai/v1/scrape \
-  -H "X-Api-Key: $LUSOR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "app://settings/privacy-&-security",
-    "formats": ["markdown", { "type": "screenshot", "fullPage": true }],
-    "maxScreens": 20
-  }'
-```
-
-```ts TypeScript
-const doc = await lusor.scrape("app://settings/privacy-&-security", {
-  formats: ["markdown", { type: "screenshot", fullPage: true }],
-  maxScreens: 20,
-});
-console.log(doc.metadata.screensRead, doc.metadata.reachedEnd, doc.screenshots?.length);
-```
-
-</CodeGroup>
-
-`metadata.screensRead` says how many screens were read. `metadata.reachedEnd` is `false` when `maxScreens` stopped the read first, so rows may be left below. A page that does not scroll is one screen.
+A scrape uses the phone's own Internet connection: rotating Lusor Internet, a static IP or your own proxy. A request has no `proxy` field. See [Proxies](/core/scrape/proxies).
 
 ## Start and status
 
@@ -304,17 +200,17 @@ Send an `Idempotency-Key` header with a value you choose. A retry with the same 
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `url` | Yes | The address, up to 2,048 characters. See [Addresses](#addresses). |
+| `url` | Yes | The address, up to 2,048 characters. See [Addresses](/core/scrape/addresses). |
 | `formats` | No | What to return. Defaults to `["markdown"]`, at most 16 entries. See [Formats](#formats). |
 | `maxScreens` | No | The most screens to read, `1` to `50`. Defaults to `10`. |
 | `app` | No | The app that opens a web address, on Android. Defaults to Chrome. With an `app://` address, only the same app is accepted. |
-| `freshLaunch` | No | `true` stops the app and launches it cold first. Defaults to `false`. See [Open the app cold](#open-the-app-cold). |
-| `read` | No | How the phone is read. `"hybrid"`, the default, reads the accessibility tree and checks it against the screen picture. `"screen"` (beta) reads the screen picture alone. `"tree"` is refused with `400 bad_request`, because the picture judges where the page ends. |
+| `freshLaunch` | No | `true` stops the app and launches it cold first. Defaults to `false`. See [Open the app cold](/core/scrape/addresses#open-the-app-cold). |
+| `read` | No | How the phone is read. `"hybrid"`, the default, reads the accessibility tree and checks it against the screen picture. `"screen"` (beta) reads the screen picture alone. `"tree"` is refused with `400 bad_request`, because the picture judges where the page ends. See [Read modes and page length](/core/scrape/read-modes). |
 | `device` | When the workspace has more than one phone | The id of the phone to run on. A workspace with one phone uses it. |
 | `workspaceId` | No | The workspace, for a credential that can reach several. An API key is bound to one workspace and can leave it out. |
 | `expiresIn` | No | Shortens the live view link, in seconds. |
 
-Scrape takes no `actions` list. A request that includes `actions` is refused with `400 bad_request` before anything runs. To tap, type or move around an app, pass the address to [Interact](/app-data/interact) with the steps. Other fields scrape does not know are ignored.
+Scrape takes no `actions` list. A request that includes `actions` is refused with `400 bad_request` before anything runs. To tap, type or move around an app, pass the address to [Interact](/interact) with the steps. Other fields scrape does not know are ignored.
 
 ## Errors
 
@@ -347,16 +243,16 @@ Errors are JSON with an `error` code and a `message`. See [Errors](/billing/erro
 ## Related
 
 <CardGroup cols={2}>
-  <Card title="Map" icon="sitemap" href="/app-data/map">
+  <Card title="Map" icon="sitemap" href="/core/map">
     List the addresses Lusor knows for an app, then scrape them.
   </Card>
-  <Card title="Crawl" icon="layer-group" href="/app-data/crawl">
+  <Card title="Crawl" icon="layer-group" href="/core/crawl">
     Read many pages of an app in one call.
   </Card>
-  <Card title="Agent" icon="robot" href="/app-data/agent">
+  <Card title="Agent" icon="robot" href="/core/agent">
     Give a task in plain words when you do not know which screen holds the data.
   </Card>
-  <Card title="Interact" icon="hand-pointer" href="/app-data/interact">
+  <Card title="Interact" icon="hand-pointer" href="/interact">
     Keep working on the screen this task ended on.
   </Card>
 </CardGroup>

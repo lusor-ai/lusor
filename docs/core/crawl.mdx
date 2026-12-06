@@ -1,13 +1,14 @@
 ---
 title: "Crawl"
+sidebarTitle: "Overview"
 description: "Read many screens of a phone app in one call: start at an app:// address, open the rows and tabs that lead to other pages, and get every page back as Markdown."
 ---
 
-Crawl starts at an `app://` address, reads that page, then opens each row of its list that leads to another page and reads those pages too. It stops when `limit` pages are read or every row has been tried. Started at an app's own address, such as `app://music`, it also opens each tab of the app's tab bar and the rows of each tab's page. Each page is read the way [Scrape](/app-data/scrape) reads one, and comes back as Markdown.
+Crawl starts at an `app://` address, reads that page, then opens each row of its list that leads to another page and reads those pages too. It stops when `limit` pages are read or every row has been tried. Started at an app's own address, such as `app://music`, it also opens each tab of the app's tab bar and the rows of each tab's page. Each page is read the way [Scrape](/core/scrape) reads one, and comes back as Markdown.
 
-Every crawl also records the screens it walks, so [Map](/app-data/map) can list their addresses afterwards.
+Every crawl also records the screens it walks, so [Map](/core/map) can list their addresses afterwards.
 
-Use crawl to collect a whole section of an app, or to learn an app you have not mapped yet. To read one page you already have an address for, use [Scrape](/app-data/scrape). For work that needs judgment, such as signing in or searching, use [Agent](/app-data/agent) or [Interact](/app-data/interact).
+Use crawl to collect a whole section of an app, or to learn an app you have not mapped yet. To read one page you already have an address for, use [Scrape](/core/scrape). For work that needs judgment, such as signing in or searching, use [Agent](/core/agent) or [Interact](/interact).
 
 ## Crawl an app
 
@@ -114,38 +115,11 @@ console.log(job.status, job.completed, job.creditsUsed);
 }
 ```
 
-| Field | What it is |
-| --- | --- |
-| `success` | `false` once the crawl failed or was cancelled. |
-| `id` | The task id. It is also the id of the crawl's session. |
-| `status` | Where the crawl is. See [Start and status](#start-and-status). |
-| `completed`, `total` | The pages stored so far. A crawl does not know how many rows a list has before it reaches them, so the two are the same number. |
-| `data` | The pages stored, the start page first. While the crawl runs, it holds the pages stored so far. |
-| `creditsUsed` | The credits the task has been charged so far. See [Credits](#credits). |
-| `expiresAt` | When the pages leave your plan's history window. `null` when your plan keeps them. |
-| `next` | Always `null`. Every page is in `data`. |
-| `stoppedAt` | Where the walk stopped, as `{ url, handle }`, when it stopped before the end of its list, at its `limit` too. See [Resume a crawl](#resume-a-crawl). |
-| `continues` | The id of the crawl this one resumed. Present only on a resumed crawl. |
-| `liveViewUrl` | A watch-only link to the phone while the crawl is live. See [Watch it run](#watch-it-run). |
-| `error` | Why the crawl failed. On a completed crawl that stopped before its walk ended, for a reason other than its `limit`, it says why. Otherwise `null`. |
+The fields of the response and of each page are listed in [Results](/core/crawl/results).
 
 ### Pages
 
-Each entry in `data` is one page:
-
-| Field | What it is |
-| --- | --- |
-| `markdown` | The page as Markdown, in the same form [Scrape](/app-data/scrape#response) returns. |
-| `warning` | The interruptions the crawl closed on its way to this page, and how it closed each one. Absent when it closed none. See [Interruptions](#interruptions). |
-| `metadata.url` | The page's address. Scrape can follow it. |
-| `metadata.sourceURL` | The same address. |
-| `metadata.title` | The page's title, when the read found one. |
-| `metadata.depth` | Steps from the start page. `0` is the start page. |
-| `metadata.screensRead` | How many screens of the page were read. |
-| `metadata.reachedEnd` | `true` when the read reached the end of the page. |
-| `metadata.handle` | The row handle of the row that opened the page. Absent on the start page and on tab pages. See [Resume a crawl](#resume-a-crawl). |
-
-The start page is stored as its title, then one line for each row the walk listed, in list order. Its `screensRead` counts every list screen the crawl read on it, and its `reachedEnd` says whether the walk reached the end of the list. With `limit: 1` or `maxDiscoveryDepth: 0` there is no walk, and the start page is read as a scrape reads it.
+Each entry in `data` is one page, with its Markdown and its address. See [Pages](/core/crawl/results#pages).
 
 ## What a crawl opens
 
@@ -154,53 +128,17 @@ The start page is stored as its title, then one line for each row the walk liste
 | `limit` | `10` | The most pages to return, the start page included. `1` to `50`. |
 | `maxDiscoveryDepth` | `2` | How many steps from the start page to open pages, `0` to `2`. A row or a tab is one step. |
 
-With `maxDiscoveryDepth: 1`, the crawl reads the start page and the pages its rows and tabs open. With `2`, it also reads the pages each tab's rows open. A row's page is not walked for rows of its own, so depth 2 is reached only through a tab. `0` reads the start page only.
-
-On an app's own address, the tabs come first, so a small `limit` still returns the app's main screens. The crawl taps each tab and reads its page, then opens the start page's rows, then, at depth 2, each tab's rows. The tab the start page is already on is not read twice.
+`0` reads the start page only. On an app's own address, the tabs come first. [Choose the rows](/core/crawl/paths) has the order a crawl opens pages in.
 
 Crawl follows rows and tabs. It does not follow other buttons.
 
 ### Choose the rows with includePaths and excludePaths
 
-`includePaths` and `excludePaths` are lists of regular expressions. Each one is matched against the path of the address a row or tab would get: `/general/shut-down` for `app://settings/general/shut-down`. The match can start anywhere in the first 256 characters of the path.
-
-- A row or tab that matches an `excludePaths` pattern is not opened and not returned.
-- With `includePaths`, only a row or tab that matches one of its patterns is opened.
-- The start page is always read. A tab left out is not walked for rows either.
-- A row left out is neither a page nor an error, but its name can still appear in the start page's Markdown.
+`includePaths` and `excludePaths` are lists of regular expressions over the path of the address a row or tab would get. A row or tab they leave out is not opened. See [Choose the rows](/core/crawl/paths).
 
 <Warning>
 Without `includePaths` or `excludePaths`, a crawl opens every row, including rows that act when tapped: a phone number that dials, Shut Down, Sign Out, or a payment row. Crawl does not judge a row by its words. Exclude those rows yourself.
 </Warning>
-
-<CodeGroup>
-
-```bash cURL
-curl https://api.lusor.ai/v1/crawl \
-  -H "X-Api-Key: $LUSOR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "app://settings",
-    "excludePaths": ["general/shut-down", "general/transfer-or-reset.*"]
-  }'
-```
-
-```ts TypeScript
-await lusor.crawl("app://settings", {
-  excludePaths: ["general/shut-down", "general/transfer-or-reset.*"],
-});
-```
-
-</CodeGroup>
-
-The patterns use RE2 syntax, which has no lookarounds or backreferences, so no pattern can stall a crawl. A request is refused with `400 bad_request` before a phone is chosen when:
-
-- an entry is not a regular expression RE2 accepts;
-- one pattern is longer than 256 characters;
-- both lists together hold more than 1,024 characters;
-- both lists together compile to more than 1,000 RE2 instructions, or their repeat counts could expand them past about 64,000.
-
-Two rows on one page with the same name get the same address, so a pattern leaves out both or neither.
 
 ## What a crawl never does
 
@@ -235,50 +173,7 @@ An `app://` address opens the app wherever it was left, and the crawl backs out 
 
 ## Resume a crawl
 
-Every row a walk maps has a handle: its list's address, its place counted from 1 at the top of the list, and the nearest rows above and below it with other names:
-
-```
-app://settings~at(13)after(personal-hotspot)before(control-centre)
-```
-
-Each page a row opens carries its row's handle in `metadata.handle`. A crawl that stopped before the end of its list, at its `limit` too, answers `stoppedAt: { url, handle }`.
-
-Pass a handle as `continueFrom`, with the same `url`, to resume that crawl's list. `resume` says how:
-
-| `resume` | What it does |
-| --- | --- |
-| `"continue"` | The default. Carries on from the screen as it is. Before it taps anything, it proves the phone shows the same app, the list with nothing over it, the list's rows at the stop's place, and the same page as the stop's frame. Anything it cannot prove fails the crawl with `continue_unproven`, and nothing is tapped. It needs the handle the crawl stopped at. |
-| `"startOver"` | Opens the address, proves the top of the list, and walks down. Nothing above the handle's row is opened. |
-| `"goto"` | Opens the address and moves up a page at a time to a page above the handle's row, then walks down to it. Where the screen's rows do not match the earlier crawl's, it starts from the top of the list. |
-
-<CodeGroup>
-
-```bash cURL
-curl https://api.lusor.ai/v1/crawl \
-  -H "X-Api-Key: $LUSOR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "app://settings",
-    "limit": 30,
-    "continueFrom": "app://settings~at(13)after(personal-hotspot)before(control-centre)",
-    "resume": "startOver"
-  }'
-```
-
-```ts TypeScript
-const first = await lusor.crawl("app://settings", { limit: 10 });
-if (first.stoppedAt) {
-  const rest = await lusor.crawl("app://settings", {
-    limit: 30,
-    continueFrom: first.stoppedAt.handle,
-  });
-  console.log(rest.continues, rest.data.length);
-}
-```
-
-</CodeGroup>
-
-A resumed crawl walks only the list it resumes and returns only the pages it read. `continues` names the crawl it resumed. A row the earlier crawl handled is not opened again, whichever of its handles you pass. The one exception is `goto`, which may open the handle's own row again. A handle whose row is not found ends the crawl with `handle_not_found`, and that row is not tapped.
+A crawl that stopped before the end of its list answers `stoppedAt`. Pass its handle as `continueFrom` to carry on. See [Resume a crawl](/core/crawl/resume).
 
 ## Start and status
 
@@ -302,39 +197,7 @@ The first read that says `completed` carries every page. The task id is also the
 
 ### Pages it did not return
 
-`GET /v1/crawl/{id}/errors` lists each page the crawl could not read or store, with the reason. For a crawl that failed, it also lists why the crawl stopped.
-
-<CodeGroup>
-
-```bash cURL
-curl "https://api.lusor.ai/v1/crawl/$TASK_ID/errors" \
-  -H "X-Api-Key: $LUSOR_API_KEY"
-```
-
-```ts TypeScript
-const { errors } = await lusor.getCrawlErrors(id);
-for (const e of errors) console.log(e.url, e.error);
-```
-
-</CodeGroup>
-
-```json
-{
-  "errors": [
-    {
-      "id": "5d8e4990-…",
-      "timestamp": "2026-12-05T14:20:00.000Z",
-      "url": "app://settings/backup",
-      "error": "other_app: the row opens com.google.android.gms, not com.android.settings; a crawl reads no other app, so it went Back to the list and went on"
-    }
-  ],
-  "robotsBlocked": []
-}
-```
-
-A row is listed here when its tap did not open its page, when the screen after the tap could not be confirmed as the row's page, when it opened another app, or when its page needs the phone's passcode. `robotsBlocked` is always empty, because an app has no robots.txt. Rows that `includePaths` and `excludePaths` leave out are not listed.
-
-When the crawl cannot prove the top of its start list, it stops with `TOP_UNPROVEN` before it opens any row. A crawl that ends while the phone's screen stream gives no picture fails with `stream_unavailable` and keeps the pages it stored.
+`GET /v1/crawl/{id}/errors` lists each page the crawl could not read or store, with the reason. See [Pages it did not return](/core/crawl/results#pages-it-did-not-return).
 
 ### Watch it run
 
@@ -362,7 +225,7 @@ A crawl costs twice the AI it uses, its screen checks and icon naming, at their 
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `url` | Yes | The page to start at, as an `app://` address. Up to 2,048 characters. See [Scrape addresses](/app-data/scrape#addresses). |
+| `url` | Yes | The page to start at, as an `app://` address. Up to 2,048 characters. See [Scrape addresses](/core/scrape#addresses). |
 | `limit` | No | The most pages to return, `1` to `50`. Defaults to `10`. |
 | `maxDiscoveryDepth` | No | Steps from the start page, `0` to `2`. Defaults to `2`. |
 | `includePaths` | No | Regular expressions. Only rows and tabs whose path matches one are opened. |
@@ -412,13 +275,13 @@ Errors are JSON with an `error` code and a `message`. See [Errors](/billing/erro
 ## Related
 
 <CardGroup cols={3}>
-  <Card title="Scrape" icon="file-lines" href="/app-data/scrape">
+  <Card title="Scrape" icon="file-lines" href="/core/scrape">
     Read one page a crawl returned again, by its address.
   </Card>
-  <Card title="Map" icon="sitemap" href="/app-data/map">
+  <Card title="Map" icon="sitemap" href="/core/map">
     List the addresses your crawls recorded.
   </Card>
-  <Card title="Interact" icon="hand-pointer" href="/app-data/interact">
+  <Card title="Interact" icon="hand-pointer" href="/interact">
     Open a screen and run steps on it.
   </Card>
 </CardGroup>

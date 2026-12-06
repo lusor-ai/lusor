@@ -1,17 +1,33 @@
 ---
 title: "Interact"
-description: "Open a screen and work on it. Reach a screen that needs steps, run them as code or in plain words, and read the answer."
+sidebarTitle: "Overview"
+description: "Open a screen and work on it. Reach a screen that needs steps, run them as code, in plain words or as exact phone actions, and read the answer."
 ---
 
-Interact opens a screen and works on it. For apps it is the call that leads: send an address and the steps to run there, as a script or as an instruction in plain words, and read the answer in one call. A screen with an address that needs no steps is a [Scrape](/app-data/scrape), interact's shorthand.
+Interact opens a screen and works on it. For apps it is the call that leads: send an address and the steps to run there, as a script, as an instruction in plain words or as exact phone actions, and read the answer in one call. A screen with an address that needs no steps is a [Scrape](/core/scrape), interact's shorthand.
 
-Interact also continues a task you already ran. Pass the id a [Scrape](/app-data/scrape) or [Agent](/app-data/agent) task returned, and interact works on the screen that task left open. Send as many turns as you need on the id, then stop.
+Interact also continues a task you already ran. Pass the id a [Scrape](/core/scrape) or [Agent](/core/agent) task returned, and interact works on the screen that task left open. Send as many turns as you need on the id, then stop.
 
 Use interact when reaching the right screen takes steps, such as a search, a tap or a login, and you want to work on it: open the most recent order after a search, or read a field on the screen an agent left open.
 
+<CardGroup cols={2}>
+  <Card title="Prompt turns" icon="comments" href="/interact/prompt">
+    Give an instruction in plain words. An AI agent carries it out.
+  </Card>
+  <Card title="Code turns" icon="code" href="/interact/code">
+    Run a script on the `page` handle, with no agent model.
+  </Card>
+  <Card title="Direct turns" icon="hand-pointer" href="/interact/direct">
+    Send exact taps, swipes, keys and app launches, with no model and no script.
+  </Card>
+  <Card title="Turns and sessions" icon="layer-group" href="/interact/sessions">
+    Continue a task, stop a turn, and retry safely.
+  </Card>
+</CardGroup>
+
 ## Send a turn
 
-Send the first turn with an address, and later turns with the task's id. A turn is either a `prompt` or `code`. A `prompt` is an instruction in plain words, carried out by an AI agent. `code` is a script on the `page` handle, run without an agent.
+Send the first turn with an address, and later turns with the task's id. A turn is a `prompt`, `code` or `direct`. A `prompt` is an instruction in plain words, carried out by an AI agent. `code` is a script on the `page` handle, run without an agent. `direct` is a list of exact phone actions, run with no model and no script. A `direct` turn can also start a task with no address, on the screen the phone shows. See [Direct turns](/interact/direct).
 
 Start from an address with `POST /v1/interact`. The TypeScript SDK's `interact()` starts the turn and waits for its result:
 
@@ -38,7 +54,7 @@ console.log(turn.id, turn.output, turn.data?.markdown);
 
 </CodeGroup>
 
-Interact opens the address exactly as [Scrape](/app-data/scrape) does, runs the turn on the screen it reached, and reads `formats` off the screen the turn ended on. The request returns `202` with the new task's id, and `liveViewUrl` while its run records:
+Interact opens the address exactly as [Scrape](/core/scrape) does, runs the turn on the screen it reached, and reads `formats` off the screen the turn ended on. The request returns `202` with the new task's id, and `liveViewUrl` while its run records:
 
 ```json
 {
@@ -85,42 +101,9 @@ console.log(status.status, status.output);
 
 In the SDK, `startInteract(target, request)` sends a turn without waiting, and `getInteractStatus(id)` reads it.
 
-### Run a script
+To send a script instead of a `prompt`, see [Code turns](/interact/code). To send exact phone actions, see [Direct turns](/interact/direct).
 
-A `code` turn runs JavaScript on the `page` handle, with no agent model. `page` has `page.getByText()`, `page.getByLabel()`, `page.getByTestId()`, `page.keyboard.press()`, `page.goto()` and the rest. A script that returns a value answers it as `output`, rendered as text.
-
-<CodeGroup>
-
-```bash cURL
-curl "https://api.lusor.ai/v1/interact" \
-  -H "X-Api-Key: $LUSOR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "url": "app://chrome",
-    "code": "await page.getByText(\"Search or type URL\").fill(\"fluffy slippers\"); await page.keyboard.press(\"Enter\");",
-    "formats": ["markdown"]
-  }'
-```
-
-```ts TypeScript
-const results = await lusor.interact("app://chrome", {
-  code: `
-    await page.getByText("Search or type URL").fill("fluffy slippers");
-    await page.keyboard.press("Enter");
-  `,
-  formats: ["markdown"],
-});
-console.log(results.data?.markdown);
-
-const delivery = await lusor.interact(results.id, {
-  code: 'return await page.getByText("Free delivery").isVisible();',
-});
-console.log(delivery.output);
-```
-
-</CodeGroup>
-
-With an address and neither `prompt` nor `code`, interact is a [Scrape](/app-data/scrape): `POST /v1/interact` starts the same task `POST /v1/scrape` starts, at scrape's price, and the SDK's `interact(url)` returns scrape's document. `app` and `maxScreens` are taken only then. Beside a `prompt` or `code` they are refused with `400 bad_request`.
+With an address and none of `prompt`, `code` and `direct`, interact is a [Scrape](/core/scrape): `POST /v1/interact` starts the same task `POST /v1/scrape` starts, at scrape's price, and the SDK's `interact(url)` returns scrape's document. `app` and `maxScreens` are taken only then. Beside a `prompt`, `code` or `direct` they are refused with `400 bad_request`.
 
 ### Response
 
@@ -147,7 +130,7 @@ With an address and neither `prompt` nor `code`, interact is a [Scrape](/app-dat
 
 ### Formats
 
-A turn can take [Scrape](/app-data/scrape)'s `formats`. When it does, `data` holds the document of the screen the turn ended on, read once as a scrape of that one screen (`screensRead: 1`). It is scrape's document, with `markdown`, `json`, `screenshot` and `screenshots` and the same metadata, but no `url` or `sourceURL`, because the screen wasn't reached by an address. Send `formats` with either a `prompt` or `code`:
+A turn can take [Scrape](/core/scrape#formats)'s `formats`. When it does, `data` holds the document of the screen the turn ended on, read once as a scrape of that one screen (`screensRead: 1`). It is scrape's document, with `markdown`, `json`, `screenshot` and `screenshots` and the same metadata, but no `url` or `sourceURL`, because the screen wasn't reached by an address. Send `formats` with a `prompt`, `code` or `direct` turn:
 
 ```bash
 curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
@@ -157,6 +140,18 @@ curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
 ```
 
 If the screen can't be read, the turn still completes with its `output`, `data` is absent, and `error` says why. The read isn't charged.
+
+## Run code without an agent
+
+A `code` turn runs JavaScript on the `page` handle, with no agent model. [Code turns](/interact/code) has examples and the limits of the script runner.
+
+### The `page` handle
+
+The locators and methods a script can call are listed in [Code turns](/interact/code#the-page-handle).
+
+## Run phone actions directly
+
+A `direct` turn runs one phone action, or a list of up to 100 in order: `tap`, `swipe`, `type`, `key`, `clear`, `back`, `home`, `recent`, `openApp`, `stopApp`, `wait`, `screenshot` and `state`. No agent model and no script runner start, and the turn costs 0 credits. [Direct turns](/interact/direct) has every action and its result.
 
 ## Status
 
@@ -172,41 +167,7 @@ While the scrape is within your plan's history window, `GET /v1/scrape/{id}` sti
 
 ## Stop
 
-`POST /v1/interact/{id}/stop` stops the turn running on the task's phone:
-
-<CodeGroup>
-
-```bash cURL
-curl -X POST "https://api.lusor.ai/v1/interact/$TASK_ID/stop" \
-  -H "X-Api-Key: $LUSOR_API_KEY"
-```
-
-```ts TypeScript
-const stopped = await lusor.stopInteraction(turn.id);
-console.log(stopped.status, stopped.sessionDurationMs);
-```
-
-</CodeGroup>
-
-```json
-{
-  "success": true,
-  "id": "8b2d4f71-…",
-  "status": "stopping",
-  "sessionDurationMs": 41250,
-  "creditsBilled": 8
-}
-```
-
-A `200` acknowledges the stop. `status` says what it did:
-
-| `status` | Meaning |
-| --- | --- |
-| `stopping` | Cancellation was requested. Keep reading the turn until it ends before you send the next one. |
-| `cancelled` | A turn that was waiting for a reply is now ended. |
-| `noop` | The stop found no run it could cancel. A scrape or agent task still waiting for its phone also answers `noop` and can still start. Each stop acts on the task's latest run, so a later stop can cancel a turn you sent after the first one. |
-
-`sessionDurationMs` is the time since the stopped run took the phone, or `0` when it never took the phone or the stop answered `noop`. A turn the stop ended is charged as its run winds down, so read the turn again for the final `creditsUsed`.
+`POST /v1/interact/{id}/stop` stops the turn running on the task's phone. See [Stop a turn](/interact/sessions#stop-a-turn).
 
 ## Interruptions
 
@@ -220,14 +181,11 @@ An address opens the app wherever it was left, and interact backs out from there
 
 ## The phone between turns
 
-The phone is not held between calls. Each turn takes the phone again, and no phone time is charged in between. A later turn on the same id still works, as long as the screen the task left is still there: another task on the same phone in between can change it.
-
-- A turn sent by a task's id answers `429` `device_busy` when the phone is running another task. Try again when it frees. A start from an address queues for the phone instead, like a scrape.
-- A turn sent while the task's own run, or an earlier turn, is still going answers `409` `task_running`. Wait for it to end. If you asked it to stop, keep reading the turn until it ends.
+The phone is not held between calls, and no phone time is charged in between. See [The phone between turns](/interact/sessions#the-phone-between-turns).
 
 ### Retry safely
 
-Use a new `Idempotency-Key` for each new turn. If you can't tell whether a turn was accepted, retry with the same key. The request is checked again (body, credits, billing), and if it reaches the phone while the first result is still kept, it answers that result instead of starting a second turn. After `409` `task_running` or `429` `device_busy`, wait for the task or the phone to free up, then send the turn with a new key.
+Use a new `Idempotency-Key` for each new turn. See [Retry safely](/interact/sessions#retry-safely).
 
 ## What a turn costs
 
@@ -235,6 +193,7 @@ Use a new `Idempotency-Key` for each new turn. If you can't tell whether a turn 
 | --- | --- |
 | `code` | 2 credits per started minute of the script's runner, so at least 2 (1m 1s = 4); 0 when no runner starts. Its AI checks are included. |
 | `prompt` | The AI it uses, at 2×. |
+| `direct` | 0 credits. No agent model and no script runner start. |
 | `formats` | 1 credit per screen read, plus 4 for a model format such as `json`, on top of the turn's own charge. |
 
 Opening the address on a start from an address costs nothing; only the turn and its `formats` are charged. Lusor cloud phone minutes are billed as for any task. `creditsUsed` is the task's total so far and settles a moment after the run ends.
@@ -243,17 +202,18 @@ Opening the address on a start from an address costs nothing; only the turn and 
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `url` | On the first turn | The address to open, on a start from an address. A string with a scheme (`app://amazon`, `https://example.com`) is an address; on a later turn pass the task id in the path instead. |
-| `prompt` | One of `prompt`/`code` | The instruction in plain words, carried out by an AI agent. Up to 8,192 characters. |
-| `code` | One of `prompt`/`code` | A script run on the `page` handle, without an agent. Up to 20,000 characters. |
+| `url` | On a start, unless it sends `direct` | The address to open, on a start from an address. A `direct` start without `url` runs on the screen the phone shows. A string with a scheme (`app://amazon`, `https://example.com`) is an address; on a later turn pass the task id in the path instead. |
+| `prompt` | One of `prompt`/`code`/`direct` | The instruction in plain words, carried out by an AI agent. Up to 8,192 characters. See [Prompt turns](/interact/prompt). |
+| `code` | One of `prompt`/`code`/`direct` | A script run on the `page` handle, without an agent. Up to 20,000 characters. See [Code turns](/interact/code). |
+| `direct` | One of `prompt`/`code`/`direct` | One phone action, or a list of 1 to 100, run in order with no model and no script. See [Direct turns](/interact/direct). |
 | `formats` | No | Scrape's formats, read off the screen the turn ends on and returned as `data`. |
 | `read` | No | How this turn reads the phone's screen. `"hybrid"`, the default, reads the accessibility tree and checks it against the screen picture. `"tree"` reads the tree with no model. `"screen"` (beta) reads the screen picture alone. A start from an address with `"tree"` fails before the address opens, because opening an address reads its picture. |
 | `haltOnInterruption` | No | `true` stops at the first interruption with nothing pressed. Defaults to `false`. See [Interruptions](#interruptions). |
 | `freshLaunch` | No | On a start from an address only: `true` stops the app and launches it cold first. Defaults to `false`. |
-| `app`, `maxScreens` | No | On a start from an address with neither `prompt` nor `code` only, as [Scrape](/app-data/scrape#options) takes them. |
-| `device` | No | On a start from an address: which phone, when the workspace has more than one. |
+| `app`, `maxScreens` | No | On a start from an address with none of `prompt`, `code` and `direct` only, as [Scrape](/core/scrape#options) takes them. |
+| `device` | No | On a start: which phone, when the workspace has more than one. |
 | `workspaceId` | No | The workspace, for a credential that can reach several. An API key is bound to one workspace and can leave it out. |
-| `expiresIn` | No | On a start from an address: shortens the live view link, in seconds. |
+| `expiresIn` | No | On a start: shortens the live view link, in seconds. |
 
 ## Errors
 
@@ -261,7 +221,7 @@ Errors are JSON with an `error` code, and a `message` when there is one. See [Er
 
 | Status | `error` | Meaning |
 | --- | --- | --- |
-| `400` | `bad_request` | The body is invalid: neither `prompt` nor `code` on a turn by id, `freshLaunch` on a turn by id, or `workspaceId` is not a UUID. On a start from an address, also a malformed address, a web address on an iPhone, `maxScreens` or `app` sent beside `prompt` or `code`, or `haltOnInterruption` sent without them. |
+| `400` | `bad_request` | The body is invalid: none of `prompt`, `code` and `direct` on a turn by id, more than one of them, an invalid `direct` action, `freshLaunch` on a turn by id, or `workspaceId` is not a UUID. On a start, also a malformed address, a web address on an iPhone, `maxScreens` or `app` sent beside a turn, `haltOnInterruption` sent without one, or `freshLaunch` on a `direct` start without `url`. |
 | `400` | `unsupported_format` | A `formats` entry isn't supported. |
 | `401` | `unauthenticated`, `invalid_api_key` | The API key is missing, wrong or revoked. |
 | `402` | `credits_exhausted` | The workspace is out of credits. The body also has `balance`, `tier` and `upgradeTo`. No turn started. |
@@ -281,13 +241,13 @@ Errors are JSON with an `error` code, and a `message` when there is one. See [Er
 ## Related
 
 <CardGroup cols={3}>
-  <Card title="Scrape" icon="file-lines" href="/app-data/scrape">
+  <Card title="Scrape" icon="file-lines" href="/core/scrape">
     Read a screen you already know, with no agent.
   </Card>
-  <Card title="Crawl" icon="layer-group" href="/app-data/crawl">
+  <Card title="Crawl" icon="layer-group" href="/core/crawl">
     Read many pages of an app in one call.
   </Card>
-  <Card title="Agent" icon="robot" href="/app-data/agent">
+  <Card title="Agent" icon="robot" href="/core/agent">
     Describe a task in plain words and get the answer.
   </Card>
 </CardGroup>

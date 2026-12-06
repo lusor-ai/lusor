@@ -5,18 +5,39 @@ description: "Run AI agents on real phones, or drive a phone yourself, with the 
 
 Lusor gives AI agents real phones. The phones in your workspace are your own phones, such as your iPhone or Android phone, and Lusor Phones, the cloud phones Lusor runs for you.
 
-You can use the API in two ways:
+Start with Lusor Core, the calls that work phone apps and return their data as documents: Markdown, JSON fields and screenshots.
 
-<CardGroup cols={2}>
-  <Card title="Send tasks to an agent" icon="robot" href="/agents/send-a-turn">
-    Describe a task in plain language. A Lusor agent operates the phone until the task is done and returns the result.
+<CardGroup cols={3}>
+  <Card title="Interact" icon="hand-pointer" href="/interact">
+    Open a screen and run steps on it, as a script or in plain words.
   </Card>
-  <Card title="Control a phone directly" icon="hand-pointer" href="/phones/direct-control">
-    Drive the phone yourself with deterministic actions: read the screen, tap, type, swipe and launch apps.
+  <Card title="Scrape" icon="file-lines" href="/core/scrape">
+    Read one screen you have an `app://` address for.
+  </Card>
+  <Card title="Map" icon="sitemap" href="/core/map">
+    List the addresses Lusor already knows in an app.
+  </Card>
+  <Card title="Crawl" icon="layer-group" href="/core/crawl">
+    Read many pages of an app in one call.
+  </Card>
+  <Card title="Agent" icon="robot" href="/core/agent">
+    Describe a task in plain words and get the answer.
+  </Card>
+  <Card title="Choose a call" icon="signs-post" href="/core/overview">
+    Which call fits what you know about the screen.
   </Card>
 </CardGroup>
 
-The app-data calls, [Agent](/app-data/agent), [Scrape](/app-data/scrape), [Map](/app-data/map), [Crawl](/app-data/crawl) and [Interact](/app-data/interact), return the data inside phone apps as documents: Markdown, JSON fields and screenshots.
+The API also gives you persistent agents and direct turns:
+
+<CardGroup cols={2}>
+  <Card title="Agents & sessions" icon="comments" href="/agents/create-an-agent">
+    Create an assistant with a name, a model and a history, and send it turns.
+  </Card>
+  <Card title="Control a phone directly" icon="mobile" href="/interact/direct">
+    Drive the phone yourself with exact actions: read the screen, tap, type, swipe and launch apps.
+  </Card>
+</CardGroup>
 
 ## Your first request
 
@@ -67,7 +88,7 @@ The response lists each phone with its `id` and whether it is `connected`. The [
 npm install @lusor/sdk
 ```
 
-Each app-data call is one method. `agent`, `scrape`, `crawl` and `interact` start a task and wait for its result, and `map` answers at once. `lusor.device(id)` is a handle on one phone, and `lusor.session(id)` is a handle on one run.
+Each Lusor Core call is one method. `agent`, `scrape`, `crawl` and `interact` start a task and wait for its result, and `map` answers at once. `lusor.device(id)` is a handle on one phone, and `lusor.session(id)` is a handle on one run.
 
 <CodeGroup>
 
@@ -109,9 +130,11 @@ console.log(next.output);
 ```
 
 ```ts Phone
-const phone = lusor.device(deviceId);
-await phone.getByText("General").tap();
-console.log(await phone.getByText("About").textContent());
+const turn = await lusor.interact({
+  device: deviceId,
+  direct: [{ type: "home" }, { type: "screenshot" }],
+});
+const { apps } = await lusor.device(deviceId).listApps();
 ```
 
 ```ts Session
@@ -123,7 +146,7 @@ console.log(status);
 
 </CodeGroup>
 
-The package's [README](https://www.npmjs.com/package/@lusor/sdk) covers every method.
+[TypeScript SDK](/sdks/typescript) covers installing, errors and timeouts, and the package's [README](https://www.npmjs.com/package/@lusor/sdk) covers every method.
 
 ## Base URL
 
@@ -139,17 +162,17 @@ All endpoints are versioned under `/v1`. Requests and responses are JSON unless 
   <Card title="Get started" icon="rocket" href="/quickstart">
     Create an API key, send your first task, and learn the core concepts.
   </Card>
+  <Card title="Lusor Core" icon="table-list" href="/core/overview">
+    Interact with, scrape, map and crawl phone apps, and run agent tasks.
+  </Card>
   <Card title="Agents & sessions" icon="robot" href="/agents/create-an-agent">
     Create agents, send turns, follow sessions, and answer the agent's questions.
-  </Card>
-  <Card title="App data" icon="table-list" href="/app-data/scrape">
-    Scrape, map and crawl phone apps, run agent tasks, and work on a screen with interact.
   </Card>
   <Card title="Phones" icon="mobile" href="/phones/overview">
     The phones in your workspace, and how to control one directly.
   </Card>
   <Card title="Billing and limits" icon="credit-card" href="/billing/credits-and-minutes">
-    Credits, Lusor Phone minutes, errors and rate limits.
+    Credits, Lusor Phone minutes and rate limits.
   </Card>
   <Card title="API reference" icon="code" href="/api-reference/introduction">
     Every endpoint, with an interactive playground.

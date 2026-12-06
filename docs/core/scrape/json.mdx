@@ -1,0 +1,85 @@
+---
+title: "Extract fields as JSON"
+sidebarTitle: "JSON fields"
+description: "Send a JSON Schema with a scrape and get the fields it names back, each checked against the page."
+---
+
+Add a `json` format to a scrape and `json` holds the fields your schema names, read off the page. A model reads the values, and Lusor checks each one against the page's own text before it returns it.
+
+## Send a schema
+
+Send a JSON Schema whose top-level properties are plain values: `string`, `number`, `integer` or `boolean`.
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/scrape \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings/general/about",
+    "formats": [
+      "markdown",
+      {
+        "type": "json",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "version": { "type": "string" },
+            "model": { "type": "string" }
+          }
+        }
+      },
+      "screenshot"
+    ]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: [
+    "markdown",
+    {
+      type: "json",
+      schema: {
+        type: "object",
+        properties: {
+          version: { type: "string" },
+          model: { type: "string" },
+        },
+      },
+    },
+    "screenshot",
+  ],
+});
+console.log(doc.json?.version, doc.screenshot);
+```
+
+</CodeGroup>
+
+```json
+{
+  "status": "completed",
+  "markdown": "# About\n- **Name**: iPhone\n…",
+  "json": { "version": "26.1", "model": "iPhone 13 Pro Max" },
+  "screenshot": "https://…",
+  "metadata": { "scrapeId": "3f6c1e0a-…", "url": "app://settings/general/about", "…": "…" },
+  "error": null
+}
+```
+
+## How values are checked
+
+Every text and number value is checked against the page's own text. A value the page does not show comes back as `null`, and the field is listed in `metadata.unverified`: a missing value is safer than a wrong one. A field the model could not read is `null` too. Booleans describe the state of the screen rather than words on it, so they are not checked.
+
+## Schema limits
+
+Every leaf of the schema is a string, number, integer or boolean, at the top level or inside nested objects and arrays. An array's items are the page's rows, one item per row in order, up to the array's `maxItems` (at most 20), and each item is checked against its own row. An array's item can't hold another array. Objects and arrays nest at most 4 levels below the top-level properties, and one schema asks for at most 100 values. A schema past these limits, with a leaf of another type or with no `properties` is refused with `400 unsupported_schema`, and the message names the path. An unverified leaf is listed in `metadata.unverified` by its path, such as `rows[1].value`.
+
+On a one-screen page, the fields are read from the text and the screenshot. When more than one screen is read, only the text is used, so a value the page shows only as a picture is not found.
+
+For results that need judgment, use [Agent](/core/agent) with a schema. [Structured output](/agents/structured-output) explains how to write one.

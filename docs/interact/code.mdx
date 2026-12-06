@@ -1,0 +1,146 @@
+---
+title: "Code turns"
+description: "Run a JavaScript script on the page handle, with no agent model. Find an element with a locator, then tap it, fill it or read it."
+---
+
+A `code` turn runs JavaScript on the `page` handle, with no agent model. It works like Playwright: find an element with a locator, then tap it, fill it or read it. A script that returns a value answers it as `output`, rendered as text.
+
+## Run a script
+
+Start from an address with `POST /v1/interact`. This script searches Android's Settings app and reads the battery level:
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d @- <<'EOF'
+{
+  "url": "app://settings",
+  "code": "await page.getByTestId(\"com.android.settings:id/search_action_bar\").tap();\nawait page.getByText(\"Search settings\").fill(\"battery\");\nawait page.keyboard.press(\"Enter\");\nawait page.getByText(\"Battery\").first().tap();\nreturn await page.getByDescription(\"the battery percentage at the top\").textContent();"
+}
+EOF
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const battery = await lusor.interact("app://settings", {
+  code: `
+    await page.getByTestId("com.android.settings:id/search_action_bar").tap();
+    await page.getByText("Search settings").fill("battery");
+    await page.keyboard.press("Enter");
+    await page.getByText("Battery").first().tap();
+    return await page.getByDescription("the battery percentage at the top").textContent();
+  `,
+});
+console.log(battery.output);
+```
+
+</CodeGroup>
+
+Send the next script to the same task with `POST /v1/interact/{id}`. It starts on the screen the last turn ended on. Here it opens Settings again, scrolls to About phone and reads the Android version:
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d @- <<'EOF'
+{
+  "code": "await page.goto(\"app://settings\");\nawait page.scroll(\"down\");\nawait page.getByLabel(\"About phone\").tap();\nreturn await page.getByDescription(\"the Android version number\").textContent();",
+  "formats": ["markdown"]
+}
+EOF
+```
+
+```ts TypeScript
+const about = await lusor.interact(battery.id, {
+  code: `
+    await page.goto("app://settings");
+    await page.scroll("down");
+    await page.getByLabel("About phone").tap();
+    return await page.getByDescription("the Android version number").textContent();
+  `,
+  formats: ["markdown"],
+});
+console.log(about.output, about.data?.markdown);
+```
+
+</CodeGroup>
+
+A script that throws fails the turn, and `error` holds its message. A phone refusal keeps its own code, such as `passcode_prompt`.
+
+## The `page` handle
+
+Find an element with one of four locators:
+
+| Locator | Finds |
+| --- | --- |
+| `page.getByText(text)` | The words drawn on the screen. |
+| `page.getByLabel(label)` | An accessibility label. On Android, an element's text, or its content description when it shows no text. |
+| `page.getByTestId(id)` | An element id: an Android resource id or an iPhone accessibility identifier. On Android, only the part after the last `/` is compared. |
+| `page.getByDescription(words)` | An element described in plain words, such as `"the search field at the top"`. The screen checker finds it. |
+
+A locator has these methods:
+
+| Method | What it does |
+| --- | --- |
+| `tap()`, `click()` | Taps the element. |
+| `longTap({ duration })` | Holds a tap on the element. `duration` is in milliseconds. |
+| `fill(value)` | Types `value` into the element. |
+| `press(key)` | Presses a key with the element focused. |
+| `textContent()` | Returns the element's text. |
+| `isVisible()` | Returns `true` when the element is on the screen. |
+| `count()` | Returns how many elements match. |
+| `waitFor({ state })` | Waits until the element is `"visible"`, the default, or `"hidden"`. |
+| `scrollIntoViewIfNeeded()` | Scrolls until the element is on the screen. See [Scrolling to an element](#scrolling-to-an-element). |
+| `first()`, `nth(i)` | Picks the first match, or the match at index `i` from 0. |
+
+`tap`, `click`, `longTap`, `fill`, `press`, `waitFor` and `scrollIntoViewIfNeeded` take a `timeout` in milliseconds.
+
+`page` itself has these methods:
+
+| Method | What it does |
+| --- | --- |
+| `page.goto(url, { app, freshLaunch })` | Opens an address the way a start from an address does. `app` names the app that opens a web address. `freshLaunch: true` launches the app cold first, as in [Open the app cold](/interact#open-the-app-cold). |
+| `page.goBack()` | Goes back one screen. |
+| `page.keyboard.press(key)` | Presses a key, such as `"Enter"`. |
+| `page.scroll(direction)` | Scrolls half a screen. `direction` is `"up"`, `"down"`, `"left"` or `"right"` and names the content to show, so `"down"` shows lower rows. |
+| `page.swipe({ from: { x, y }, to: { x, y } })` | Swipes between two points on the screen. |
+| `page.waitForTimeout(ms)` | Waits `ms` milliseconds. |
+
+## Methods and options the runner doesn't know
+
+A method that `page`, a locator or `page.keyboard` doesn't have fails the turn with `is not supported in interact code yet`, for example `page.mouse` or `locator.dblclick()`.
+
+Options are different. A method reads only the options listed above and ignores any other property in its options object. `tap({ force: true })` taps as `tap()` does, and `click({ button: "right" })` is an ordinary tap. Don't rely on an unsupported option to fail the turn. Two options are refused:
+
+- `page.scroll(direction, { behavior })` fails the turn. A scroll has no `behavior`.
+- `page.swipe({ from, to, duration })` fails the turn. A swipe has no `duration`.
+
+## Scrolling to an element
+
+`scrollIntoViewIfNeeded()` waits for the element and scrolls the list to find it. How it scrolls depends on the turn's `read`:
+
+- **`"hybrid"`, the default, and `"tree"`.** Every locator scrolls the list until the element shows.
+- **`"screen"`.** A locator made with `getByText`, `getByLabel` or `getByTestId` scrolls the screen pictures to find the element. A `getByDescription` locator only waits for the element to appear and does not scroll. Call `page.scroll()` first when the element described is off the screen.
+
+## What a code turn costs
+
+A `code` turn costs 2 credits per started minute of the script's runner, so at least 2 (1m 1s = 4), and 0 when no runner starts. Its AI checks are included. `formats` are charged on top. See [What a turn costs](/interact#what-a-turn-costs).
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Prompt turns" icon="comments" href="/interact/prompt">
+    Give an instruction in plain words instead of a script.
+  </Card>
+  <Card title="Turns and sessions" icon="layer-group" href="/interact/sessions">
+    Continue a task, stop a turn, and retry safely.
+  </Card>
+</CardGroup>

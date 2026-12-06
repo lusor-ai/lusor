@@ -1,9 +1,10 @@
 ---
 title: "Map"
+sidebarTitle: "Overview"
 description: "List the screens Lusor already knows in a phone app, as app:// addresses you can scrape."
 ---
 
-Map lists an app's known screens as `app://` addresses that [Scrape](/app-data/scrape) can follow. It answers at once: it reads what your workspace's earlier runs recorded, plus a base map Lusor ships. It never opens the app, holds no phone and runs no model.
+Map lists an app's known screens as `app://` addresses that [Scrape](/core/scrape) can follow. It answers at once: it reads what your workspace's earlier runs recorded, plus a base map Lusor ships. It never opens the app, holds no phone and runs no model.
 
 Use it to find the addresses in an app, then scrape the ones you need.
 
@@ -53,7 +54,7 @@ if (first) {
 | Field | What it is |
 | --- | --- |
 | `links` | The known screens. Each has `url`, an address for scrape, and `title`, the screen's name as a person sees it. Without `search`, the app's first screen comes first. |
-| `coverage.recorded` | How many links came from your workspace's own runs. |
+| `coverage.recorded` | How many links came from your workspace's own runs. See [Coverage](/core/map/coverage). |
 | `coverage.base` | How many links came from Lusor's base map. |
 | `checkedAt` | When a run in your workspace last read one of the app's mapped screens. `null` when nothing of the app is recorded. |
 | `message` | Present when `links` is empty. It says why. |
@@ -64,16 +65,7 @@ Map is not a task. There is no id to read later and nothing to poll: the respons
 
 ## Where the links come from
 
-- **Your runs.** Every scrape, crawl, interact and agent run in your workspace records the screens it passes through and the rows it taps, so the map grows as you use the app. A [Crawl](/app-data/crawl) adds every page it opens. Each address is the shortest chain of tapped row names from the app's first screen, in lowercase with dashes, so scrape can follow it as written. Back buttons are never steps.
-- **Lusor's base map.** Addresses scrape has completed on a real phone. Today that is English iPhone Settings: `general`, `general/about`, `battery`, `wi-fi` and `privacy-&-security`.
-
-Screen names differ between iPhone and Android, so a recorded map is per platform. Map reads:
-
-1. the platform of the phone named in `device`, when you send it;
-2. otherwise the platform all of the workspace's phones share;
-3. otherwise both platforms, when the workspace has phones of both kinds or none.
-
-A Lusor app name such as `app://settings` is the app on either platform. A raw package or bundle id such as `app://com.android.settings` is that app on its own platform only, so with an iPhone named in `device` it returns an empty map.
+Links come from your workspace's own runs and from a base map Lusor ships, for the platform of your phones. See [Coverage](/core/map/coverage).
 
 ## Options
 
@@ -89,19 +81,7 @@ Fields map does not know are ignored, so a Firecrawl map options object runs unc
 
 ## An app with no map yet
 
-An app no run has passed through returns an empty `links` and a `message`:
-
-```json
-{
-  "success": true,
-  "links": [],
-  "coverage": { "recorded": 0, "base": 0 },
-  "checkedAt": null,
-  "message": "No screens of \"amazon\" are known yet. Every scrape, crawl and agent run in the app adds the screens it passes through."
-}
-```
-
-To add an app's screens to its map, run [Crawl](/app-data/crawl), [Scrape](/app-data/scrape) or [Agent](/app-data/agent) in that app. One crawl opens up to 50 pages, so it can add many screens at once.
+An app no run has passed through returns an empty `links` and a `message`. Run a [Crawl](/core/crawl) to add its screens. See [An app with no map yet](/core/map/coverage#an-app-with-no-map-yet).
 
 ## Billing and safe retries
 
@@ -137,13 +117,13 @@ Send an `Idempotency-Key` header to retry without a second charge:
 ## Related
 
 <CardGroup cols={3}>
-  <Card title="Scrape" icon="file-lines" href="/app-data/scrape">
+  <Card title="Scrape" icon="file-lines" href="/core/scrape">
     Read one of the screens map returned.
   </Card>
-  <Card title="Crawl" icon="layer-group" href="/app-data/crawl">
+  <Card title="Crawl" icon="layer-group" href="/core/crawl">
     Walk an app's rows and tabs, and add every page to its map.
   </Card>
-  <Card title="Agent" icon="robot" href="/app-data/agent">
+  <Card title="Agent" icon="robot" href="/core/agent">
     Do a task in an app when you do not know which screen holds the data.
   </Card>
 </CardGroup>

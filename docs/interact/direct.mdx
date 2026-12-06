@@ -1,0 +1,200 @@
+---
+title: "Direct turns"
+description: "Send exact phone actions, such as a tap, a swipe, typing or opening an app, with no agent model and no script."
+---
+
+A `direct` turn runs phone actions exactly as you send them: one action, or a list of up to 100 run in order. No agent model reads the screen and no script starts, so a turn costs 0 credits. Use it when your own code or your own AI agent decides each step, for example to close a popup, open an app, tap a numbered element or take a screenshot.
+
+A direct turn runs inside an interact task, like a [prompt](/interact/prompt) or [code](/interact/code) turn. The task has an id, and its first run records and answers a `liveViewUrl`. `prompt`, `code` and `direct` turns can follow each other on the same id.
+
+<Note>
+The TypeScript and Python SDK calls for `direct` come in the next SDK release. Until then, send `direct` with the REST API.
+</Note>
+
+## Start a task
+
+Send `direct` to `POST /v1/interact` with no `url`, and the actions run on the screen the phone shows. Name the phone with `device` when the workspace has more than one.
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "device": "'"$DEVICE"'",
+    "direct": [
+      { "type": "openApp", "app": "com.android.settings" },
+      { "type": "wait", "ms": 800 },
+      { "type": "state" }
+    ]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const turn = await lusor.interact({
+  device: process.env.DEVICE!,
+  direct: [
+    { type: "openApp", app: "com.android.settings" },
+    { type: "wait", ms: 800 },
+    { type: "state" },
+  ],
+});
+const [, , state] = JSON.parse(turn.output!);
+console.log(turn.id, state.elements);
+```
+
+```python Python
+import json
+import os
+from lusor import Lusor
+
+lusor = Lusor(api_key=os.environ["LUSOR_API_KEY"])
+
+task_id, turn = lusor.interact(
+    device=os.environ["DEVICE"],
+    direct=[
+        {"type": "openApp", "app": "com.android.settings"},
+        {"type": "wait", "ms": 800},
+        {"type": "state"},
+    ],
+)
+_, _, state = json.loads(turn.output)
+print(task_id, state["elements"])
+```
+
+</CodeGroup>
+
+The request returns `202` with the task's id, and `liveViewUrl` while its run records:
+
+```json
+{
+  "id": "2532671024c6a89d",
+  "liveViewUrl": "https://api.lusor.ai/v1/live/2532671024c6a89d"
+}
+```
+
+To open an address first, add `url`. Interact opens it as [Scrape](/core/scrape) does, then runs the actions on the screen it reached. `freshLaunch` goes only with `url`.
+
+```json
+{ "url": "app://settings/display", "direct": { "type": "screenshot" } }
+```
+
+## Send the next turn
+
+Send the next actions to `POST /v1/interact/{id}`. They run on the screen the last turn left, whichever kind of turn it was:
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "direct": [{ "type": "tap", "index": 4 }, { "type": "wait", "ms": 500 }, { "type": "screenshot" }] }'
+```
+
+```ts TypeScript
+const next = await lusor.interact(turn.id, {
+  direct: [{ type: "tap", index: 4 }, { type: "wait", ms: 500 }, { type: "screenshot" }],
+});
+const [tapped, , shot] = JSON.parse(next.output!);
+console.log(tapped.x, tapped.y, shot.screenshot);
+
+await lusor.interact(turn.id, { prompt: "Turn on dark mode." });
+await lusor.stopInteraction(turn.id);
+```
+
+```python Python
+_, next_turn = lusor.interact(
+    task_id,
+    direct=[{"type": "tap", "index": 4}, {"type": "wait", "ms": 500}, {"type": "screenshot"}],
+)
+tapped, _, shot = json.loads(next_turn.output)
+print(tapped["x"], tapped["y"], shot["screenshot"])
+
+lusor.interact(task_id, prompt="Turn on dark mode.")
+lusor.stop_interaction(task_id)
+```
+
+</CodeGroup>
+
+The turn answers `202` with the task's id. Read it with `GET /v1/interact/{id}`, as [Turns and sessions](/interact/sessions#read-a-turn) describes, and end the task with `POST /v1/interact/{id}/stop`.
+
+## Actions
+
+Each action is an object with a `type`. Send one object, or a list of 1 to 100.
+
+| `type` | Fields | Notes |
+| --- | --- | --- |
+| `tap` | `x` and `y`, or `index`; `stealth` | `index` is an element number from `state`. The last `state` is reused until an action or a `wait` may have changed the screen. After that, the tap reads the screen again first. |
+| `swipe` | `startX`, `startY`, `endX`, `endY`; `durationMs`, `stealth` | `durationMs` is 1 to 60,000, 300 by default. |
+| `type` | `text`; `clear`, `stealth` | Types 1 to 8,192 characters into the focused field. `clear: true` empties it first. |
+| `key` | `key` or `keyCode` | `key` is one of `Enter`, `Backspace`, `Tab`, `Escape`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight` and `Search`. `keyCode` is an Android key code from 0 to 2,000. An iPhone takes only `Enter` and `Search`. |
+| `clear` | none | Empties the focused field. Android only. On an iPhone, send `type` with `clear: true`. |
+| `back` | none | Presses Back. On an iPhone, it swipes from the left edge. |
+| `home` | none | Goes to the home screen. |
+| `recent` | none | Opens the recent apps. Android only. |
+| `openApp` | `app`; `activity` | `app` is an Android package or an iPhone bundle id, such as `com.android.settings` or `com.apple.Preferences`. `activity` is an Android activity, such as `.MainActivity`. |
+| `stopApp` | `app` | Closes the app. An Android phone needs privileged access for it. |
+| `wait` | `ms` | Waits 1 to 30,000 ms. |
+| `screenshot` | none | Takes a screenshot. Refused when the turn's `read` is `"tree"`. |
+| `state` | none | Reads the screen's numbered elements. |
+
+Coordinates are in the units `state` reports, as numbers of 0 or more. `stealth: true` on `tap`, `swipe` and `type` sends human-like input: a held press, a curved swipe path, and typed keys with short pauses.
+
+An unknown `type`, a field an action doesn't take, or a value out of range is a `400 bad_request` whose message names the action. Nothing runs and no phone is chosen.
+
+Where direct turns are not available, a request with `direct` is a `400 direct_not_supported`. Nothing runs. Send the steps as [`code`](/interact/code) or a [prompt](/interact/prompt) instead.
+
+## Results
+
+Once the turn completes, `output` holds the results as JSON text: one result for one action, a list for a list. Every result has `type`, `ok` and `durationMs`. Some actions add more:
+
+| Action | Adds |
+| --- | --- |
+| `tap` | `x` and `y`, the point it tapped. |
+| `state` | `elements`, `elementCount`, `screenWidth` and `screenHeight`. Each element has `index` and `frame`, and `text`, `desc`, `id`, `class` and `value` where the screen has them. |
+| `screenshot` | `screenshot`, an `https` link valid for up to 24 hours or an inline `data:image/png;base64,…` URL, with `mimeType`, `width` and `height`. |
+
+```json
+[
+  { "type": "tap", "ok": true, "durationMs": 212, "x": 540, "y": 204 },
+  { "type": "wait", "ok": true, "durationMs": 501 },
+  {
+    "type": "screenshot",
+    "ok": true,
+    "durationMs": 640,
+    "mimeType": "image/png",
+    "width": 1080,
+    "height": 2400,
+    "screenshot": "https://…"
+  }
+]
+```
+
+A turn sent with [`formats`](/interact#formats) also answers `data`, the document of the screen the actions ended on.
+
+The first action that fails ends the turn as `failed`, and the actions after it don't run. `output` is `null`, and `error` says which action failed and why, as `action_failed: action 2 (tap) failed: …`, or carries the phone's own refusal, such as `passcode_prompt`.
+
+## What a direct turn costs
+
+A direct turn costs 0 credits: no agent model and no script runner. `formats` cost what they cost on any turn, and Lusor Phone minutes are billed as for any task. See [What a turn costs](/interact#what-a-turn-costs).
+
+## Retry safely
+
+Use a new `Idempotency-Key` for each new turn, and resend with the same key when you can't tell whether a turn was accepted. A resend without a key, or with a new key, runs the actions again, so a tap taps twice. See [Retry safely](/interact/sessions#retry-safely).
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Code turns" icon="code" href="/interact/code">
+    Find an element by its text or label, then tap, fill or read it.
+  </Card>
+  <Card title="Turns and sessions" icon="layer-group" href="/interact/sessions">
+    Continue a task, stop a turn, and retry safely.
+  </Card>
+</CardGroup>

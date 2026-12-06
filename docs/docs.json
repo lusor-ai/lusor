@@ -30,7 +30,7 @@
   "navigation": {
     "tabs": [
       {
-        "tab": "Developers",
+        "tab": "Documentation",
         "groups": [
           {
             "group": "Get started",
@@ -39,6 +39,56 @@
               "quickstart",
               "authentication",
               "concepts"
+            ]
+          },
+          {
+            "group": "Lusor Core",
+            "pages": [
+              "core/overview",
+              {
+                "group": "Interact",
+                "pages": [
+                  "interact",
+                  "interact/prompt",
+                  "interact/code",
+                  "interact/direct",
+                  "interact/sessions"
+                ]
+              },
+              {
+                "group": "Scrape",
+                "pages": [
+                  "core/scrape",
+                  "core/scrape/addresses",
+                  "core/scrape/json",
+                  "core/scrape/screenshots",
+                  "core/scrape/read-modes",
+                  "core/scrape/proxies"
+                ]
+              },
+              {
+                "group": "Map",
+                "pages": [
+                  "core/map",
+                  "core/map/coverage"
+                ]
+              },
+              {
+                "group": "Crawl",
+                "pages": [
+                  "core/crawl",
+                  "core/crawl/paths",
+                  "core/crawl/resume",
+                  "core/crawl/results"
+                ]
+              },
+              {
+                "group": "Agent",
+                "pages": [
+                  "core/agent",
+                  "core/agent/results"
+                ]
+              }
             ]
           },
           {
@@ -56,35 +106,22 @@
             ]
           },
           {
-            "group": "App data",
-            "pages": [
-              "app-data/scrape",
-              "app-data/map",
-              "app-data/crawl",
-              "app-data/agent",
-              "app-data/interact"
-            ]
-          },
-          {
             "group": "Phones",
             "pages": [
               "phones/overview",
-              "phones/direct-control",
-              "phones/chains-and-capture",
-              "phones/live-view",
+              "phones/internet-and-static-ip",
               "phones/add-and-remove",
+              "phones/live-view",
               "phones/location-and-timezone",
               "phones/language-and-identity",
-              "phones/internet-and-static-ip",
-              "phones/shell",
-              "phones/phone-numbers-and-email"
+              "phones/phone-numbers-and-email",
+              "phones/shell"
             ]
           },
           {
             "group": "Billing and limits",
             "pages": [
               "billing/credits-and-minutes",
-              "billing/errors",
               "billing/rate-limits"
             ]
           },
@@ -93,6 +130,66 @@
             "pages": [
               "benchmarks/run-androidworld",
               "benchmarks/androidworld-results"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "SDKs",
+        "groups": [
+          {
+            "group": "Official SDKs",
+            "pages": [
+              "sdks/typescript"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API reference",
+        "groups": [
+          {
+            "group": "Using the API",
+            "pages": [
+              "api-reference/introduction",
+              "billing/errors"
+            ]
+          },
+          {
+            "group": "Endpoints",
+            "openapi": "api-reference/openapi.yaml"
+          }
+        ]
+      },
+      {
+        "tab": "Build with AI",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": [
+              "agent-use-your-phone",
+              "connect/for-agents"
+            ]
+          },
+          {
+            "group": "MCP server",
+            "pages": [
+              "connect/index"
+            ]
+          },
+          {
+            "group": "AI apps",
+            "pages": [
+              "connect/claude",
+              "connect/chatgpt",
+              "connect/codex",
+              "connect/cursor",
+              "connect/droid",
+              "connect/grok",
+              "connect/hermes",
+              "connect/opencode",
+              "connect/perplexity",
+              "connect/pi"
             ]
           }
         ]
@@ -140,49 +237,6 @@
         ]
       },
       {
-        "tab": "Build with AI",
-        "groups": [
-          {
-            "group": "Get started",
-            "pages": [
-              "agent-use-your-phone",
-              "connect/index",
-              "connect/for-agents"
-            ]
-          },
-          {
-            "group": "AI apps",
-            "pages": [
-              "connect/claude",
-              "connect/chatgpt",
-              "connect/codex",
-              "connect/cursor",
-              "connect/droid",
-              "connect/grok",
-              "connect/hermes",
-              "connect/opencode",
-              "connect/perplexity",
-              "connect/pi"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "API reference",
-        "groups": [
-          {
-            "group": "Overview",
-            "pages": [
-              "api-reference/introduction"
-            ]
-          },
-          {
-            "group": "Endpoints",
-            "openapi": "api-reference/openapi.yaml"
-          }
-        ]
-      },
-      {
         "tab": "Changelog",
         "pages": [
           "changelog"
@@ -201,7 +255,35 @@
     },
     {
       "source": "/direct-control",
-      "destination": "/phones/direct-control"
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/phones/direct-control",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/phones/chains-and-capture",
+      "destination": "/interact/direct"
+    },
+    {
+      "source": "/app-data/interact",
+      "destination": "/interact"
+    },
+    {
+      "source": "/app-data/scrape",
+      "destination": "/core/scrape"
+    },
+    {
+      "source": "/app-data/map",
+      "destination": "/core/map"
+    },
+    {
+      "source": "/app-data/crawl",
+      "destination": "/core/crawl"
+    },
+    {
+      "source": "/app-data/agent",
+      "destination": "/core/agent"
     }
   ],
   "api": {

@@ -10,6 +10,9 @@ description: "The objects the Lusor API works with, and how they fit together."
 | **Phone** | A phone in your workspace. The API calls it a **device** (`/v1/devices`). See [Phones](/phones/overview). |
 | **Lusor Phone** | A cloud phone Lusor runs for you. Agent time on a Lusor Phone uses Lusor Phone minutes. |
 | **Your own phone** | A phone you own and connect to your workspace, such as your iPhone or Android phone. It uses no Lusor Phone minutes. |
+| **Lusor Core call** | One of the calls that work phone apps and return their data: Interact, Scrape, Map, Crawl and Agent. See [Choose a call](/core/overview). |
+| **Address** | An `app://` string that names one screen of an app, such as `app://settings/general/about`. See [Addresses](/core/scrape/addresses). |
+| **Task** | One run of a Lusor Core call on a phone. Its id is also the id of its session. Map is the exception. It answers at once and starts no task. |
 | **Agent** | A persistent assistant with a name, a model, a history, and at most one phone. See [Create an agent](/agents/create-an-agent). |
 | **Turn** | One task you send to an agent. Each turn creates a **session**. See [Send a turn](/agents/send-a-turn). |
 | **Session** | The record of work on a phone: its status, its step-by-step events, its recording, and its output. You can also start a session on a phone without an agent. See [Follow a session](/agents/follow-a-session). |
@@ -19,19 +22,19 @@ description: "The objects the Lusor API works with, and how they fit together."
 
 ## How they fit together
 
-1. A **workspace** holds your **phones** and **agents**.
-2. You attach a phone to an agent, then send the agent a **turn**.
-3. The turn creates a **session**. The agent works on the phone, and the session records every step.
-4. You follow the session until it ends, answer the agent if it asks a question, and read its output.
-5. To keep going, send the agent its next turn. It keeps the context of its earlier turns.
+1. A **workspace** holds your **phones**, your **agents** and the **tasks** and **sessions** they run.
+2. To get data out of an app, send a **Lusor Core call**. Interact, Scrape, Crawl and Agent each start a **task** on a phone and return its id. You read the task until it ends. Map answers at once.
+3. To keep an assistant with its own history, create an **agent**, attach a phone, and send it a **turn**. The turn creates a **session**. The agent works on the phone, and the session records every step.
+4. You follow the session until it ends, answer the agent if it asks a question, and read its output. Its next turn keeps the context of its earlier turns.
 
-You can also skip the agent: start a one-off session on a phone, or [control the phone directly](/phones/direct-control) with taps, swipes and typing.
+You can also skip both: start a one-off session on a phone, or [control the phone directly](/interact/direct) with taps, swipes and typing.
 
 ## Identifiers
 
 | Id | Where you get it | Where you use it |
 | --- | --- | --- |
-| Device id | `id` in `GET /v1/devices` | Attaching a phone to an agent, direct control, one-off sessions |
+| Device id | `id` in `GET /v1/devices` | Attaching a phone to an agent, direct turns, one-off sessions |
 | Agent id | `data.id` of `POST /v1/agents` or `GET /v1/agents` | `/v1/agents/{id}/…` |
+| Task id | `id` of `POST /v1/interact`, `/v1/scrape`, `/v1/crawl` or `/v1/agent` | Reading the task, `POST /v1/interact/{id}`, and `/v1/sessions/{id}/…` |
 | Session id | `sessionId` of a turn, `id` of a one-off session | `/v1/sessions/{id}/…` |
 | Workspace id | `workspaceId` of any agent | Endpoints with `{workspaceId}` in the path |

@@ -1,0 +1,88 @@
+---
+title: "Choose a call"
+description: "Lusor Core is five calls that work phone apps and return their data. Pick the one that fits what you know about the screen."
+---
+
+Lusor Core is the set of calls that return the data inside phone apps: [Interact](/interact), [Scrape](/core/scrape), [Map](/core/map), [Crawl](/core/crawl) and [Agent](/core/agent). Each call is one complete job. You send it, read its result, and combine calls in your own code.
+
+## Pick by what you know
+
+| You know | Call | What it does |
+| --- | --- | --- |
+| The screen, and reaching it takes steps such as a search, a tap or a login | [Interact](/interact) | Opens an address, runs your steps as a script, a prompt or exact phone actions, and returns the answer. Later turns work on the same task. |
+| The screen's `app://` address, and it needs no steps | [Scrape](/core/scrape) | Follows the address with fixed rules and returns the page as Markdown, JSON fields or screenshots. |
+| The app, but not the screen's address | [Map](/core/map) | Returns the addresses Lusor already knows for the app, at once. It never opens the app. |
+| You want a whole section of an app | [Crawl](/core/crawl) | Operates a phone: opens each row and tab from a start page, and returns every page it reads. |
+| Only the outcome you want | [Agent](/core/agent) | Runs one task from one prompt and returns the answer, as text or as JSON in your shape. |
+
+## Settings, About, five ways
+
+<CodeGroup>
+
+```ts Interact
+const name = await lusor.interact("app://settings/general/about", {
+  code: 'return await page.getByText("Name").textContent();',
+});
+console.log(name.output);
+```
+
+```ts Scrape
+const about = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown"],
+});
+console.log(about.markdown);
+```
+
+```ts Map
+const map = await lusor.map("app://settings", { search: "about" });
+const first = map.links[0];
+if (first) console.log((await lusor.scrape(first.url)).markdown);
+```
+
+```ts Crawl
+const general = await lusor.crawl("app://settings/general", {
+  limit: 30,
+  maxDiscoveryDepth: 1,
+});
+for (const page of general.data) console.log(page.metadata.url);
+```
+
+```ts Agent
+const answer = await lusor.agent({
+  prompt: "In Settings, read this iPhone's iOS version.",
+  schema: { type: "object", properties: { version: { type: "string" } } },
+});
+console.log(answer.data);
+```
+
+</CodeGroup>
+
+Each example uses the [TypeScript SDK](/sdks/typescript) with `const lusor = new LusorClient({ apiKey })`.
+
+## Map or Crawl
+
+Map and Crawl both give you an app's addresses, but they work in different ways.
+
+- **Map reads what is already known.** It answers in one request from the screens your earlier runs recorded, plus a base map Lusor ships. It holds no phone and runs no model. An app no run has visited returns an empty list.
+- **Crawl operates a phone.** It opens the app, taps each row and tab it is allowed to open, and returns the pages it reads as Markdown. It takes minutes and records every screen it walks, so a later Map lists them.
+
+Start with Map. Run a Crawl when Map has nothing for the app, or when you want the pages' content and not only their addresses.
+
+## Agent or Agents & sessions
+
+The two names sound alike and do different jobs.
+
+- **[Agent](/core/agent)** is a Lusor Core call. `POST /v1/agent` runs one task from one prompt, returns the answer as `data`, and keeps no assistant afterwards. Use it to get data out of an app when you don't know the way to the screen.
+- **[Agents & sessions](/agents/create-an-agent)** are persistent assistants. An agent has a name, a model, at most one phone, and a history of turns. You send it turns, follow each session, and answer its questions. Use it for an assistant that keeps context between tasks.
+
+## Scrape or Interact
+
+Scrape is Interact with no steps. `POST /v1/interact` with an address and neither `prompt` nor `code` starts the same task `POST /v1/scrape` starts. Use Scrape when the address is enough. Use Interact when the screen needs a search, a tap or a login first, or when you want to keep working on the screen a Scrape or an Agent task ended on.
+
+## Shared behavior
+
+- **Addresses.** Interact, Scrape, Map and Crawl take `app://` addresses. Agent takes a `prompt` instead. See [Addresses](/core/scrape/addresses).
+- **Tasks.** Interact, Scrape, Crawl and Agent start a task and return its id at once. Map answers in the same request.
+- **One phone, one task.** A phone runs one task at a time. A new task sent to a busy phone waits for it. An Interact turn sent by an existing task's id answers `429 device_busy` instead.
+- **Read modes.** `read` sets how a call reads the screen. See [Read modes](/core/scrape/read-modes).
+- **Internet.** A call uses the phone's own connection. See [Proxies](/core/scrape/proxies).

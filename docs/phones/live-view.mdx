@@ -13,7 +13,7 @@ Live view streams a phone's screen to a browser or app you build, over WebRTC. T
 | **Your own Android phone** | Available. Pauses while the phone is locked and resumes when it is unlocked. |
 | **Lusor Phone** | Not available. Every `/stream/*` route returns `403 live_view_not_available_for_api_keys`. |
 
-A live view of a Lusor Phone can send taps and text over its own connection, outside the metering that direct control uses, so API keys cannot open one. To watch a Lusor Phone from your code, use `GET …/screenshot` or a [capture](/phones/chains-and-capture). People signed in to the Lusor app can still watch any phone there.
+A live view of a Lusor Phone can send taps and text over its own connection, outside the metering that direct control uses, so API keys cannot open one. To watch a Lusor Phone from your code, send a `screenshot` or `state` [direct action](/interact/direct). People signed in to the Lusor app can still watch any phone there.
 
 ## Routes
 

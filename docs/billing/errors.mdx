@@ -36,7 +36,7 @@ A request that fails validation returns `400` in one of two shapes, depending on
 
 </CodeGroup>
 
-- `validation_error` carries per-field `details`. Direct phone control actions and sessions started without an agent use this shape.
+- `validation_error` carries per-field `details`. Sessions started without an agent use this shape.
 - `bad_request` carries one `message`. Agent endpoints, follow-up messages and answers to the agent use this shape.
 
 Handle both: check `error`, then read `details` or `message`.

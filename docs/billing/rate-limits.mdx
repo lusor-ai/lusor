@@ -65,4 +65,4 @@ Not every `429` is a rate limit. Check `error`:
 
 - Poll `GET /v1/sessions/{id}/status` every few seconds, not in a tight loop. It is the cheapest way to watch a session.
 - When reading events, pass `since` so each call returns only new events.
-- Send several actions to a phone as one chain instead of one request each. See [Direct phone control](/phones/direct-control).
+- Send several actions to a phone as one list in a single direct turn instead of one request each. See [Direct actions](/interact/direct).

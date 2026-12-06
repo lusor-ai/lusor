@@ -1,0 +1,37 @@
+---
+title: "Addresses"
+description: "Write an app:// address that Scrape, Interact and Crawl follow to one screen of a phone app."
+---
+
+An address is one string in Lusor's own scheme, the way a web page has a URL:
+
+```
+app://settings/general/about
+```
+
+- **The host is the app.** Write a Lusor app name, such as `settings`, `photos`, `messages`, `safari` or `calendar`, and Lusor opens that app on the phone's platform. Or write the app's own package or bundle id, such as `app://com.apple.Preferences/general/about`, and Lusor opens it as written.
+- **The path is the screens to tap through.** Each part is a row's name as it appears on screen, in lowercase with dashes: "Software Update" is `software-update`. Parts match the names on screen ignoring case, and a dash matches a space.
+- **`app://settings` alone** reads the app's first screen.
+
+Scrape follows the path from the app's first screen. If the app was left on another page, Lusor taps back until it reaches the first screen or a screen on the address's path, then follows the rest. A step that is not on screen is found by scrolling the list. A name that matches two rows taps nothing and fails the scrape, listing the matches.
+
+A popup, sheet or passcode prompt over the app is closed once by its own close button, or the Back key on Android, and the scrape goes on. One that cannot be closed that way, or stays open, fails the scrape. Nothing is ever typed into the phone's passcode prompt.
+
+On an Android phone, an `http://` or `https://` address opens in the phone's browser, Chrome, and the page is read like any screen. `app` chooses the app that opens it, named the same way as an address's host: `"app": "firefox"`, or `"app": "amazon"` to open an Amazon product link in the Amazon app. For an app other than Chrome, an app already in front is sent to the Home screen first, and the page is read once the app comes back to the front for this link. An app the phone does not have fails with `app_not_installed`. On an iPhone, a web address is refused with `400 unsupported_address`.
+
+Any other address, including a deep link such as `instagram://…`, is refused with `400 bad_request`.
+
+## Open the app cold
+
+An `app://` address opens the app wherever it was left, and scrape backs out from there. Send `freshLaunch: true` to stop the app and launch it cold instead, so the scrape starts on the app's first screen with no backing out. An Android phone without privileged access cannot stop an app, so there the scrape backs out as it does by default.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Map" icon="sitemap" href="/core/map">
+    List the addresses Lusor already knows for an app.
+  </Card>
+  <Card title="Scrape" icon="file-lines" href="/core/scrape">
+    Read the screen an address names.
+  </Card>
+</CardGroup>

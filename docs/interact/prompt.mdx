@@ -1,0 +1,86 @@
+---
+title: "Prompt turns"
+description: "Give an instruction in plain words. An AI agent carries it out on the screen and answers."
+---
+
+A `prompt` turn is an instruction in plain words. An AI agent carries it out on the screen the task is on, then writes its answer as `output`. Use a prompt when the steps need judgment, such as picking a search result or reading a form whose layout changes. When you know the exact steps, a [code turn](/interact/code) runs them with no agent model.
+
+## Start from an address
+
+`POST /v1/interact` opens the address the way [Scrape](/core/scrape) does, then runs the prompt on the screen it reached:
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "app://amazon", "prompt": "Search for fluffy slippers and open the first result.", "formats": ["markdown"] }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const turn = await lusor.interact("app://amazon", {
+  prompt: "Search for fluffy slippers and open the first result.",
+  formats: ["markdown"],
+});
+console.log(turn.output, turn.data?.markdown);
+```
+
+</CodeGroup>
+
+If the address isn't reached, the task fails with scrape's reason before the agent runs.
+
+## Continue a task
+
+Send the next prompt with the task's id. It starts on the screen the last turn, scrape or agent task ended on:
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.lusor.ai/v1/interact/$TASK_ID" \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "prompt": "Open the most recent order and read its status." }'
+```
+
+```ts TypeScript
+const next = await lusor.interact(turn.id, {
+  prompt: "Open the most recent order and read its status.",
+});
+console.log(next.status, next.output);
+```
+
+</CodeGroup>
+
+Prompt, code and [direct](/interact/direct) turns can follow each other on the same task.
+
+## Write a prompt
+
+- Say what to do on this screen and what to read back. The agent starts where the task is, so the prompt doesn't need to name the app.
+- Up to 8,192 characters.
+- Ask for `formats` to get the document of the screen the turn ended on as `data`. See [Formats](/interact#formats).
+
+## When the agent asks a question
+
+The agent can stop to ask a person something, such as which of two matching orders to open. The turn then reads `awaiting_human`. Answer it with the task id, on a Scrape or an Agent task, as in [Answer the agent](/agents/answer-the-agent), and the turn carries on.
+
+An answered question doesn't carry the turn's `formats` into the resumed run, so its answer has no `data`.
+
+## What a prompt turn costs
+
+A prompt turn costs the AI it uses, at 2×. `formats` are charged on top. See [What a turn costs](/interact#what-a-turn-costs).
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Code turns" icon="code" href="/interact/code">
+    Run the steps as a script, with no agent model.
+  </Card>
+  <Card title="Turns and sessions" icon="layer-group" href="/interact/sessions">
+    Continue a task, stop a turn, and retry safely.
+  </Card>
+</CardGroup>

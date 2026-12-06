@@ -1,0 +1,60 @@
+---
+title: "Resume a crawl"
+description: "Carry on a crawl that stopped before the end of its list, from the row handle where it stopped."
+---
+
+A crawl stops at its `limit`, or earlier when something stops its walk. It then answers `stoppedAt`, and a new crawl can carry on its list from there.
+
+## Row handles
+
+Every row a walk maps has a handle: its list's address, its place counted from 1 at the top of the list, and the nearest rows above and below it with other names:
+
+```
+app://settings~at(13)after(personal-hotspot)before(control-centre)
+```
+
+Each page a row opens carries its row's handle in `metadata.handle`. A crawl that stopped before the end of its list, at its `limit` too, answers `stoppedAt: { url, handle }`.
+
+## Resume from a handle
+
+Pass a handle as `continueFrom`, with the same `url`, to resume that crawl's list. `resume` says how:
+
+| `resume` | What it does |
+| --- | --- |
+| `"continue"` | The default. Carries on from the screen as it is. Before it taps anything, it proves the phone shows the same app, the list with nothing over it, the list's rows at the stop's place, and the same page as the stop's frame. Anything it cannot prove fails the crawl with `continue_unproven`, and nothing is tapped. It needs the handle the crawl stopped at. |
+| `"startOver"` | Opens the address, proves the top of the list, and walks down. Nothing above the handle's row is opened. |
+| `"goto"` | Opens the address and moves up a page at a time to a page above the handle's row, then walks down to it. Where the screen's rows do not match the earlier crawl's, it starts from the top of the list. |
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/crawl \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings",
+    "limit": 30,
+    "continueFrom": "app://settings~at(13)after(personal-hotspot)before(control-centre)",
+    "resume": "startOver"
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const first = await lusor.crawl("app://settings", { limit: 10 });
+if (first.stoppedAt) {
+  const rest = await lusor.crawl("app://settings", {
+    limit: 30,
+    continueFrom: first.stoppedAt.handle,
+  });
+  console.log(rest.continues, rest.data.length);
+}
+```
+
+</CodeGroup>
+
+A resumed crawl walks only the list it resumes and returns only the pages it read. `continues` names the crawl it resumed. A row the earlier crawl handled is not opened again, whichever of its handles you pass. The one exception is `goto`, which may open the handle's own row again. A handle whose row is not found ends the crawl with `handle_not_found`, and that row is not tapped.
+

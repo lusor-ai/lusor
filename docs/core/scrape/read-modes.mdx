@@ -1,0 +1,52 @@
+---
+title: "Read modes and page length"
+sidebarTitle: "Read modes"
+description: "How a scrape reads each screen of a page, and how far down the page it reads."
+---
+
+A scrape reads the page its address reaches, top to bottom. `read` sets how each screen is read, and `maxScreens` sets how many screens are read.
+
+## Read modes
+
+| `read` | How each screen is read |
+| --- | --- |
+| `"hybrid"` | The default. Reads the phone's accessibility tree and checks it against the screen picture. The picture judges where the page ends. |
+| `"screen"` | Beta. Reads the screen picture alone. It cannot see rows or labels the picture does not show. |
+| `"tree"` | Refused with `400 bad_request` on Scrape and Crawl, because the picture judges where the page ends. Agent takes it, and so does an Interact turn on an existing task. |
+
+An app known to break when its tree is read is read from the picture.
+
+## Read the whole page
+
+After it reaches the address, scrape scrolls the page to its end and returns all of it. Each move scrolls a whole screen: the last row shown in full becomes the first row of the next screen.
+
+`maxScreens` caps how far it reads, the first screen included. It defaults to `10` and can be at most `50`. `"maxScreens": 1` reads only the screen the address reaches.
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/scrape \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings/privacy-&-security",
+    "formats": ["markdown", { "type": "screenshot", "fullPage": true }],
+    "maxScreens": 20
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const doc = await lusor.scrape("app://settings/privacy-&-security", {
+  formats: ["markdown", { type: "screenshot", fullPage: true }],
+  maxScreens: 20,
+});
+console.log(doc.metadata.screensRead, doc.metadata.reachedEnd, doc.screenshots?.length);
+```
+
+</CodeGroup>
+
+`metadata.screensRead` says how many screens were read. `metadata.reachedEnd` is `false` when `maxScreens` stopped the read first, so rows may be left below. A page that does not scroll is one screen.

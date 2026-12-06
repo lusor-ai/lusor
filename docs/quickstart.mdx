@@ -5,6 +5,8 @@ description: "From an API key to your first agent turn in a few minutes."
 
 This guide sends a task to an agent on one of your phones and reads back the result.
 
+<Tip>To read data from an app without creating an agent, use a Lusor Core call instead. [Choose a call](/core/overview) shows which one fits.</Tip>
+
 **You need:** a Lusor workspace with at least one phone: a Lusor Phone, or your own iPhone ([install the iPhone app](/help/install-the-iphone-app) on iOS 27, or [connect your iPhone](/help/connect-your-iphone)) or Android phone ([connect your Android phone](/help/connect-your-android)). See [Phones](/phones/overview).
 
 <Steps>
@@ -55,7 +57,7 @@ This guide sends a task to an agent on one of your phones and reads back the res
       }'
     ```
 
-    The response is the agent. Keep `data.id`, the agent id. `data.workspaceId` is your workspace id, which you will need for [direct phone control](/phones/direct-control).
+    The response is the agent. Keep `data.id`, the agent id. `data.workspaceId` is your workspace id.
 
     <Tip>Your workspace may already have agents. `GET /v1/agents` lists them, so you can reuse one instead of creating one.</Tip>
   </Step>
@@ -212,7 +214,7 @@ const task = await lusor.agent({
 console.log(task.status, task.data, task.recordingUrl);
 ```
 
-When the workspace has more than one phone, pass `device` with the phone's id. To read a screen you already know, use [Scrape](/app-data/scrape). To read many screens in one call, use [Crawl](/app-data/crawl).
+When the workspace has more than one phone, pass `device` with the phone's id. To read a screen you already know, use [Scrape](/core/scrape). To read many screens in one call, use [Crawl](/core/crawl).
 
 ## Next steps
 
@@ -226,7 +228,7 @@ When the workspace has more than one phone, pass `device` with the phone's id. T
   <Card title="Answer the agent" icon="comments" href="/agents/answer-the-agent">
     Reply when the agent asks you a question.
   </Card>
-  <Card title="Direct phone control" icon="hand-pointer" href="/phones/direct-control">
+  <Card title="Direct actions" icon="hand-pointer" href="/interact/direct">
     Drive the phone yourself, action by action.
   </Card>
 </CardGroup>

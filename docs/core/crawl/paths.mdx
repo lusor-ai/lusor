@@ -1,0 +1,66 @@
+---
+title: "Choose the rows"
+description: "How far a crawl goes, and which rows and tabs it opens: limit, maxDiscoveryDepth, includePaths and excludePaths."
+---
+
+A crawl opens pages from its start page, one row or tab at a time. These options decide how far it goes and which rows it opens.
+
+## How far a crawl goes
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `limit` | `10` | The most pages to return, the start page included. `1` to `50`. |
+| `maxDiscoveryDepth` | `2` | How many steps from the start page to open pages, `0` to `2`. A row or a tab is one step. |
+
+With `maxDiscoveryDepth: 1`, the crawl reads the start page and the pages its rows and tabs open. With `2`, it also reads the pages each tab's rows open. A row's page is not walked for rows of its own, so depth 2 is reached only through a tab. `0` reads the start page only.
+
+On an app's own address, the tabs come first, so a small `limit` still returns the app's main screens. The crawl taps each tab and reads its page, then opens the start page's rows, then, at depth 2, each tab's rows. The tab the start page is already on is not read twice.
+
+Crawl follows rows and tabs. It does not follow other buttons.
+
+## Choose the rows with includePaths and excludePaths
+
+`includePaths` and `excludePaths` are lists of regular expressions. Each one is matched against the path of the address a row or tab would get: `/general/shut-down` for `app://settings/general/shut-down`. The match can start anywhere in the first 256 characters of the path.
+
+- A row or tab that matches an `excludePaths` pattern is not opened and not returned.
+- With `includePaths`, only a row or tab that matches one of its patterns is opened.
+- The start page is always read. A tab left out is not walked for rows either.
+- A row left out is neither a page nor an error, but its name can still appear in the start page's Markdown.
+
+<Warning>
+Without `includePaths` or `excludePaths`, a crawl opens every row, including rows that act when tapped: a phone number that dials, Shut Down, Sign Out, or a payment row. Crawl does not judge a row by its words. Exclude those rows yourself.
+</Warning>
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/crawl \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings",
+    "excludePaths": ["general/shut-down", "general/transfer-or-reset.*"]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+await lusor.crawl("app://settings", {
+  excludePaths: ["general/shut-down", "general/transfer-or-reset.*"],
+});
+```
+
+</CodeGroup>
+
+The patterns use RE2 syntax, which has no lookarounds or backreferences, so no pattern can stall a crawl. A request is refused with `400 bad_request` before a phone is chosen when:
+
+- an entry is not a regular expression RE2 accepts;
+- one pattern is longer than 256 characters;
+- both lists together hold more than 1,024 characters;
+- both lists together compile to more than 1,000 RE2 instructions, or their repeat counts could expand them past about 64,000.
+
+Two rows on one page with the same name get the same address, so a pattern leaves out both or neither.
+

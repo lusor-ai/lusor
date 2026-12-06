@@ -1,0 +1,41 @@
+---
+title: "Coverage"
+description: "Where Map's links come from, which platform's map it reads, and how to fill the map for an app it doesn't know yet."
+---
+
+Map returns only the screens Lusor already knows. A map is never claimed to be complete. It lists what runs have seen. `coverage` in the response counts where the links came from, and `checkedAt` says when a run last read one of the app's mapped screens.
+
+## Where the links come from
+
+- **Your runs.** Every scrape, crawl, interact and agent run in your workspace records the screens it passes through and the rows it taps, so the map grows as you use the app. A [Crawl](/core/crawl) adds every page it opens. Each address is the shortest chain of tapped row names from the app's first screen, in lowercase with dashes, so scrape can follow it as written. Back buttons are never steps.
+- **Lusor's base map.** Addresses scrape has completed on a real phone. Today that is English iPhone Settings: `general`, `general/about`, `battery`, `wi-fi` and `privacy-&-security`.
+
+Screen names differ between iPhone and Android, so a recorded map is per platform. Map reads:
+
+1. the platform of the phone named in `device`, when you send it;
+2. otherwise the platform all of the workspace's phones share;
+3. otherwise both platforms, when the workspace has phones of both kinds or none.
+
+A Lusor app name such as `app://settings` is the app on either platform. A raw package or bundle id such as `app://com.android.settings` is that app on its own platform only, so with an iPhone named in `device` it returns an empty map.
+
+## An app with no map yet
+
+An app no run has passed through returns an empty `links` and a `message`:
+
+```json
+{
+  "success": true,
+  "links": [],
+  "coverage": { "recorded": 0, "base": 0 },
+  "checkedAt": null,
+  "message": "No screens of \"amazon\" are known yet. Every scrape, crawl and agent run in the app adds the screens it passes through."
+}
+```
+
+To add an app's screens to its map, run [Crawl](/core/crawl), [Scrape](/core/scrape) or [Agent](/core/agent) in that app. One crawl opens up to 50 pages, so it can add many screens at once.
+
+## Known limits
+
+- **iPhone maps are thin.** Most taps on an iPhone are recorded by position, with no row name, and a tap with no name cannot be an address step. An iPhone's recorded map has fewer links than an Android phone's for the same use.
+- **The base map is English iPhone Settings only.**
+- **An address works on the platform and in the language it was recorded in.** One address per screen across platforms and languages is not built yet.

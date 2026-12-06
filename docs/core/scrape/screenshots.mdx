@@ -1,0 +1,39 @@
+---
+title: "Screenshots"
+description: "Get a picture of the screen a scrape reached, or one picture for each screen it read."
+---
+
+Ask for `"screenshot"` in `formats` to get a picture of the screen the address reached. Ask for `{ "type": "screenshot", "fullPage": true }` to get one picture for each screen the scrape read.
+
+<CodeGroup>
+
+```bash cURL
+curl https://api.lusor.ai/v1/scrape \
+  -H "X-Api-Key: $LUSOR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "app://settings/general/about",
+    "formats": ["markdown", { "type": "screenshot", "fullPage": true }]
+  }'
+```
+
+```ts TypeScript
+import { LusorClient } from "@lusor/sdk";
+
+const lusor = new LusorClient({ apiKey: process.env.LUSOR_API_KEY! });
+
+const doc = await lusor.scrape("app://settings/general/about", {
+  formats: ["markdown", { type: "screenshot", fullPage: true }],
+});
+console.log(doc.screenshot, doc.screenshots?.length);
+```
+
+</CodeGroup>
+
+## What comes back
+
+`screenshot` is a PNG of the screen the address reached, taken before the page is scrolled. With `fullPage: true`, `screenshots` holds one PNG for each screen read. They are separate pictures, not one stitched image.
+
+Each picture is usually an `https` link, valid for 24 hours from the read and never past the moment the result leaves your plan's history. Read the task again for fresh links. A picture that could not be stored comes back inline, as a `data:image/png;base64,…` URL.
+
+A scrape that asks only for `screenshot` reads one screen and does not scroll.

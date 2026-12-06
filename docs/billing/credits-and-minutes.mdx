@@ -8,7 +8,7 @@ Lusor bills two things:
 | | What it pays for | Where it applies |
 | --- | --- | --- |
 | **Credits** | The AI model the agent uses | Every agent session, on any phone, your own included |
-| **Lusor Phone minutes** | Time on a Lusor Phone | Agent time on Lusor Phones, and direct control of a Lusor Phone with an API key |
+| **Lusor Phone minutes** | Time on a Lusor Phone | Agent time and interact tasks on Lusor Phones |
 
 Your plan includes a monthly amount of each. See [Pricing](https://lusor.ai/pricing) for the numbers, and **Settings → Billing** in the [Lusor app](https://app.lusor.ai) for your balance.
 
@@ -23,7 +23,7 @@ When your plan's credits run low, upgrade your plan or add a credit pack in **Se
 Lusor Phone minutes count time on your workspace's Lusor Phones. They are shared by the whole workspace and reset every month.
 
 - **Agent sessions on a Lusor Phone** use minutes for the time the agent works on the phone.
-- **Direct control of a Lusor Phone with an API key** uses minutes too. Time is counted from your first action until 60 seconds after your last one. See [Direct phone control](/phones/direct-control).
+- **Interact tasks on a Lusor Phone** use minutes for the time each turn runs on the phone, and none between turns. The actions in a [`direct` turn](/interact/direct) use no credits. A turn that asks for `formats` pays for that read separately.
 - **Your own phone uses no minutes.** Agent sessions on it still use credits for the model.
 
 ### Overages
@@ -52,8 +52,6 @@ If the workspace has no credits left, Lusor refuses new work before it starts. S
 ```
 
 `tier` is your current plan and `upgradeTo` the next one up.
-
-A direct-control action on a Lusor Phone returns `402` `credits_exhausted` with `resource: "phone_minutes"` when the workspace is past its minutes and either has no credits left or has Overages off. The action is not sent to the phone.
 
 ### During a session
 

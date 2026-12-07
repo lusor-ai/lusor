@@ -4909,7 +4909,9 @@ paths:
 
         The app opens wherever it was left and is backed out to its first
         screen. With `freshLaunch: true` it is stopped and launched cold
-        instead, which skips the backing out.
+        instead, which skips the backing out. When the phone cannot stop the
+        app, or the stop fails or is refused, the scrape backs out as by
+        default.
 
         The phone is the workspace's only phone when it has one. A workspace
         with several phones passes `device`; without it the request is a
@@ -5034,7 +5036,8 @@ paths:
 
         With `freshLaunch: true` the address's app is stopped and launched
         cold, so the open starts on its first screen instead of backing out
-        of wherever the app was left.
+        of wherever the app was left. When the phone cannot stop the app, or
+        the stop fails or is refused, the open backs out as by default.
 
         With neither `prompt` nor `code` the request is a scrape: it starts
         the same task `POST /v1/scrape` starts, read with
@@ -5366,7 +5369,9 @@ paths:
         close stops the crawl. With `haltOnInterruption: true` the crawl
         stops at the first one instead, and nothing on it is pressed. With
         `freshLaunch: true` the app is stopped and launched cold before the
-        start page is opened.
+        start page is opened. When the phone cannot stop the app, or the stop
+        fails or is refused, the app opens where it was left and the crawl
+        backs out as by default.
 
         A crawl that stopped answers `stoppedAt: { url, handle }`, and every
         page carries its row's `metadata.handle`. Pass a handle as
@@ -8845,8 +8850,8 @@ components:
             with no path also moves the first screen to its top). `true`: the
             app is stopped and launched cold,
             so the open starts on its first screen with no backing out and no
-            move to the top, then follows the path. Where the phone cannot stop
-            an app (an Android phone without privileged access) it backs out as
+            move to the top, then follows the path. When the phone cannot stop
+            the app, or the stop fails or is refused, the open backs out as
             with `false`. A web address opens as before.
         maxScreens:
           type: integer
@@ -9115,8 +9120,8 @@ components:
             with no path also moves the first screen to its top). `true`: the
             app is stopped and launched cold,
             so the open starts on its first screen with no backing out and no
-            move to the top, then follows the path. Where the phone cannot stop
-            an app (an Android phone without privileged access) it backs out as
+            move to the top, then follows the path. When the phone cannot stop
+            the app, or the stop fails or is refused, the open backs out as
             with `false`. A web address opens as before.
             Taken with or without `prompt` or `code`; a later turn on
             `POST /v1/interact/{id}` refuses it.
@@ -9435,8 +9440,8 @@ components:
             with no path also moves the first screen to its top). `true`: the
             app is stopped and launched cold,
             so the open starts on its first screen with no backing out and no
-            move to the top, then follows the path. Where the phone cannot stop
-            an app (an Android phone without privileged access) it backs out as
+            move to the top, then follows the path. When the phone cannot stop
+            the app, or the stop fails or is refused, the open backs out as
             with `false`. The crawl still proves its list's top before it
             opens a row.
         includePaths:

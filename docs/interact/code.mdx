@@ -107,7 +107,7 @@ A locator has these methods:
 
 | Method | What it does |
 | --- | --- |
-| `page.goto(url, { app, freshLaunch })` | Opens an address the way a start from an address does. `app` names the app that opens a web address. `freshLaunch: true` launches the app cold first, as in [Open the app cold](/interact#open-the-app-cold). |
+| `page.goto(url, { app, freshLaunch })` | Opens an address the way a start from an address does. `app` names the app that opens a web address. `freshLaunch: true` stops the app and launches it cold first. When the phone cannot stop the app, or the stop fails or is refused, the open backs out as by default. See [Open the app cold](/interact#open-the-app-cold). |
 | `page.goBack()` | Goes back one screen. |
 | `page.keyboard.press(key)` | Presses a key, such as `"Enter"`. |
 | `page.scroll(direction)` | Scrolls half a screen. `direction` is `"up"`, `"down"`, `"left"` or `"right"` and names the content to show, so `"down"` shows lower rows. |

@@ -221,7 +221,7 @@ Errors are JSON with an `error` code and a `message`. See [Errors](/billing/erro
 | `400` | `bad_request` | The body is invalid: `url` is missing or neither an `app://` nor a web address, `app` names another app than the `app://` address, `maxScreens` is out of range, `read` is `"tree"`, or the request includes `actions`. Nothing ran. |
 | `400` | `unsupported_address` | A web address sent to an iPhone. |
 | `400` | `unsupported_format` | A format scrape does not return. The message lists the supported ones. |
-| `400` | `unsupported_schema` | The `json` schema has a field that is not a plain value, or no `properties`. The message names the field. |
+| `400` | `unsupported_schema` | The `json` schema asks for something the format cannot read: `properties` is missing, not an object or empty, or a field is not a `string`, `number`, `integer`, `boolean`, an object with non-empty `properties`, or an array. No array sits inside an array's items, objects and arrays nest at most 4 deep below the top-level `properties`, and one schema asks for at most 100 values, an array counted as one item. |
 | `400` | `device_required` | The workspace has several phones and the request did not name one. `devices` lists their ids. |
 | `400` | `no_device` | The workspace has no phone. |
 | `400` | `unknown_device` | `device` is not one of the workspace's phones. `devices` lists their ids. |

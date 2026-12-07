@@ -224,7 +224,7 @@ Errors are JSON with an `error` code, and a `message` when there is one. See [Er
 | `400` | `bad_request` | The body is invalid: none of `prompt`, `code` and `direct` on a turn by id, more than one of them, an invalid `direct` action, `freshLaunch` on a turn by id, or `workspaceId` is not a UUID. On a start, also a malformed address, `maxScreens` or `app` sent beside a turn, `haltOnInterruption` sent without one, or `freshLaunch` on a `direct` start without `url`. |
 | `400` | `unsupported_address` | A web address sent to an iPhone. |
 | `400` | `unsupported_format` | A `formats` entry isn't supported. |
-| `400` | `unsupported_schema` | The `json` schema has a field that is not a plain value, or no `properties`. The message names the field. |
+| `400` | `unsupported_schema` | The `json` schema asks for something the format cannot read: `properties` is missing, not an object or empty, or a field is not a `string`, `number`, `integer`, `boolean`, an object with non-empty `properties`, or an array. No array sits inside an array's items, objects and arrays nest at most 4 deep below the top-level `properties`, and one schema asks for at most 100 values, an array counted as one item. |
 | `400` | `code_not_supported`, `direct_not_supported` | `code` or `direct` turns are not available right now. Nothing runs. |
 | `400` | `device_required` | The workspace has several phones and a start did not name one. `devices` lists their ids. |
 | `400` | `no_device` | The workspace has no phone. |

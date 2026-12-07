@@ -8927,9 +8927,9 @@ components:
         something read, in order and each row once, at most its `maxItems`,
         each checked against its own row. An array's item holds no array.
         Objects and arrays nest at most 4 deep below the top-level properties,
-        and one schema asks for at most 100 values, an array counted as one
-        item. Past these bounds, or with a leaf of another type, the
-        request is a `400 unsupported_schema` naming the path.
+        and one schema asks for at most 100 values, counting every scalar
+        field in an array's item schema once. Past these bounds, or with a
+        leaf of another type, the request is a `400 unsupported_schema`.
       properties:
         type:
           type: string

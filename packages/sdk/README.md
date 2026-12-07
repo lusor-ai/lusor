@@ -258,8 +258,9 @@ it is. It first checks that the phone still shows the same app and list at
 the stop's place; when it can't, the crawl fails with `continue_unproven` and
 nothing is tapped. `"startOver"` opens the address and walks down the list
 past the rows already handled. `"goto"` opens the address and moves to the
-handle's row. A resumed crawl returns only the pages it read, never opens a
-row the earlier crawl handled, and names that crawl in `continues`. A handle
+handle's row. A resumed crawl returns only the pages it read and names that
+crawl in `continues`. `"continue"` and `"startOver"` never open a row the
+earlier crawl handled; `"goto"` may open the handle's own row again. A handle
 whose row is not found ends the crawl with `handle_not_found`.
 
 ## Work on a screen
@@ -475,25 +476,39 @@ console.log(recording.recording_status, recording.data?.segments.map((s) => s.ur
 
 ## Drive a phone directly
 
+Send `direct` actions to `interact` to tap, swipe, type, press keys, open or
+stop apps, or read the screen. They run as you send them, one action or a
+list of up to 100 in order, inside a tracked task, with no agent model and no
+script runner. Without an address or a task id, `device` picks the phone and
+the actions run on the screen it shows.
+
+```ts
+const turn = await lusor.interact({
+  device: deviceId,
+  direct: [{ type: "home" }, { type: "tap", x: 200, y: 640 }, { type: "screenshot" }],
+});
+await lusor.interact(turn.id, { direct: { type: "back" } });
+await lusor.interact(turn.id, { prompt: "Open Wi-Fi" });
+```
+
+A direct turn costs 0 credits. On a Lusor Phone, the task uses Lusor Phone
+minutes as any task does. See [Direct actions](https://docs.lusor.ai/interact/direct).
+
+## Manage a phone
+
 A phone handle carries every call the API has for one phone, with the
 phone's workspace and id filled in. `lusor.devices.list()` returns a handle
 for each phone in the workspace, with the listing's fields (`name`,
 `connected`, `platform`, …), and `lusor.device(id)` returns the handle of a
-phone whose id you know.
+phone whose id you know. `device(id)` works with an API key that belongs to
+one workspace, which it reads with your key on its first call. Making a
+handle sends nothing.
 
 ```ts
 const phone = lusor.device(deviceId);
 
-const state = await phone.state();
-console.log(state.a11yTree);
-
-await phone.tap({ index: 3, capture: true });
-await phone.type({ text: "hello" });
-
 const { apps } = await phone.listApps();
 console.log(apps.map((app) => app.package));
-
-const png = Buffer.from(await (await phone.screenshot()).arrayBuffer());
 ```
 
 The handle also reads and sets the phone's location, language, identity and
@@ -501,53 +516,6 @@ Internet (`getGeo()`, `setLanguage()`, `setInternetLocation()`, `rotateIp()`, �
 and lists its runs (`sessions.create()`, `sessions.list()`), installs apps
 (`installs.create()`, `installs.createBatch()`, …), and reads its
 notification settings (`notifications.getSettings()`).
-
-On a Lusor Phone, direct control with an API key uses Lusor Phone minutes. See [Direct phone control](https://docs.lusor.ai/phones/direct-control).
-
-### By the text on the screen
-
-```ts
-const phone = lusor.device(deviceId);
-await phone.getByText("General").tap();
-await phone.getByText("About").tap();
-console.log(await phone.getByText("iOS Version").textContent());
-```
-
-`device(id)` works with an API key that belongs to one workspace, which it
-reads with your key on its first call. Making a handle or a locator sends
-nothing. `getByText` matches the whole text, ignoring case and extra spaces.
-
-Each `tap()` or `textContent()` reads the screen until exactly one element
-shows the text, then taps the centre of that element or returns what it
-shows: on an iPhone its label, then its value; on Android the texts of its
-row, one per line (`"Battery\n100%"`). `timeout` (default 10000 ms, at most
-30000) bounds the wait, screen reads included; `timeout: 0` reads the screen
-once.
-
-A text shown by two different elements throws `LusorAmbiguousError`, which
-lists them, and nothing is tapped. A text that does not appear in time throws
-`LusorTimeoutError`. A tap the phone reports as failed throws `LusorError`.
-
-### By accessibility label or id
-
-```ts
-await phone.getByLabel("Photo").tap();
-console.log(await phone.getByTestId("com.app:id/save").textContent());
-```
-
-`getByLabel` finds an element by its accessibility label: an iPhone
-element's label; on Android, its text, or its content description when it
-shows no text. It matches the way `getByText` does, so an icon with no
-text is found by its label.
-
-`getByTestId` finds an element by its id: an Android resource id or an
-iPhone accessibility identifier, compared exactly, case included. On Android
-only the part after the last `/` is compared (`"com.app:id/save"` and
-`"save"` find the same element). `textContent()` on an Android element found
-by id returns its texts and the texts inside it, one per line.
-
-Both wait, refuse two matches and time out as `getByText` does.
-The locator does not scroll.
 
 ### Restart a phone
 
@@ -576,7 +544,22 @@ When the restart's answer is lost, it reads the progress once, within
 
 Non-2xx responses throw a subclass of `LusorError` (for example `LusorApi.UnauthorizedError`, `LusorApi.PaymentRequiredError`, `LusorApi.NotFoundError`, with `LusorApi` imported as in [Authenticate](#authenticate)), with `statusCode` and the parsed `body`. Timeouts throw `LusorTimeoutError`.
 
-**Retries.** Reads (`GET`) are retried automatically on `408`, `429`, `502`, `503` and `504`, twice by default (`maxRetries` on the client or per request). Writes are never retried automatically, because most of them are not idempotent: a retried tap taps twice, and a retried chain re-runs steps that already ran. A write that timed out or lost its connection may have run anyway. If you have the task's id, read the task with `getAgentStatus(id)` or `getScrapeStatus(id)` instead of starting it again. A wait that ran out names its task's id in the error. If you have no id and retry a turn, an `agent` start, or a `scrape` start yourself, send the same `Idempotency-Key` both times so the API can recognize the repeat. A late repeat can still run the task a second time.
+**Task failures.** A task that ends `failed` says why in `error`, a string that starts with a code: `app_not_installed: youtube (com.google.ios.youtube) is not on this phone`. Branch on the part before the first colon, and show the rest to a person. `agent()` and `crawl()` return the failed status; `scrape()` throws the string as its error's message.
+
+```ts
+const { id } = await lusor.startScrape({ url: "app://youtube" });
+const status = await lusor.getScrapeStatus(id);
+const code = status.status === "failed" ? status.error?.split(":")[0] : undefined;
+if (code === "app_not_installed") {
+  // install the app, then scrape again
+} else if (code === "queue_expired") {
+  // the phone stayed busy for 15 minutes: start the task again
+}
+```
+
+The codes each task can fail with are listed under `x-lusor-error-codes` on the `error` property of its status in the OpenAPI spec. An `agent` run that reached its `maxCredits` keeps the wording `Agent reached max credits`, with the code in `stopReason`.
+
+**Retries.** Reads (`GET`) are retried automatically on `408`, `429`, `502`, `503` and `504`, twice by default (`maxRetries` on the client or per request). Writes are never retried automatically, because most of them are not idempotent: a retried `direct` turn runs its actions again. A write that timed out or lost its connection may have run anyway. If you have the task's id, read the task with `getAgentStatus(id)` or `getScrapeStatus(id)` instead of starting it again. A wait that ran out names its task's id in the error. If you have no id and retry a turn, an `agent` start, or a `scrape` start yourself, send the same `Idempotency-Key` both times so the API can recognize the repeat. A late repeat can still run the task a second time.
 
 ## Options
 

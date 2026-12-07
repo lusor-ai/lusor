@@ -41,7 +41,7 @@
 | [**Questions**](https://docs.lusor.ai/agents/answer-the-agent) | At a sign-in or a decision, the agent pauses, asks you, and waits for your answer. |
 | [**Structured output**](https://docs.lusor.ai/agents/structured-output) | Get the result back as JSON in a shape you define. |
 | [**Recordings**](https://docs.lusor.ai/agents/follow-a-session) | Watch a task back as video, or step through it action by action. |
-| [**Direct control**](https://docs.lusor.ai/phones/direct-control) | Read the screen, tap, type, swipe and launch apps yourself, up to 20 actions per request. |
+| [**Direct turns**](https://docs.lusor.ai/interact/direct) | Read the screen, tap, type, swipe and launch apps yourself, up to 100 actions per turn, with no model. |
 | [**Live view**](https://docs.lusor.ai/phones/live-view) | Stream a phone's screen into your own app over WebRTC. |
 | [**Lusor Phones**](https://docs.lusor.ai/help/lusor-phones) | Phones in the cloud. Set each one's location, timezone and language. |
 | [**Phone numbers and email**](https://docs.lusor.ai/phones/phone-numbers-and-email) | Read the SMS and email that arrive at your workspace's phone numbers and Lusor Inbox addresses. |

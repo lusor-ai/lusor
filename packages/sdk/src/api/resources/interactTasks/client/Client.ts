@@ -24,16 +24,22 @@ export class InteractTasksClient {
     }
 
     /**
-     * Opens an address and runs a `prompt` for the agent or a `code` script
-     * on the screen it reaches, in one task. The address opens exactly as
-     * `POST /v1/scrape` opens it, with the same addresses, refusals and
-     * phone choice, and the task is queued behind a busy phone and keyed by
-     * `Idempotency-Key` as a scrape is. Read the turn with
-     * `GET /v1/interact/{id}`; send the next turn with
+     * Opens an address and runs a `prompt` for the agent, a `code` script
+     * or `direct` phone actions on the screen it reaches, in one task. The
+     * address opens exactly as `POST /v1/scrape` opens it, with the same
+     * addresses, refusals and phone choice, and the task is queued behind a
+     * busy phone and keyed by `Idempotency-Key` as a scrape is. Read the
+     * turn with `GET /v1/interact/{id}`; send the next turn with
      * `POST /v1/interact/{id}` and end it with `POST /v1/interact/{id}/stop`.
      *
+     * With `direct`, `url` is optional: without it the actions run on the
+     * screen the phone shows, and `freshLaunch` is a `400 bad_request`.
+     * `direct` runs one action or a list of them in order, with no model
+     * and no script runner.
+     *
      * Opening the address is not charged. The turn is charged as a turn:
-     * a script by its runner minutes, a prompt by the AI it uses. With
+     * a script by its runner minutes, a prompt by the AI it uses, and
+     * `direct` actions nothing. With
      * `formats`, the screen the turn ends on is read once and charged as a
      * one-screen scrape: 1 credit, plus 4 for `{type: "json"}`. A request
      * refused before a phone is chosen is not charged.
@@ -49,8 +55,8 @@ export class InteractTasksClient {
      * cold, so the open starts on its first screen instead of backing out
      * of wherever the app was left.
      *
-     * With neither `prompt` nor `code` the request is a scrape: it starts
-     * the same task `POST /v1/scrape` starts, read with
+     * With none of `prompt`, `code` and `direct` the request is a scrape:
+     * it starts the same task `POST /v1/scrape` starts, read with
      * `GET /v1/scrape/{id}`, at the same price.
      *
      * @param {Lusor.InteractStartInput} request
@@ -65,19 +71,17 @@ export class InteractTasksClient {
      * @throws {@link errors.LusorTimeoutError}
      *
      * @example
-     *     await client.interactTasks.createFromAddress({
-     *         url: "url"
-     *     })
+     *     await client.interactTasks.createFromAddress()
      */
     public createFromAddress(
-        request: Lusor.InteractStartInput,
+        request: Lusor.InteractStartInput = {},
         requestOptions?: InteractTasksClient.RequestOptions,
     ): core.HttpResponsePromise<Lusor.InteractTaskStarted> {
         return core.HttpResponsePromise.fromPromise(this.__createFromAddress(request, requestOptions));
     }
 
     private async __createFromAddress(
-        request: Lusor.InteractStartInput,
+        request: Lusor.InteractStartInput = {},
         requestOptions?: InteractTasksClient.RequestOptions,
     ): Promise<core.WithRawResponse<Lusor.InteractTaskStarted>> {
         const { "Idempotency-Key": idempotencyKey, ..._body } = request;
@@ -149,6 +153,10 @@ export class InteractTasksClient {
      * A completed turn answers `output` as text. A script's return value
      * is rendered as JSON text unless it is already text; no value returns
      * `null`. An agent answer with a `schema` is also rendered as JSON text.
+     * A `direct` turn answers its action results as JSON text: one
+     * `DirectActionResult` for one action, a list for a list. A
+     * `screenshot` result's picture is an `https` link valid for up to 24
+     * hours, or an inline `data:image/png;base64,…` URL.
      * `error` says why the latest turn failed. `recordingUrl` is the original
      * task's recording, since turns are not recorded yet. A completed turn
      * sent with `formats` also answers `data`, the document of the screen
@@ -237,10 +245,13 @@ export class InteractTasksClient {
     }
 
     /**
-     * Send a `prompt` for the agent or a `code` script for the phone screen
-     * an `agent` or `scrape` task ended on. A script runs in isolation with
-     * the `page` object, without a model. Both continue the task's own
-     * session and return its id. Read the turn with `GET /v1/interact/{id}`.
+     * Send a `prompt` for the agent, a `code` script or `direct` phone
+     * actions for the screen an `agent`, `scrape` or `interact` task ended
+     * on. A script runs in isolation with the `page` object, without a
+     * model. `direct` runs one action or a list of them in order, with no
+     * model and no script runner. Each continues the task's own session
+     * and returns its id, so the three mix on one task. Read the turn with
+     * `GET /v1/interact/{id}`.
      *
      * The phone is not held between calls: each turn takes it again. A
      * phone busy with another run answers `429 device_busy`; a task whose
@@ -248,7 +259,9 @@ export class InteractTasksClient {
      * an `agent`, `scrape` or `interact` task in this workspace is a `404`.
      *
      * A turn is not recorded yet, so it returns no viewer link. Where
-     * scripts are not enabled, a body with `code` answers `400 code_not_supported`.
+     * scripts are not enabled, a body with `code` answers `400 code_not_supported`;
+     * where direct actions are not enabled, a body with `direct` answers
+     * `400 direct_not_supported`.
      *
      * With `formats`, a completed turn also returns the document of the
      * screen it ended on, read once in scrape's formats, without walking

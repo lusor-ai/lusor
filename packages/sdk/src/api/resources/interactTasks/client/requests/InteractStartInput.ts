@@ -4,9 +4,7 @@ import * as Lusor from "../../../../index.js";
 
 /**
  * @example
- *     {
- *         url: "url"
- *     }
+ *     {}
  */
 export interface InteractStartInput {
     /**
@@ -19,14 +17,15 @@ export interface InteractStartInput {
     /**
      * The address to open, as `POST /v1/scrape` takes it: `app://<app>/<path>`,
      * or on an Android phone an `http://` or `https://` address, opened
-     * in Chrome.
+     * in Chrome. Required unless `direct` is sent; without it `direct`
+     * runs on the screen the phone shows.
      */
-    url: string;
+    url?: string;
     /**
-     * Only without `prompt` or `code`, as `POST /v1/scrape` takes it:
-     * the app that opens a web address, named as an `app://` host is
-     * (`firefox`, `amazon`, or a raw package id). Defaults to Chrome.
-     * With `prompt` or `code` it is a `400 bad_request` and nothing
+     * Only without `prompt`, `code` or `direct`, as `POST /v1/scrape`
+     * takes it: the app that opens a web address, named as an `app://`
+     * host is (`firefox`, `amazon`, or a raw package id). Defaults to
+     * Chrome. With one of them it is a `400 bad_request` and nothing
      * runs: the address opens in Chrome, or in its `app://` app.
      */
     app?: string;
@@ -34,6 +33,7 @@ export interface InteractStartInput {
     prompt?: string;
     /** JavaScript for the screen the address reaches, with access to `page`. */
     code?: string;
+    direct?: Lusor.InteractDirect;
     read?: Lusor.ReadMode;
     /**
      * Scrape's formats for the screen the turn ends on, returned as
@@ -41,7 +41,7 @@ export interface InteractStartInput {
      * the scrape returns.
      */
     formats?: Lusor.InteractFormat[];
-    /** Only without `prompt` or `code`, as `POST /v1/scrape` takes it. */
+    /** Only without `prompt`, `code` or `direct`, as `POST /v1/scrape` takes it. */
     maxScreens?: number;
     /**
      * The id of the phone to run on. Pass it when the workspace has
@@ -59,8 +59,8 @@ export interface InteractStartInput {
      */
     expiresIn?: number;
     /**
-     * Only with `prompt` or `code`. What the task does when something
-     * covers the app. Defaults to `false`: while the address opens, a
+     * Only with `prompt`, `code` or `direct`. What the task does when
+     * something covers the app. Defaults to `false`: while the address opens, a
      * popup, an alert, a sheet, or the phone's passcode or Face ID
      * prompt is backed out of once, by the close control the screen
      * checker finds (on Android the Back key when it finds none), and
@@ -80,8 +80,8 @@ export interface InteractStartInput {
      * move to the top, then follows the path. Where the phone cannot stop
      * an app (an Android phone without privileged access) it backs out as
      * with `false`. A web address opens as before.
-     * Taken with or without `prompt` or `code`; a later turn on
-     * `POST /v1/interact/{id}` refuses it.
+     * Taken with or without `prompt`, `code` or `direct`, and only with
+     * `url`; a later turn on `POST /v1/interact/{id}` refuses it.
      */
     freshLaunch?: boolean;
 }

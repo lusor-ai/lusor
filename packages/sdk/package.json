@@ -1,13 +1,17 @@
 {
   "name": "@lusor/sdk",
   "version": "2.0.0",
-  "description": "TypeScript client for the Lusor API: agent runs, sessions, devices and direct phone control. Generated from the Lusor OpenAPI specification.",
+  "description": "TypeScript client for the Lusor API: scrape, map, crawl and interact with mobile apps, run agents, and control phones directly. Generated from the Lusor OpenAPI specification.",
   "homepage": "https://docs.lusor.ai",
   "bugs": {
     "email": "support@lusor.ai"
   },
   "keywords": [
     "lusor",
+    "scrape",
+    "map",
+    "crawl",
+    "interact",
     "android",
     "iphone",
     "mobile automation",

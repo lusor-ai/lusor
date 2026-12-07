@@ -30,7 +30,7 @@ import { runCrawl, type CrawlWaitOptions } from "./crawl.js";
 import type * as Lusor from "./api/index.js";
 import { runAgentTask, waitForAgentTask, type AgentWaitOptions } from "./agent.js";
 import { runScrape, waitForScrape, type ScrapeDocument, type ScrapeWaitOptions } from "./scrape.js";
-import { isAddress, runInteract, runInteractScrape, startInteractTurn, type InteractRequest, type InteractResult } from "./interact.js";
+import { isAddress, runInteract, runInteractScrape, startInteractTurn, type InteractDirectRequest, type InteractRequest, type InteractResult } from "./interact.js";
 import { Phones, workspaceNotifications, type DeviceHandle, type DeviceSet, type WorkspaceNotifications } from "./device.js";
 import { Runs, type Agents, type SessionHandle, type SessionSet } from "./session.js";
 
@@ -301,16 +301,19 @@ export class LusorClient {
 
     /**
      * Works on a phone screen and waits for the turn's result. Pass a
-     * `prompt` for the agent or a `code` script that uses `page`.
+     * `prompt` for the agent, a `code` script that uses `page`, or
+     * `direct` phone actions, run in order with no model and no script.
      *
      * The first argument is an address or a task id. An address (a string
      * with a scheme, such as `app://amazon` or `https://example.com`) starts
      * a new task that opens it as `scrape()` does and runs the turn on the
      * screen it reaches. An id continues the screen that agent, scrape or
-     * interact task left open. Either way the result carries the task's
-     * `id` for the next turn. With an address and neither `prompt` nor
-     * `code`, the call is `scrape()` and returns its document, whose id is
-     * `metadata.scrapeId`.
+     * interact task left open. With only a request carrying `direct`, a new
+     * task runs the actions on the screen the phone shows. Either way the
+     * result carries the task's `id` for the next turn, and `prompt`,
+     * `code` and `direct` turns mix on one task. With an address and none
+     * of `prompt`, `code` and `direct`, the call is `scrape()` and returns
+     * its document, whose id is `metadata.scrapeId`.
      *
      * The phone is not held between turns: a turn by id takes it again, so a
      * phone busy with another run answers `429 device_busy`, and a task
@@ -329,7 +332,10 @@ export class LusorClient {
      *     });
      *     console.log(turn.data?.markdown);
      *     await client.interact(turn.id, { prompt: "Open the first result" });
+     *     await client.interact(turn.id, { direct: [{ type: "key", key: "Enter" }, { type: "screenshot" }] });
+     *     const shot = await client.interact({ device: "device-id", direct: { type: "screenshot" } });
      */
+    public interact(request: InteractDirectRequest, requestOptions?: AgentWaitOptions): Promise<InteractResult>;
     public interact(target: string, request: InteractRequest, requestOptions?: AgentWaitOptions): Promise<InteractResult>;
     public interact(
         url: string,
@@ -337,13 +343,16 @@ export class LusorClient {
         requestOptions?: ScrapeWaitOptions,
     ): Promise<ScrapeDocument>;
     public interact(
-        target: string,
-        request: InteractRequest | Omit<Lusor.ScrapeTaskInput, "url"> = {},
+        target: string | InteractDirectRequest,
+        request: InteractRequest | Omit<Lusor.ScrapeTaskInput, "url"> | AgentWaitOptions = {},
         requestOptions?: AgentWaitOptions,
     ): Promise<InteractResult | ScrapeDocument> {
-        const { prompt, code } = request as { prompt?: string; code?: string };
-        return prompt === undefined && code === undefined && isAddress(target)
-            ? runInteractScrape(this.#interactTasks, this.#scrapeTasks, target, request, requestOptions)
+        if (typeof target !== "string") {
+            return runInteract(this.#interactTasks, undefined, target, request as AgentWaitOptions);
+        }
+        const { prompt, code, direct } = request as { prompt?: string; code?: string; direct?: unknown };
+        return prompt === undefined && code === undefined && direct === undefined && isAddress(target)
+            ? runInteractScrape(this.#interactTasks, this.#scrapeTasks, target, request as Omit<Lusor.InteractStartInput, "url">, requestOptions)
             : runInteract(this.#interactTasks, target, request as InteractRequest, requestOptions);
     }
 
@@ -351,7 +360,8 @@ export class LusorClient {
      * Starts one interact turn and returns the id to read it with, at once.
      * Read it with {@link LusorClient.getInteractStatus}. As with
      * {@link LusorClient.interact}, an address starts a new task that opens
-     * it first.
+     * it first, and a request with only `direct` starts a new task on the
+     * screen the phone shows.
      *
      * @param {string} target - An address, or the task id.
      * @param {InteractRequest} request
@@ -359,13 +369,25 @@ export class LusorClient {
      *
      * @example
      *     const started = await client.startInteract(id, { prompt: "Open General" });
+     *     const tapped = await client.startInteract({ device: "device-id", direct: { type: "tap", x: 200, y: 640 } });
      */
+    public startInteract(
+        request: InteractDirectRequest,
+        requestOptions?: LusorClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.InteractStarted>;
     public startInteract(
         target: string,
         request: InteractRequest,
         requestOptions?: LusorClient.RequestOptions,
+    ): core.HttpResponsePromise<Lusor.InteractStarted>;
+    public startInteract(
+        target: string | InteractDirectRequest,
+        request?: InteractRequest | LusorClient.RequestOptions,
+        requestOptions?: LusorClient.RequestOptions,
     ): core.HttpResponsePromise<Lusor.InteractStarted> {
-        return startInteractTurn(this.#interactTasks, target, request, requestOptions);
+        return typeof target === "string"
+            ? startInteractTurn(this.#interactTasks, target, request as InteractRequest, requestOptions)
+            : startInteractTurn(this.#interactTasks, undefined, target, request as LusorClient.RequestOptions);
     }
 
     /**
@@ -428,25 +450,19 @@ export class LusorClient {
 
     /**
      * One phone. Every call the API has for a phone is a method of this
-     * handle (`state()`, `screenshot()`, `tap()`, `listApps()`,
-     * `sessions.create()`, …), with the phone's workspace and id filled in.
-     * Its locators (`getByText`, `getByLabel`, `getByTestId`) drive it
-     * by what its screen shows. Making the handle or a locator sends nothing.
+     * handle (`listApps()`, `shell()`, `sessions.create()`, …), with the
+     * phone's workspace and id filled in. Making the handle sends nothing.
      * The first call reads the API key's workspace (`GET /v1/me`).
-     *
-     * A locator action reads the screen, looks for the element, and acts
-     * only when exactly one element matches: a locator two elements match
-     * throws `LusorAmbiguousError`, and one that matches nothing within the
-     * action's `timeout` throws `LusorTimeoutError`. Neither taps.
-     * `restart()` restarts the phone and waits for it to come back.
+     * `restart()` restarts the phone and waits for it to come back. To
+     * drive the phone, send `direct` actions, `code` or a `prompt` with
+     * `interact()`.
      *
      * @param {string} id - The phone's id (`devices.list()` returns each phone's handle).
      *
      * @example
      *     const phone = client.device(deviceId);
-     *     await phone.getByText("General").tap();
-     *     console.log(await phone.getByText("About").textContent());
      *     const { apps } = await phone.listApps();
+     *     await client.interact({ device: phone.id, direct: [{ type: "home" }, { type: "screenshot" }] });
      */
     public device(id: string): DeviceHandle {
         return (this._phones ??= new Phones(this._options)).device(id);

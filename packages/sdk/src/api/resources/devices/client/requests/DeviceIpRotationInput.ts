@@ -11,7 +11,11 @@
 export interface DeviceIpRotationInput {
     /** Workspace UUID. Caller must have access. */
     workspaceId: string;
-    /** Device id (paired into the workspace). */
+    /**
+     * Device id of a phone in the workspace. An iPhone paired through more
+     * than one route is one phone: each later id answers as the first one,
+     * and device lists show only the first id.
+     */
     deviceId: string;
     /** `300`, `900`, `3600`, `21600` or `86400` seconds, or `null` for only when you ask. */
     intervalSecs: number | null;

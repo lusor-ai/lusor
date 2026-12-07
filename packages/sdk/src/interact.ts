@@ -9,12 +9,21 @@ import { LusorError } from "./errors/index.js";
 import { waitForScrape, type ScrapeDocument, type ScrapeWaitOptions } from "./scrape.js";
 
 /**
- * Send a prompt or a script, and optionally scope the turn to a workspace. When the turn starts from an address, `device`
- * picks the phone, `expiresIn` shortens the viewer link's life and `freshLaunch` stops the app and launches it cold.
+ * Send a prompt, a script or direct phone actions, and optionally scope the turn to a workspace. When the turn starts
+ * from an address, `device` picks the phone, `expiresIn` shortens the viewer link's life and `freshLaunch` stops the app
+ * and launches it cold.
  */
-export type InteractRequest = Omit<Lusor.InteractInput, "id" | "prompt" | "code"> &
+export type InteractRequest = Omit<Lusor.InteractInput, "id" | "prompt" | "code" | "direct"> &
     Pick<Lusor.InteractStartInput, "device" | "expiresIn" | "freshLaunch"> &
-    ({ prompt: string; code?: never } | { code: string; prompt?: never });
+    (
+        | { prompt: string; code?: never; direct?: never }
+        | { code: string; prompt?: never; direct?: never }
+        | { direct: Lusor.InteractDirect; prompt?: never; code?: never }
+    );
+
+/** Direct phone actions with no address: they start a task on the screen the phone `device` names shows. */
+export type InteractDirectRequest = Omit<Lusor.InteractInput, "id" | "prompt" | "code" | "direct"> &
+    Pick<Lusor.InteractStartInput, "device" | "expiresIn"> & { direct: Lusor.InteractDirect; prompt?: never; code?: never };
 
 /** A turn's status and result, with the id of its task: pass it to the next `interact()` or to `stopInteraction()`. */
 export type InteractResult = Lusor.InteractStatus & { id: string };
@@ -24,20 +33,33 @@ export function isAddress(target: string): boolean {
     return /^[a-z][a-z0-9+.-]*:\/\//i.test(target);
 }
 
-/** Start one turn: on the task `target` names, or on a new task that opens the address `target` first. */
+/**
+ * Start one turn: on the task `target` names, on a new task that opens the address `target` first, or, with no
+ * `target`, on a new task whose direct actions run on the screen the phone shows.
+ */
 export function startInteractTurn(
     turns: InteractTasksClient,
-    target: string,
+    target: string | undefined,
     request: InteractRequest,
     options?: BaseRequestOptions,
 ) {
-    const { prompt, code } = request as { prompt?: string; code?: string };
-    if (prompt !== undefined && code !== undefined) {
-        throw new LusorError({ message: "Pass prompt or code to interact, not both." });
+    const { prompt, code, direct } = request as { prompt?: string; code?: string; direct?: Lusor.InteractDirect };
+    const sent = [prompt, code, direct].filter((turn) => turn !== undefined).length;
+    if (sent > 1) {
+        throw new LusorError({ message: "Pass one of prompt, code or direct to interact." });
     }
-    if (prompt === undefined && code === undefined && !isAddress(target)) {
+    if (target === undefined) {
+        if (direct === undefined) {
+            throw new LusorError({ message: "Pass an address or a task id, or direct actions to run on the phone's screen." });
+        }
+        if (request.freshLaunch !== undefined) {
+            throw new LusorError({ message: "freshLaunch opens an address from scratch: pass it with an address." });
+        }
+        return turns.createFromAddress(request, options);
+    }
+    if (sent === 0 && !isAddress(target)) {
         throw new LusorError({
-            message: `Pass prompt or code to continue task ${JSON.stringify(target)}. Only an address is read without one.`,
+            message: `Pass prompt, code or direct to continue task ${JSON.stringify(target)}. Only an address is read without one.`,
         });
     }
     if (isAddress(target)) return turns.createFromAddress({ ...request, url: target }, options);
@@ -53,7 +75,7 @@ export function startInteractTurn(
 /** Send one interact turn and wait for its result. */
 export async function runInteract(
     turns: InteractTasksClient,
-    target: string,
+    target: string | undefined,
     request: InteractRequest,
     options: AgentWaitOptions = {},
 ): Promise<InteractResult> {
@@ -67,7 +89,7 @@ export async function runInteract(
     return { ...status, id: started.id };
 }
 
-/** An address with neither `prompt` nor `code` is a scrape: `POST /v1/interact` starts it, and its document is read as a scrape's. */
+/** An address with none of `prompt`, `code` and `direct` is a scrape: `POST /v1/interact` starts it, and its document is read as a scrape's. */
 export async function runInteractScrape(
     turns: InteractTasksClient,
     scrape: ScrapeTasksClient,

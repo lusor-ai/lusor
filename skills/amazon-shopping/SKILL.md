@@ -1,9 +1,10 @@
 ---
 name: amazon-shopping
-description: Navigate and automate the Amazon Shopping Android app. Use when the task involves searching Amazon, browsing products, adding to cart, or checking out.
-keywords: [amazon, shopping, buy, purchase, cart, add to cart, product, search amazon, price, checkout, order]
-platform: android
+description: Navigate and automate the Amazon Shopping app on Android and iPhone. Use when the task involves searching Amazon, filtering results by price, browsing products, adding to cart, or checking out.
+keywords: [amazon, shopping, buy, purchase, cart, add to cart, product, search amazon, price, price range, filters, deals, checkout, order]
+platform: [android, ios]
 app_package: com.amazon.mShop.android.shopping
+bundle_id: com.amazon.Amazon
 ---
 
 # Amazon Shopping App: Navigation & Automation
@@ -55,17 +56,23 @@ app_package: com.amazon.mShop.android.shopping
 - **Bottom sheets**: "Choose your location" or delivery prompts may overlay content. Dismiss before interacting with underlying elements.
 - **Sign-in walls**: Some actions (Add to Cart, Checkout) require sign-in. If a sign-in screen appears, the task may be blocked.
 
-## Filters & Sliders: What to Avoid
-- **NEVER open the "All Filters" panel.** Use discrete filter buttons visible on the search results page instead (e.g. "Under $20", "$20 to $30" buttons that appear below the search bar).
-- **NEVER attempt to drag sliders.** The accessibility tree cannot report slider thumb positions, making drag operations unreliable. Use tap-based price range buttons instead of the price slider.
-- If you accidentally enter a filter or overlay page, scan the element list for **close, dismiss, or X buttons** (usually top-right) before trying `key({key:"back"})`.
-- Prefer scrolling through results and using on-page filter chips over opening any filter panel.
+## Filters and price range
+- When a filter chip under the search bar matches the task exactly (for example "Under $25" or a brand), tap it. It needs no slider.
+- Otherwise tap Filters on the results page, beside the result count. A sheet opens with sections such as Prime & Delivery, Price & Deals, Customer Reviews and Brands. Scroll the sheet to reach a section.
+- Price & Deals has a two-handle price slider with the low and high prices shown above or beside it, and deal options such as All Discounts and Today's Deals.
+- Set the slider with `device_fill` and a range value such as "20 to 60". Don't drag the handles by hand.
+- Read both prices back. A slider snaps to fixed steps, so a bound can land on a rounded step instead of the task's exact number. Treat a snapped bound as an approximate range: report the range it shows and do not claim an exact match.
+- Tap the button at the bottom of the sheet ("Show N results") to apply. Check the results page now shows the price filter before reading any result.
+- If the fill fails twice, close the sheet with its X, use the nearest price chip if one fits, and report the range you could apply.
+
+## iPhone
+- Open it with `device_openApp({app: "com.amazon.Amazon"})`.
+- The search bar is at the top, and the bottom bar holds Home, You, Cart and the Menu. Search, results, filters and product pages follow the steps above.
+- The resource ids and key codes above are Android only. On an iPhone, find each control by its label (Search Amazon, Add to Cart, Buy Now, Filters), and submit a search with `device_press({key: "Enter"})`.
+- There is no Back key. `device_back({})` taps the back arrow at the top left of the screen.
 
 ## Timing Guidelines
-| Action | Expected Wait |
-|--------|--------------|
-| App cold start | 3-5s |
-| Search results load | 2-3s |
-| Product page load | 1-2s |
-| Add to Cart confirmation | 1-2s |
-| Page scroll settle | 500ms |
+- App cold start: 3-5s.
+- Search results load: 2-3s.
+- Product page load and Add to Cart confirmation: 1-2s.
+- Page scroll settle: 500ms.

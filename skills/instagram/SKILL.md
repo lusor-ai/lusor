@@ -1,9 +1,10 @@
 ---
 name: instagram
-description: Navigate and automate the Instagram Android app. Use when the task involves browsing profiles, liking posts, following accounts, searching users, or viewing stories/reels.
-keywords: [instagram, insta, follow, like, post, story, reel, profile, feed, explore, comment, dm, message, search instagram]
-platform: android
+description: Navigate and automate the Instagram app on Android and iPhone. Use when the task involves browsing profiles, liking posts, following accounts, searching users, or viewing stories and reels.
+keywords: [instagram, insta, follow, like, post, story, reel, reels, profile, feed, explore, comment, dm, message, search instagram]
+platform: [android, ios]
 app_package: com.instagram.android
+bundle_id: com.burbn.instagram
 ---
 
 # Instagram App: Navigation & Automation
@@ -16,18 +17,17 @@ app_package: com.instagram.android
 - The app opens to the Home feed by default.
 
 ## Bottom Navigation Tabs
-Five tabs at the bottom of the screen:
+Five tabs at the bottom of the screen, left to right:
+- Home: the feed with posts, stories and reels.
+- Search & Explore: search users, tags and places, and the explore grid.
+- Create (+), in the center: a new post, reel or story.
+- Reels: the short video feed.
+- Profile: your profile page.
 
-| Tab | Position | Description |
-|-----|----------|-------------|
-| Home | 1 (left) | Feed with posts, stories, reels |
-| Search & Explore | 2 | Search users/tags/places, explore grid |
-| Create (+) | 3 (center) | Create new post, reel, story |
-| Reels | 4 | Short video feed |
-| Profile | 5 (right) | Your profile page |
+Newer versions reorder these tabs and may put Messages in the bar. Pick a tab by its label (Home, Search, Reels, Profile), not its position.
 
 ## Search Flow
-1. Tap the **Search & Explore** tab (magnifying glass icon, bottom nav position 2) via `tap_element({ index })`.
+1. Tap the **Search & Explore** tab (magnifying glass icon) via `tap_element({ index })`.
 2. Tap the search bar at the top via `tap_element`.
 3. Type the username or hashtag with `type({ text: "<query>" })`. Pass `clear: true` to wipe a stale query.
 4. Press Enter via `key({ keyCode: 66 })` to submit.
@@ -50,13 +50,12 @@ Five tabs at the bottom of the screen:
 - Accessed by tapping the follower or following count on a profile.
 - Scrollable list of users with Follow/Following buttons.
 - Each entry shows: profile pic, username, display name, Follow/Following button.
-- For data tasks (e.g. “tell me the first 5 followers”), call `mark_page()` on each relevant followers-list screen after `get_ui_state()`. Do not design the final table schema inline; the completion verifier turns marked pages into normalized rows such as `username` and `display_name`.
+- For data tasks (for example "tell me the first 5 followers"), call `mark_page()` on each relevant followers-list screen after `get_ui_state()`. Do not design the final table schema inline; the completion verifier turns marked pages into normalized rows such as `username` and `display_name`.
 - To scroll the list: `swipe({ startX: 540, startY: 1800, endX: 540, endY: 600, durationMs: 300 })`.
 
 ## Login Flow (credentials via `type_secret`)
 When the task requires signing in, use the credential vault. NEVER type credential
-values with `type()` and NEVER ask the human to paste one (see agent-guidelines →
-Credentials). The available secret ids are listed in the CREDENTIALS section of your
+values with `type()` and NEVER ask the human to paste one (see the agent guidelines, Credentials). The available secret ids are listed in the CREDENTIALS section of your
 system prompt (e.g. `instagram.username`, `instagram.password`). If no CREDENTIALS
 section exists, the session has no vault: do not attempt login; call `request_human()`.
 
@@ -90,10 +89,19 @@ Notes:
 ### Accessing Likers List on a Post
 **Critical**: The "Liked by [username] and others" TEXT is NOT the element that opens the full list.
 
-- Tapping the text → navigates to that single user's profile (dead end).
-- Tapping the **"User avatars"** ViewGroup (small profile circles positioned LEFT of the "Liked by" text) → opens the full likers bottom sheet.
+- Tapping the text navigates to that single user's profile (dead end).
+- Tapping the **"User avatars"** ViewGroup (small profile circles positioned LEFT of the "Liked by" text) opens the full likers bottom sheet.
 - Target element pattern: `<ViewGroup /> "User avatars"` immediately preceding the `TextView "Liked by..."`.
 - The bottom sheet (`layout_container_bottom_sheet`, title "Likes") contains the scrollable list with `row_user_imageview` entries.
+
+## Reels
+- Open the Reels tab in the bottom bar. Each reel fills the screen and starts playing.
+- Swipe up on the reel to show the next one, and swipe down to go back one. A double tap likes the reel, so never double tap unless the task asks for a like.
+- Bottom left: the profile avatar and username with a Follow button beside it, the caption underneath ("more" expands it), then the audio credit. The audio credit and the Follow button are not part of the caption.
+- The right rail, top to bottom: the heart with the like count, the speech bubble with the comment count, the paper plane for sharing, and the three-dot menu. Neither the paper plane nor the menu is a comment count.
+- "Add the first comment" in the comments sheet means the reel has no comments.
+- The labels on a playing reel may be missing or out of date. Read the username, caption and counts from a screenshot of the current reel.
+- A reel marked Sponsored or "Paid partnership" is an ad or a paid post. Swipe past it unless the task is about it.
 
 ## Stories
 - Story circles appear at the top of the Home feed.
@@ -106,6 +114,11 @@ Notes:
 - Posts and reels in the feed may not be easily distinguishable by touch; the accessibility tree groups them.
 - The heart (like) icon typically has content description "Like" or "Unlike" depending on state.
 - Follow/Unfollow buttons have clear text labels.
+
+## iPhone
+- Open it with `device_openApp({app: "com.burbn.instagram"})`. The tabs, Search, profiles and Reels work as described above.
+- There is no Back key. `device_back({})` taps the back arrow at the top left of the screen.
+- The labels in this skill are the ones the screen shows. Android resource ids such as `row_feed_button_like` don't exist on iPhone: find the control by its label (Like, Comment, Share, Follow).
 
 ## Common Pitfalls
 - **Popups**: Instagram may show notification permission prompts, "Turn on Notifications" modals, or "Add to Home Screen" prompts. Dismiss with `key({key:"back"})` or tap "Not Now" / "Skip" via `tap_element`.
@@ -124,20 +137,16 @@ Notes:
 
 ### Like Confirmation Signal
 - Like button is `<Button id="row_feed_button_like" />`.
-- Content description toggles: `"Like"` → `"Unlike"` after a successful tap.
+- Content description toggles from `"Like"` to `"Unlike"` after a successful tap.
 - Re-query UI state after tapping to confirm the state change registered.
 
-### Navigation Depth: Likers List → Like → Return
+### Navigation depth: likers list, like, return
 When liking posts sourced from a post's likers list, it takes **2 back presses** to return to the likers bottom sheet:
-1. Post view → user's profile
-2. Profile → likers bottom sheet (still open on the original post)
+1. Post view back to the user's profile
+2. Profile back to the likers bottom sheet (still open on the original post)
 
 ## Timing Guidelines
-| Action | Expected Wait |
-|--------|--------------|
-| App cold start | 3-5s |
-| Search results load | 1-2s |
-| Profile page load | 1-2s |
-| Post open | 1s |
-| Story load | 1-2s |
-| Page scroll settle | 500ms |
+- App cold start: 3-5s.
+- Search results, profile page or story load: 1-2s.
+- Post open: 1s.
+- Page scroll settle: 500ms.

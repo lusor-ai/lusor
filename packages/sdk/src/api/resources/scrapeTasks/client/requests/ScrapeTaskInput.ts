@@ -59,7 +59,6 @@ export interface ScrapeTaskInput {
      * move to the top, then follows the path. Where the phone cannot stop
      * an app (an Android phone without privileged access) it backs out as
      * with `false`. A web address opens as before.
-     * A `video` scrape opens its feed as before.
      */
     freshLaunch?: boolean;
     /**

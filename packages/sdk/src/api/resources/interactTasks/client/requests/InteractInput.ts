@@ -22,6 +22,7 @@ export interface InteractInput {
     prompt?: string;
     /** JavaScript for the screen the task left open, with access to `page`. */
     code?: string;
+    direct?: Lusor.InteractDirect;
     /**
      * Scrape's formats for the screen the turn ends on. Once the turn
      * completes, that screen is read once and its document returned as

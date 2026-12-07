@@ -4,6 +4,24 @@ All notable changes to `@lusor/sdk` are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this
 package uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased (3.0.0)
+
+Removed:
+
+- The direct-control calls on `lusor.device(id)`: `state`, `screenshot`,
+  `takeScreenshot`, `tap`, `swipe`, `type`, `key`, `clear`, `back`, `home`,
+  `recent`, `startApp`, `stopApp` and `chain`, with their request and result
+  types. Send `direct` actions with `lusor.interact({ device, direct })`
+  instead; they run in a tracked task with no model and no script runner.
+- The locators `getByText`, `getByLabel` and `getByTestId` on
+  `lusor.device(id)`, with `Locator`, `LocatorOptions` and
+  `LusorAmbiguousError`. In an `interact` `code` turn, `page.getByText()`
+  and the other `page` locators find elements on the screen.
+
+The phone's management calls stay on its handle: `listApps`, `shell`,
+`occupancy`, `restart`, the location, language, identity and Internet
+settings, `sessions`, `installs` and `notifications`.
+
 ## 2.0.0 — 2026-12-05
 
 Read data from phone apps with the calls Firecrawl uses for the web:
@@ -83,8 +101,9 @@ Added:
   tapped when it can't prove the phone is still at the stop;
   `"startOver"` opens the address and walks down past the rows already
   handled; `"goto"` opens the address and moves to the handle's row. The
-  resumed crawl returns only the pages it read, never opens a row the
-  earlier crawl handled, and names that crawl in `continues`.
+  resumed crawl returns only the pages it read and names that crawl in
+  `continues`. `"continue"` and `"startOver"` never open a row the earlier
+  crawl handled; `"goto"` may open the handle's own row again.
 
 - `interact` and `startInteract` send a `prompt` for the agent, or a `code`
   script that uses `page`, to the screen that an `agent`, `scrape` or earlier

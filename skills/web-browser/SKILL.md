@@ -1,9 +1,10 @@
 ---
 name: web-browser
-description: Open websites in a phone web browser such as Chrome, Brave, Samsung Internet, Firefox, Edge, Opera or DuckDuckGo. Use when the task names a website, web address or URL (such as example.com), or asks to open, visit, go to or browse a site or the web in any browser.
-keywords: [browser, website, url, address, web page, new tab, chrome, brave, samsung internet, firefox, edge, opera]
-platform: android
+description: Open websites in a phone web browser such as Safari, Chrome, Brave, Samsung Internet, Firefox, Edge, Opera or DuckDuckGo, on Android or iPhone. Use when the task names a website, web address or URL (such as example.com), or asks to open, visit, go to or browse a site or the web in any browser.
+keywords: [browser, website, url, address, web page, new tab, safari, chrome, brave, samsung internet, firefox, edge, opera]
+platform: [android, ios]
 app_package: [com.android.chrome, com.brave.browser, com.sec.android.app.sbrowser, org.mozilla.firefox, com.microsoft.emmx, com.opera.browser, com.duckduckgo.mobile.android]
+bundle_id: [com.apple.mobilesafari, com.google.chrome.ios]
 ---
 
 # Web browsers
@@ -17,6 +18,17 @@ If that call fails or isn't available:
 3. Press Enter to load it.
 
 Never type a different domain into a tab that is already open, including the one in front.
+
+## iPhone
+A web address can't be opened in one call on an iPhone. Unless the task names another browser, use Safari.
+1. Open the browser: `device_openApp({app: "com.apple.mobilesafari"})` for Safari, or `device_openApp({app: "com.google.chrome.ios"})` for Chrome.
+2. Open a new tab. In Safari, tap the tab switcher (two overlapping squares, bottom right), then "+". In Chrome, tap the tab switcher (the square with the tab count) and then "+" or New Tab.
+3. Tap the address bar, type the address, and submit it with `device_press({key: "Enter"})`.
+
+- Safari's address bar is at the bottom of the screen by default. Some phones move it to the top, so find it by its label (Address, or "Search or enter website name"). Chrome's address bar is at the top.
+- A page row under Safari's bottom bar can't be tapped, because the bar takes the touch. Scroll the row well clear of the bar first.
+- An "Open in the app" banner at the top of a page, or an "Open in" dialog: close the banner with its X, or tap Cancel. Stay in the browser unless the task asks for the app.
+- Reader view and the desktop site: in Safari, tap the page menu button in the address bar ("aA" or the page icon), then Show Reader or Request Desktop Website. In Chrome, open the menu (three dots) and choose Request Desktop Site.
 
 ## Staying on the same domain
 Following a link or a search on the site the current tab already shows may stay in that tab, unless that tab shows Lusor.

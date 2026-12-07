@@ -35,7 +35,11 @@ lusor.appInstalls.list({ workspaceId: "w", deviceId: "d" });
 // @ts-expect-error a phone's notification settings are on its handle
 lusor.notifications.getSettings({ workspaceId: "w", deviceId: "d" });
 // @ts-expect-error the handle fills in the workspace and the phone
-await lusor.device("d").tap({ workspaceId: "w", deviceId: "d", x: 1, y: 1 });
+await lusor.device("d").listApps({ workspaceId: "w", deviceId: "d" });
+// @ts-expect-error direct control is interact({ device, direct })
+await lusor.device("d").tap({ x: 1, y: 1 });
+// @ts-expect-error direct control is interact({ device, direct })
+lusor.device("d").getByText("General");
 // @ts-expect-error a run's calls are on its handle
 lusor.sessions.events({ id: "s" });
 // @ts-expect-error the handle fills in the run's id

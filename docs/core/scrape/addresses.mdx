@@ -23,7 +23,7 @@ Any other address, including a deep link such as `instagram://…`, is refused w
 
 ## Open the app cold
 
-An `app://` address opens the app wherever it was left, and scrape backs out from there. Send `freshLaunch: true` to stop the app and launch it cold instead, so the scrape starts on the app's first screen with no backing out. An Android phone without privileged access cannot stop an app, so there the scrape backs out as it does by default.
+An `app://` address opens the app wherever it was left, and scrape backs out from there. Send `freshLaunch: true` to stop the app and launch it cold instead, so the scrape starts on the app's first screen with no backing out. Scrape backs out as it does by default when the phone cannot stop an app (an Android phone without privileged access), or when the stop fails or is refused.
 
 ## Related
 

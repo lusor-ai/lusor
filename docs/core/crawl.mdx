@@ -169,7 +169,7 @@ Crawl does not take `"tree"`. The screen picture judges where each page ends, so
 
 ## Open the app cold
 
-An `app://` address opens the app wherever it was left, and the crawl backs out from there to the start page. Send `freshLaunch: true` to stop the app and launch it cold instead, so the crawl starts on the app's first screen with no backing out. An Android phone without privileged access cannot stop an app, so there the crawl backs out as it does by default. Either way, the crawl proves the top of its list before it opens a row.
+An `app://` address opens the app wherever it was left, and the crawl backs out from there to the start page. Send `freshLaunch: true` to stop the app and launch it cold instead, so the crawl starts on the app's first screen with no backing out. The crawl backs out as it does by default when the phone cannot stop an app (an Android phone without privileged access), or when the stop fails or is refused. Either way, the crawl proves the top of its list before it opens a row.
 
 ## Resume a crawl
 
@@ -231,7 +231,7 @@ A crawl costs twice the AI it uses, its screen checks and icon naming, at their 
 | `includePaths` | No | Regular expressions. Only rows and tabs whose path matches one are opened. |
 | `excludePaths` | No | Regular expressions. Rows and tabs whose path matches one are not opened. |
 | `haltOnInterruption` | No | `true` stops at the first interruption with nothing pressed. Defaults to `false`. |
-| `freshLaunch` | No | `true` stops the app and launches it cold first. Defaults to `false`. |
+| `freshLaunch` | No | `true` stops the app and launches it cold first. The crawl backs out as it does by default when the phone cannot stop the app, or the stop fails or is refused. Defaults to `false`. |
 | `read` | No | `"hybrid"` (default) or `"screen"` (beta). |
 | `continueFrom` | No | A row handle from an earlier crawl of the same `url`. |
 | `resume` | No | `"continue"` (default), `"startOver"` or `"goto"`. Used with `continueFrom`. |

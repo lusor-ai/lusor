@@ -120,7 +120,7 @@ An address is one string in Lusor's own scheme, such as `app://settings/general/
 
 ### Open the app cold
 
-Send `freshLaunch: true` to stop the app and launch it cold before the path is followed. See [Open the app cold](/core/scrape/addresses#open-the-app-cold).
+Send `freshLaunch: true` to stop the app and launch it cold before the path is followed. The scrape backs out as it does by default when the phone cannot stop the app, or the stop fails or is refused. See [Open the app cold](/core/scrape/addresses#open-the-app-cold).
 
 ## Formats
 
@@ -204,7 +204,7 @@ Send an `Idempotency-Key` header with a value you choose. A retry with the same 
 | `formats` | No | What to return. Defaults to `["markdown"]`, at most 16 entries. See [Formats](#formats). |
 | `maxScreens` | No | The most screens to read, `1` to `50`. Defaults to `10`. |
 | `app` | No | The app that opens a web address, on Android. Defaults to Chrome. With an `app://` address, only the same app is accepted. |
-| `freshLaunch` | No | `true` stops the app and launches it cold first. Defaults to `false`. See [Open the app cold](/core/scrape/addresses#open-the-app-cold). |
+| `freshLaunch` | No | `true` stops the app and launches it cold first. The scrape backs out as it does by default when the phone cannot stop the app, or the stop fails or is refused. Defaults to `false`. See [Open the app cold](/core/scrape/addresses#open-the-app-cold). |
 | `read` | No | How the phone is read. `"hybrid"`, the default, reads the accessibility tree and checks it against the screen picture. `"screen"` (beta) reads the screen picture alone. `"tree"` is refused with `400 bad_request`, because the picture judges where the page ends. See [Read modes and page length](/core/scrape/read-modes). |
 | `device` | When the workspace has more than one phone | The id of the phone to run on. A workspace with one phone uses it. |
 | `workspaceId` | No | The workspace, for a credential that can reach several. An API key is bound to one workspace and can leave it out. |

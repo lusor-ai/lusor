@@ -177,7 +177,7 @@ Send `haltOnInterruption: true` to stop at the first one instead, with nothing p
 
 ## Open the app cold
 
-An address opens the app wherever it was left, and interact backs out from there. Send `freshLaunch: true` on a start from an address to stop the app and launch it cold instead, so the turn starts on the app's first screen. An Android phone without privileged access cannot stop an app, so there interact backs out as it does by default. A turn on an existing task never reopens the app, so `POST /v1/interact/{id}` refuses `freshLaunch` with `400 bad_request`.
+An address opens the app wherever it was left, and interact backs out from there. Send `freshLaunch: true` on a start from an address to stop the app and launch it cold instead, so the turn starts on the app's first screen. Interact backs out as it does by default when the phone cannot stop an app (an Android phone without privileged access), or when the stop fails or is refused. A turn on an existing task never reopens the app, so `POST /v1/interact/{id}` refuses `freshLaunch` with `400 bad_request`.
 
 ## The phone between turns
 
@@ -209,7 +209,7 @@ Opening the address on a start from an address costs nothing; only the turn and 
 | `formats` | No | Scrape's formats, read off the screen the turn ends on and returned as `data`. |
 | `read` | No | How this turn reads the phone's screen. `"hybrid"`, the default, reads the accessibility tree and checks it against the screen picture. `"tree"` reads the tree with no model. `"screen"` (beta) reads the screen picture alone. A start from an address with `"tree"` fails before the address opens, because opening an address reads its picture. |
 | `haltOnInterruption` | No | `true` stops at the first interruption with nothing pressed. Defaults to `false`. See [Interruptions](#interruptions). |
-| `freshLaunch` | No | On a start from an address only: `true` stops the app and launches it cold first. Defaults to `false`. |
+| `freshLaunch` | No | On a start from an address only: `true` stops the app and launches it cold first. Interact backs out as it does by default when the phone cannot stop the app, or the stop fails or is refused. Defaults to `false`. |
 | `app`, `maxScreens` | No | On a start from an address with none of `prompt`, `code` and `direct` only, as [Scrape](/core/scrape#options) takes them. |
 | `device` | No | On a start: which phone, when the workspace has more than one. |
 | `workspaceId` | No | The workspace, for a credential that can reach several. An API key is bound to one workspace and can leave it out. |
@@ -221,8 +221,14 @@ Errors are JSON with an `error` code, and a `message` when there is one. See [Er
 
 | Status | `error` | Meaning |
 | --- | --- | --- |
-| `400` | `bad_request` | The body is invalid: none of `prompt`, `code` and `direct` on a turn by id, more than one of them, an invalid `direct` action, `freshLaunch` on a turn by id, or `workspaceId` is not a UUID. On a start, also a malformed address, a web address on an iPhone, `maxScreens` or `app` sent beside a turn, `haltOnInterruption` sent without one, or `freshLaunch` on a `direct` start without `url`. |
+| `400` | `bad_request` | The body is invalid: none of `prompt`, `code` and `direct` on a turn by id, more than one of them, an invalid `direct` action, `freshLaunch` on a turn by id, or `workspaceId` is not a UUID. On a start, also a malformed address, `maxScreens` or `app` sent beside a turn, `haltOnInterruption` sent without one, or `freshLaunch` on a `direct` start without `url`. |
+| `400` | `unsupported_address` | A web address sent to an iPhone. |
 | `400` | `unsupported_format` | A `formats` entry isn't supported. |
+| `400` | `unsupported_schema` | The `json` schema has a field that is not a plain value, or no `properties`. The message names the field. |
+| `400` | `code_not_supported`, `direct_not_supported` | `code` or `direct` turns are not available right now. Nothing runs. |
+| `400` | `device_required` | The workspace has several phones and a start did not name one. `devices` lists their ids. |
+| `400` | `no_device` | The workspace has no phone. |
+| `400` | `unknown_device` | `device` is not one of the workspace's phones. `devices` lists their ids. |
 | `401` | `unauthenticated`, `invalid_api_key` | The API key is missing, wrong or revoked. |
 | `402` | `credits_exhausted` | The workspace is out of credits. The body also has `balance`, `tier` and `upgradeTo`. No turn started. |
 | `402` | `billing_required` | The Lusor Phone isn't covered by an active paid plan or by the plan's phone count. No turn started. |

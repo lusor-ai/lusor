@@ -78,7 +78,7 @@ Every text and number value is checked against the page's own text. A value the 
 
 ## Schema limits
 
-Every leaf of the schema is a string, number, integer or boolean, at the top level or inside nested objects and arrays. An array's items are the page's rows, one item per row in order, up to the array's `maxItems` (at most 20), and each item is checked against its own row. An array's item can't hold another array. Objects and arrays nest at most 4 levels below the top-level properties, and one schema asks for at most 100 values. A schema past these limits, with a leaf of another type or with no `properties` is refused with `400 unsupported_schema`, and the message names the path. An unverified leaf is listed in `metadata.unverified` by its path, such as `rows[1].value`.
+Every leaf of the schema is a string, number, integer or boolean, at the top level or inside nested objects and arrays. An array's items are the page's rows, one item per row in order, up to the array's `maxItems` (at most 20), and each item is checked against its own row. An array's item can't hold another array. Objects and arrays nest at most 4 levels below the top-level properties, and one schema asks for at most 100 values, counting every scalar field in an array's item schema once. A schema past these limits, with a leaf of another type or with no `properties` is refused with `400 unsupported_schema`. An unverified leaf is listed in `metadata.unverified` by its path, such as `rows[1].value`.
 
 On a one-screen page, the fields are read from the text and the screenshot. When more than one screen is read, only the text is used, so a value the page shows only as a picture is not found.
 

@@ -4949,7 +4949,7 @@ paths:
             listing `devices`), a format this step does not answer yet
             (`unsupported_format`, which names the supported ones), or a json
             schema with a leaf that is not a plain value or past the nesting,
-            item or value bounds (`unsupported_schema`, which names its path).
+            item or value bounds (`unsupported_schema`).
           content:
             application/json:
               schema:

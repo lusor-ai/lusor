@@ -1,0 +1,135 @@
+---
+title: "Chrome over CDP"
+description: "Connect Playwright or Puppeteer to Chrome on a real Android phone through the Chrome DevTools Protocol."
+---
+
+Each Android phone in your workspace has a Chrome DevTools Protocol (CDP) endpoint. Playwright, Puppeteer and any other CDP client can connect to it and drive the Chrome that runs on the phone:
+
+```
+wss://device.lusor.ai/v1/devices/{deviceId}/browser/cdp
+```
+
+`deviceId` is the phone's `id` from `GET /v1/devices`. See [List phones](/phones/overview#list-phones).
+
+## Connect
+
+Send your API key in the `Authorization` header as `Bearer <key>`. The endpoint reads the key from that header only. A key in the URL or in an `X-Api-Key` header is refused.
+
+<CodeGroup>
+
+```typescript Playwright (TypeScript)
+import { chromium } from "playwright";
+
+const browser = await chromium.connectOverCDP(
+  `wss://device.lusor.ai/v1/devices/${process.env.DEVICE}/browser/cdp`,
+  { headers: { Authorization: `Bearer ${process.env.LUSOR_API_KEY}` } },
+);
+
+const context = browser.contexts()[0];
+const page = await context.newPage();
+await page.goto("https://example.com");
+console.log(await page.title());
+
+await browser.close();
+```
+
+```python Playwright (Python)
+import asyncio, os
+from playwright.async_api import async_playwright
+
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.connect_over_cdp(
+            f"wss://device.lusor.ai/v1/devices/{os.environ['DEVICE']}/browser/cdp",
+            headers={"Authorization": f"Bearer {os.environ['LUSOR_API_KEY']}"},
+        )
+        context = browser.contexts[0]
+        page = await context.new_page()
+        await page.goto("https://example.com")
+        print(await page.title())
+        await browser.close()
+
+asyncio.run(main())
+```
+
+```javascript Puppeteer
+import puppeteer from "puppeteer-core";
+
+const browser = await puppeteer.connect({
+  browserWSEndpoint: `wss://device.lusor.ai/v1/devices/${process.env.DEVICE}/browser/cdp`,
+  headers: { Authorization: `Bearer ${process.env.LUSOR_API_KEY}` },
+});
+
+const page = await browser.newPage();
+await page.goto("https://example.com");
+console.log(await page.title());
+
+await browser.disconnect();
+```
+
+</CodeGroup>
+
+The endpoint connects you to the Chrome already running on the phone. It does not start a new browser.
+
+## The phone's Chrome profile
+
+`browser.contexts()[0]` is the phone's own Chrome profile, with its cookies, logins and open tabs. In Python, the same context is `browser.contexts[0]`.
+
+- `context.pages()` lists the tabs already open on the phone.
+- `context.newPage()` opens a new tab in that profile.
+
+A site you are signed in to in Chrome on the phone is signed in for your script too.
+
+## Supported phones
+
+The endpoint works on Android phones:
+
+- Lusor Phones in the cloud.
+- Your own Android phone, running Lusor Launcher 0.1.18 or later with full access turned on. See [Full access](/help/connect-your-android#full-access-optional).
+
+Chrome must be running on the phone. The phone must be connected to Lusor, and `connected` must be `true` in `GET /v1/devices`.
+
+iPhones are not supported. To drive a native app on any phone, use [`interact`](/interact/code) or [`scrape`](/core/scrape).
+
+## Authorization
+
+The API key's workspace must own the phone. The endpoint checks the key and the phone before it opens the WebSocket.
+
+These cases all return the same `401 Unauthorized`:
+
+- No `Authorization` header, or a header that is not `Bearer <key>`.
+- An invalid or revoked API key.
+- A phone that belongs to another workspace.
+- A phone id that does not exist.
+
+The response never says whether a phone id exists.
+
+## Errors
+
+Errors before the WebSocket opens are HTTP status codes on the upgrade request.
+
+| Status | Meaning |
+| --- | --- |
+| `401` | The key is missing or invalid, or the key's workspace does not own the phone. |
+| `404` | The phone is not connected to Lusor right now. |
+| `409` | The phone's Lusor software is too old for CDP. Update Lusor Launcher on your own phone. |
+| `503` | Lusor could not verify the key right now, or is handling too many new connections. Retry after a few seconds. |
+
+After the upgrade, Lusor asks the phone to open Chrome's DevTools connection. If the phone does not answer within 15 seconds, or Chrome is not running, the WebSocket closes with code `1011` and a short reason.
+
+Keep reading from the WebSocket. If a message to your client waits more than 10 seconds to send, Lusor closes the WebSocket.
+
+## Several clients
+
+Several CDP clients can connect to the same phone at once. Each WebSocket gets its own DevTools connection to Chrome. Closing one client does not affect the others.
+
+## Related
+
+<CardGroup cols={2}>
+  <Card title="Code turns" icon="code" href="/interact/code">
+    Drive any app on a phone with Playwright-style locators.
+  </Card>
+  <Card title="Phones overview" icon="mobile" href="/phones/overview">
+    List the phones in your workspace and find a phone's id.
+  </Card>
+</CardGroup>

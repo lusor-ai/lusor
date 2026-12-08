@@ -115,7 +115,8 @@
               "phones/location-and-timezone",
               "phones/language-and-identity",
               "phones/phone-numbers-and-email",
-              "phones/shell"
+              "phones/shell",
+              "phones/browser-cdp"
             ]
           },
           {

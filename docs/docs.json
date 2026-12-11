@@ -4,9 +4,9 @@
   "name": "Lusor",
   "description": "Run AI agents on real phones, or drive a phone directly, with the Lusor API.",
   "colors": {
-    "primary": "#111111",
-    "light": "#FAFAFA",
-    "dark": "#111111"
+    "primary": "#252525",
+    "light": "#FAF8F5",
+    "dark": "#252525"
   },
   "logo": {
     "light": "/images/lusor-logo-lightmode@2x.png",
@@ -327,6 +327,12 @@
       "apiKey": "phc_veQnNa5pUSPNUe4TRbsywtZfvCdbvCpefdzzcFpkCiwW",
       "apiHost": "https://lusor.ai/ingest",
       "sessionRecording": false
+    }
+  },
+  "background": {
+    "color": {
+      "light": "#FAF8F5",
+      "dark": "#252525"
     }
   }
 }

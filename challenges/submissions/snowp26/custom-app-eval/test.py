@@ -62,6 +62,27 @@ class SimulatedDevice:
         return {"ok": True, "seq": self.seq}
 
 
+def build_shifted(base):
+    """Insert a banner above the targets on the substitutes and cart screens, renumber refs, change dynamic values."""
+    fixture = copy.deepcopy(base)
+    for screen in fixture["screens"]:
+        if screen["name"] in ("substitutes", "cart_updated"):
+            screen["elements"].insert(1, {
+                "ref": "", "text": "Members save 5%", "desc": "Member promo banner",
+                "res": "com.example.freshbasket:id/member_banner", "bounds": [48, 230, 1032, 300],
+                "clickable": False, "enabled": True,
+            })
+        for i, el in enumerate(screen["elements"]):
+            el["ref"] = f"e{i}"
+            if el["text"] == "Barista Oat Drink 1L":
+                el["text"] = "Meadow Barista Oat 1L"
+            elif el["res"].endswith(":id/order_total"):
+                el["text"] = "Order total $31.07"
+            elif el["res"].endswith(":id/order_code"):
+                el["text"] = "Order #FB-7730"
+    return fixture
+
+
 def run_scenario(label, fixture, expected):
     device = SimulatedDevice(fixture)
     try:
@@ -132,6 +153,11 @@ def main():
         "base",
         base,
         {"substitute": "Barista Oat Drink 1L", "order_code": "FB-2291", "total_cents": 2418},
+    )
+    failures += run_scenario(
+        "shifted",
+        build_shifted(base),
+        {"substitute": "Meadow Barista Oat 1L", "order_code": "FB-7730", "total_cents": 3107},
     )
     for line in failures:
         print(f"FAIL: {line}")

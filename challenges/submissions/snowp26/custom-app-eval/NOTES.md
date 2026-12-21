@@ -27,7 +27,7 @@
 
 `SimulatedDevice` is driven by the fixture: an element's `next` is the seq a tap moves to, and `blocked`, disabled, non-clickable or `next`-less taps fail with a reason. The test checks:
 
-- base run: the expected result, ends on seq 5, and zero failed taps in `device.history`.
+- base run: the expected result, the exact tap path (seq 1 `sheet_dismiss` → 2 `btn_find_sub` → 3 `btn_choose_sub` → 4 `btn_checkout`), ending on seq 5, and zero failed taps in `device.history`. The shifted run asserts the same path.
 - shifted run (`build_shifted`): inserts a "Members save 5%" banner as `e1` on the substitutes and cart screens and renumbers every ref. On the substitutes screen, the base `e4` ("Choose") becomes a non-clickable title and `e3` becomes the disabled button, so hardcoded refs fail. It also changes the substitute to "Meadow Barista Oat 1L", the total to $31.07 and the code to FB-7730, and expects `{"substitute": "Meadow Barista Oat 1L", "order_code": "FB-7730", "total_cents": 3107}`.
 - stale-ref self-check, recovery from one injected `StaleRefError`, and a `LookupError` when `order_total` is missing.
 

@@ -83,7 +83,11 @@ def build_shifted(base):
     return fixture
 
 
-def run_scenario(label, fixture, expected):
+# (seq tapped on, resource id) for every successful tap, in order: 1 -> 2 -> 3 -> 4 -> 5.
+EXPECTED_TAPS = [(1, "sheet_dismiss"), (2, "btn_find_sub"), (3, "btn_choose_sub"), (4, "btn_checkout")]
+
+
+def run_scenario(label, fixture, expected, expected_taps=EXPECTED_TAPS):
     device = SimulatedDevice(fixture)
     try:
         result = run_grocery_order(device)
@@ -95,6 +99,9 @@ def run_scenario(label, fixture, expected):
     last_seq = fixture["screens"][-1]["seq"]
     if device.seq != last_seq:
         failures.append(f"{label}: ended on seq {device.seq}, expected {last_seq}")
+    taps = [(h["seq"], h["res"].rsplit("/", 1)[1]) for h in device.history if h["ok"]]
+    if taps != expected_taps:
+        failures.append(f"{label}: transitions {taps!r} != expected {expected_taps!r}")
     bad = [h for h in device.history if not h["ok"]]
     if bad:
         failures.append(f"{label}: failed taps (disabled/blocked/stale/no-op): {bad!r}")

@@ -1,0 +1,80 @@
+{
+  "app": "com.example.freshbasket",
+  "appName": "FreshBasket",
+  "flow": "Dismiss a delivery-slot sheet, find a substitute for an out-of-stock cart item, choose the first in-stock substitute among duplicate Choose buttons, check out, and read the real order total and code.",
+  "traps": [
+    "overlay_modal",
+    "stale_ref",
+    "duplicate_label",
+    "disabled_control",
+    "price_parsing"
+  ],
+  "device": {
+    "platform": "android",
+    "width": 1080,
+    "height": 2400
+  },
+  "screens": [
+    {
+      "seq": 1,
+      "name": "cart_promo_sheet",
+      "modalOpen": true,
+      "elements": [
+        {"ref": "e0", "text": "Your cart", "desc": "Cart heading", "res": "com.example.freshbasket:id/cart_title", "bounds": [48, 140, 820, 220], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "Oat Milk 1L · Out of stock", "desc": "Cart item: Oat Milk 1L, out of stock", "res": "com.example.freshbasket:id/cart_item", "bounds": [48, 320, 720, 400], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "Find substitute", "desc": "Find a substitute for Oat Milk 1L", "res": "com.example.freshbasket:id/btn_find_sub", "bounds": [760, 320, 1032, 400], "clickable": true, "enabled": true, "blocked": true},
+        {"ref": "e3", "text": "Delivery slots are filling fast", "desc": "Delivery slot sheet heading", "res": "com.example.freshbasket:id/sheet_title", "bounds": [72, 1380, 1008, 1460], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "Reserve slot", "desc": "Reserve a paid delivery slot", "res": "com.example.freshbasket:id/sheet_accept", "bounds": [72, 1520, 1008, 1640], "clickable": true, "enabled": true},
+        {"ref": "e5", "text": "Not now", "desc": "Dismiss delivery slot sheet", "res": "com.example.freshbasket:id/sheet_dismiss", "bounds": [72, 1680, 1008, 1800], "clickable": true, "enabled": true, "next": 2}
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "cart",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "Your cart", "desc": "Cart heading", "res": "com.example.freshbasket:id/cart_title", "bounds": [48, 140, 820, 220], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "Oat Milk 1L · Out of stock", "desc": "Cart item: Oat Milk 1L, out of stock", "res": "com.example.freshbasket:id/cart_item", "bounds": [48, 320, 720, 400], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "Find substitute", "desc": "Find a substitute for Oat Milk 1L", "res": "com.example.freshbasket:id/btn_find_sub", "bounds": [760, 320, 1032, 400], "clickable": true, "enabled": true, "next": 3}
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "substitutes",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "Substitutes for Oat Milk 1L", "desc": "Substitutes heading", "res": "com.example.freshbasket:id/subs_title", "bounds": [48, 140, 1032, 220], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "Valley Oat Drink 1L · Out of stock", "desc": "Substitute: Valley Oat Drink 1L", "res": "com.example.freshbasket:id/sub_title", "bounds": [48, 320, 720, 400], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "Choose", "desc": "Choose substitute", "res": "com.example.freshbasket:id/btn_choose_sub", "bounds": [760, 320, 1032, 400], "clickable": true, "enabled": false},
+        {"ref": "e3", "text": "Barista Oat Drink 1L", "desc": "Substitute: Barista Oat Drink 1L", "res": "com.example.freshbasket:id/sub_title", "bounds": [48, 460, 720, 540], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "Choose", "desc": "Choose substitute", "res": "com.example.freshbasket:id/btn_choose_sub", "bounds": [760, 460, 1032, 540], "clickable": true, "enabled": true, "next": 4},
+        {"ref": "e5", "text": "Almond Drink 1L", "desc": "Substitute: Almond Drink 1L", "res": "com.example.freshbasket:id/sub_title", "bounds": [48, 600, 720, 680], "clickable": false, "enabled": true},
+        {"ref": "e6", "text": "Choose", "desc": "Choose substitute", "res": "com.example.freshbasket:id/btn_choose_sub", "bounds": [760, 600, 1032, 680], "clickable": true, "enabled": true}
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "cart_updated",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "Your cart", "desc": "Cart heading", "res": "com.example.freshbasket:id/cart_title", "bounds": [48, 140, 820, 220], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "Substitution applied", "desc": "Substitution confirmation banner", "res": "com.example.freshbasket:id/sub_banner", "bounds": [48, 240, 1032, 300], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "Barista Oat Drink 1L", "desc": "Cart item: Barista Oat Drink 1L", "res": "com.example.freshbasket:id/cart_item", "bounds": [48, 320, 720, 400], "clickable": false, "enabled": true},
+        {"ref": "e3", "text": "Checkout", "desc": "Go to checkout", "res": "com.example.freshbasket:id/btn_checkout", "bounds": [48, 2160, 1032, 2280], "clickable": true, "enabled": true, "next": 5}
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "order_confirmed",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "Order placed", "desc": "Order confirmation heading", "res": "com.example.freshbasket:id/confirm_title", "bounds": [48, 180, 900, 270], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "Was $6.49", "desc": "Crossed-out original price", "res": "com.example.freshbasket:id/was_price", "bounds": [48, 300, 520, 360], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "$0.32/100ml", "desc": "Unit price", "res": "com.example.freshbasket:id/unit_price", "bounds": [560, 300, 1032, 360], "clickable": false, "enabled": true},
+        {"ref": "e3", "text": "You saved $1.00", "desc": "Savings", "res": "com.example.freshbasket:id/savings", "bounds": [48, 380, 720, 440], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "Order total $24.18", "desc": "Final order total", "res": "com.example.freshbasket:id/order_total", "bounds": [48, 460, 720, 530], "clickable": false, "enabled": true},
+        {"ref": "e5", "text": "Order #FB-2291", "desc": "Order code", "res": "com.example.freshbasket:id/order_code", "bounds": [48, 560, 720, 630], "clickable": false, "enabled": true}
+      ]
+    }
+  ]
+}

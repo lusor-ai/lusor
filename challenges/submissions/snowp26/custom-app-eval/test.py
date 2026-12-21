@@ -6,6 +6,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.dont_write_bytecode = True  # a __pycache__ in the submission folder fails the validator's hygiene check
 
 from solution import run_grocery_order  # noqa: E402
 

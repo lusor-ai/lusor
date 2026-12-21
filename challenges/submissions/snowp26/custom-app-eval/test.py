@@ -92,9 +92,42 @@ def check_stale_ref(fixture):
     return ["stale_ref: reusing a ref from an old seq did not raise StaleRefError"]
 
 
+class FlakyDevice(SimulatedDevice):
+    """Raises one StaleRefError on the first tap, as if the screen re-rendered after the snapshot."""
+
+    def tap(self, target):
+        if not getattr(self, "_flaked", False):
+            self._flaked = True
+            raise StaleRefError(target.get("ref"), self.snapshot())
+        return super().tap(target)
+
+
+def check_stale_retry(fixture):
+    try:
+        result = run_grocery_order(FlakyDevice(fixture))
+    except Exception as err:
+        return [f"stale retry: agent did not recover from one StaleRefError: {err!r}"]
+    return [] if result["order_code"] == "FB-2291" else [f"stale retry: wrong result {result!r}"]
+
+
+def check_missing_element(fixture):
+    broken = copy.deepcopy(fixture)
+    last = broken["screens"][-1]
+    last["elements"] = [e for e in last["elements"] if not e["res"].endswith(":id/order_total")]
+    for i, el in enumerate(last["elements"]):
+        el["ref"] = f"e{i}"
+    try:
+        run_grocery_order(SimulatedDevice(broken))
+    except LookupError as err:
+        return [] if "order_total" in str(err) else [f"missing element: LookupError lacks res name: {err}"]
+    except Exception as err:
+        return [f"missing element: expected LookupError, got {type(err).__name__}: {err}"]
+    return ["missing element: agent returned a result with no order_total on screen"]
+
+
 def main():
     base = json.loads((HERE / "screens.json").read_text(encoding="utf-8"))
-    failures = check_stale_ref(base)
+    failures = check_stale_ref(base) + check_stale_retry(base) + check_missing_element(base)
     failures += run_scenario(
         "base",
         base,

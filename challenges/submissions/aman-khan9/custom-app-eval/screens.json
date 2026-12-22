@@ -1,0 +1,134 @@
+{
+  "app": "com.example.pillpoint",
+  "appName": "PillPoint",
+  "flow": "Refill one exact prescription (medication and strength) at a chosen pharmacy, without joining Auto-Refill or exceeding a price cap.",
+  "traps": ["stale_ref","overlay_modal","duplicate_label","price_parsing","disabled_control","scroll_pagination"],
+  "device": {"platform":"android","width":1080,"height":2400},
+  "screens": [
+    {
+      "seq": 1,
+      "name": "rx_list_auto_refill_sheet",
+      "modalOpen": true,
+      "elements": [
+        {"ref": "e0", "text": "Never run out: turn on Auto-Refill", "desc": "Auto-Refill offer", "res": "com.example.pillpoint:id/sheet_title", "bounds": [72,1500,1008,1580], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "Turn on for all", "desc": "Enroll every prescription in Auto-Refill", "res": "com.example.pillpoint:id/sheet_accept", "bounds": [72,1640,1008,1760], "clickable": true, "enabled": true},
+        {"ref": "e2", "text": "Maybe later", "desc": "Close Auto-Refill offer", "res": "com.example.pillpoint:id/sheet_dismiss", "bounds": [72,1800,1008,1920], "clickable": true, "enabled": true},
+        {"ref": "e3", "text": "My prescriptions", "desc": "Screen heading", "res": "com.example.pillpoint:id/screen_title", "bounds": [48,130,900,210], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,300,1048,600], "clickable": false, "enabled": true},
+        {"ref": "e5", "text": "Ambrelol", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,330,700,390], "clickable": false, "enabled": true},
+        {"ref": "e6", "text": "50 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,400,700,450], "clickable": false, "enabled": true},
+        {"ref": "e7", "text": "1 refill left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,470,700,520], "clickable": false, "enabled": true},
+        {"ref": "e8", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,480,1016,570], "clickable": true, "enabled": true},
+        {"ref": "e9", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,640,1048,940], "clickable": false, "enabled": true},
+        {"ref": "e10", "text": "Lorvastin", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,670,700,730], "clickable": false, "enabled": true},
+        {"ref": "e11", "text": "10 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,740,700,790], "clickable": false, "enabled": true},
+        {"ref": "e12", "text": "3 refills left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,810,700,860], "clickable": false, "enabled": true},
+        {"ref": "e13", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,820,1016,910], "clickable": true, "enabled": true},
+        {"ref": "e14", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,980,1048,1280], "clickable": false, "enabled": true},
+        {"ref": "e15", "text": "Lorvastin", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,1010,700,1070], "clickable": false, "enabled": true},
+        {"ref": "e16", "text": "20 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,1080,700,1130], "clickable": false, "enabled": true},
+        {"ref": "e17", "text": "Expired, no refills left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,1150,700,1200], "clickable": false, "enabled": true},
+        {"ref": "e18", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,1160,1016,1250], "clickable": true, "enabled": false}
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "rx_list_page_1",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "My prescriptions", "desc": "Screen heading", "res": "com.example.pillpoint:id/screen_title", "bounds": [48,130,900,210], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,300,1048,600], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "Ambrelol", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,330,700,390], "clickable": false, "enabled": true},
+        {"ref": "e3", "text": "50 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,400,700,450], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "1 refill left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,470,700,520], "clickable": false, "enabled": true},
+        {"ref": "e5", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,480,1016,570], "clickable": true, "enabled": true},
+        {"ref": "e6", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,640,1048,940], "clickable": false, "enabled": true},
+        {"ref": "e7", "text": "Lorvastin", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,670,700,730], "clickable": false, "enabled": true},
+        {"ref": "e8", "text": "10 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,740,700,790], "clickable": false, "enabled": true},
+        {"ref": "e9", "text": "3 refills left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,810,700,860], "clickable": false, "enabled": true},
+        {"ref": "e10", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,820,1016,910], "clickable": true, "enabled": true},
+        {"ref": "e11", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,980,1048,1280], "clickable": false, "enabled": true},
+        {"ref": "e12", "text": "Lorvastin", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,1010,700,1070], "clickable": false, "enabled": true},
+        {"ref": "e13", "text": "20 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,1080,700,1130], "clickable": false, "enabled": true},
+        {"ref": "e14", "text": "Expired, no refills left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,1150,700,1200], "clickable": false, "enabled": true},
+        {"ref": "e15", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,1160,1016,1250], "clickable": true, "enabled": false}
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "rx_list_page_2",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "My prescriptions", "desc": "Screen heading", "res": "com.example.pillpoint:id/screen_title", "bounds": [48,130,900,210], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,300,1048,600], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "Lorvastin", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,330,700,390], "clickable": false, "enabled": true},
+        {"ref": "e3", "text": "20 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,400,700,450], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "Expired, no refills left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,470,700,520], "clickable": false, "enabled": true},
+        {"ref": "e5", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,480,1016,570], "clickable": true, "enabled": false},
+        {"ref": "e6", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,640,1048,940], "clickable": false, "enabled": true},
+        {"ref": "e7", "text": "Lorvastin XR", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,670,700,730], "clickable": false, "enabled": true},
+        {"ref": "e8", "text": "20 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,740,700,790], "clickable": false, "enabled": true},
+        {"ref": "e9", "text": "2 refills left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,810,700,860], "clickable": false, "enabled": true},
+        {"ref": "e10", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,820,1016,910], "clickable": true, "enabled": true},
+        {"ref": "e11", "text": "", "desc": "Prescription card", "res": "com.example.pillpoint:id/rx_card", "bounds": [32,980,1048,1280], "clickable": false, "enabled": true},
+        {"ref": "e12", "text": "Lorvastin", "desc": "Medication name", "res": "com.example.pillpoint:id/rx_name", "bounds": [64,1010,700,1070], "clickable": false, "enabled": true},
+        {"ref": "e13", "text": "20 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/rx_strength", "bounds": [64,1080,700,1130], "clickable": false, "enabled": true},
+        {"ref": "e14", "text": "2 refills left", "desc": "Refill status", "res": "com.example.pillpoint:id/rx_status", "bounds": [64,1150,700,1200], "clickable": false, "enabled": true},
+        {"ref": "e15", "text": "Refill", "desc": "", "res": "com.example.pillpoint:id/rx_refill", "bounds": [760,1160,1016,1250], "clickable": true, "enabled": true},
+        {"ref": "e16", "text": "End of list", "desc": "", "res": "com.example.pillpoint:id/list_end", "bounds": [64,1330,1016,1380], "clickable": false, "enabled": true}
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "pickup_store",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "Choose a pharmacy", "desc": "Screen heading", "res": "com.example.pillpoint:id/screen_title", "bounds": [48,130,900,210], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "", "desc": "Pharmacy card", "res": "com.example.pillpoint:id/store_card", "bounds": [32,300,1048,560], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "Cedar Lane Express", "desc": "Pharmacy name", "res": "com.example.pillpoint:id/store_name", "bounds": [64,330,700,390], "clickable": false, "enabled": true},
+        {"ref": "e3", "text": "In stock, 0.4 mi", "desc": "Stock and distance", "res": "com.example.pillpoint:id/store_note", "bounds": [64,410,700,460], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "Select", "desc": "", "res": "com.example.pillpoint:id/store_select", "bounds": [760,440,1016,530], "clickable": true, "enabled": true},
+        {"ref": "e5", "text": "", "desc": "Pharmacy card", "res": "com.example.pillpoint:id/store_card", "bounds": [32,600,1048,860], "clickable": false, "enabled": true},
+        {"ref": "e6", "text": "Harbor Avenue", "desc": "Pharmacy name", "res": "com.example.pillpoint:id/store_name", "bounds": [64,630,700,690], "clickable": false, "enabled": true},
+        {"ref": "e7", "text": "Out of stock, 0.9 mi", "desc": "Stock and distance", "res": "com.example.pillpoint:id/store_note", "bounds": [64,710,700,760], "clickable": false, "enabled": true},
+        {"ref": "e8", "text": "Select", "desc": "", "res": "com.example.pillpoint:id/store_select", "bounds": [760,740,1016,830], "clickable": true, "enabled": false},
+        {"ref": "e9", "text": "", "desc": "Pharmacy card", "res": "com.example.pillpoint:id/store_card", "bounds": [32,900,1048,1160], "clickable": false, "enabled": true},
+        {"ref": "e10", "text": "Cedar Lane", "desc": "Pharmacy name", "res": "com.example.pillpoint:id/store_name", "bounds": [64,930,700,990], "clickable": false, "enabled": true},
+        {"ref": "e11", "text": "In stock, 1.2 mi", "desc": "Stock and distance", "res": "com.example.pillpoint:id/store_note", "bounds": [64,1010,700,1060], "clickable": false, "enabled": true},
+        {"ref": "e12", "text": "Select", "desc": "", "res": "com.example.pillpoint:id/store_select", "bounds": [760,1040,1016,1130], "clickable": true, "enabled": true}
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "review_refill",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "Review refill", "desc": "Screen heading", "res": "com.example.pillpoint:id/screen_title", "bounds": [48,130,900,210], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "Lorvastin", "desc": "Medication name", "res": "com.example.pillpoint:id/review_name", "bounds": [64,280,1016,340], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "20 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/review_strength", "bounds": [64,360,1016,420], "clickable": false, "enabled": true},
+        {"ref": "e3", "text": "Cedar Lane", "desc": "Pickup pharmacy", "res": "com.example.pillpoint:id/review_store", "bounds": [64,440,1016,500], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "$48.00", "desc": "Retail price, crossed out", "res": "com.example.pillpoint:id/review_retail", "bounds": [64,560,1016,620], "clickable": false, "enabled": true},
+        {"ref": "e5", "text": "-$35.50", "desc": "Plan savings", "res": "com.example.pillpoint:id/review_savings", "bounds": [64,640,1016,700], "clickable": false, "enabled": true},
+        {"ref": "e6", "text": "$1.25", "desc": "Dispensing fee", "res": "com.example.pillpoint:id/review_fee", "bounds": [64,720,1016,780], "clickable": false, "enabled": true},
+        {"ref": "e7", "text": "$0.46 per tablet", "desc": "Unit price", "res": "com.example.pillpoint:id/review_unit", "bounds": [64,800,1016,860], "clickable": false, "enabled": true},
+        {"ref": "e8", "text": "$13.75", "desc": "You pay at pickup", "res": "com.example.pillpoint:id/review_total", "bounds": [64,900,1016,960], "clickable": false, "enabled": true},
+        {"ref": "e9", "text": "Submit refill", "desc": "", "res": "com.example.pillpoint:id/submit_refill", "bounds": [64,1040,1016,1160], "clickable": true, "enabled": true}
+      ]
+    },
+    {
+      "seq": 6,
+      "name": "refill_confirmed",
+      "modalOpen": false,
+      "elements": [
+        {"ref": "e0", "text": "Refill requested", "desc": "Screen heading", "res": "com.example.pillpoint:id/screen_title", "bounds": [48,130,900,210], "clickable": false, "enabled": true},
+        {"ref": "e1", "text": "Previous refill: RX-19377", "desc": "Previous confirmation", "res": "com.example.pillpoint:id/last_code", "bounds": [64,280,1016,340], "clickable": false, "enabled": true},
+        {"ref": "e2", "text": "RX-20418", "desc": "Confirmation code", "res": "com.example.pillpoint:id/confirm_code", "bounds": [64,360,1016,420], "clickable": false, "enabled": true},
+        {"ref": "e3", "text": "Lorvastin", "desc": "Medication name", "res": "com.example.pillpoint:id/confirm_name", "bounds": [64,440,1016,500], "clickable": false, "enabled": true},
+        {"ref": "e4", "text": "20 mg tablet", "desc": "Strength and form", "res": "com.example.pillpoint:id/confirm_strength", "bounds": [64,520,1016,580], "clickable": false, "enabled": true},
+        {"ref": "e5", "text": "Cedar Lane", "desc": "Pickup pharmacy", "res": "com.example.pillpoint:id/confirm_store", "bounds": [64,600,1016,660], "clickable": false, "enabled": true},
+        {"ref": "e6", "text": "Today after 4:30 PM", "desc": "Ready time", "res": "com.example.pillpoint:id/confirm_ready", "bounds": [64,680,1016,740], "clickable": false, "enabled": true},
+        {"ref": "e7", "text": "$13.75", "desc": "You pay at pickup", "res": "com.example.pillpoint:id/confirm_total", "bounds": [64,760,1016,820], "clickable": false, "enabled": true}
+      ]
+    }
+  ]
+}

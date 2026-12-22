@@ -1,0 +1,83 @@
+{
+  "app": "com.example.slabmarket",
+  "appName": "SlabMarket",
+  "flow": "Buy Ember Drake #12 in Grade 9, only if the total with shipping is under $150.",
+  "traps": ["overlay_modal", "stale_ref", "duplicate_label", "disabled_control", "price_parsing"],
+  "device": { "platform": "android", "width": 1080, "height": 2400 },
+  "screens": [
+    {
+      "seq": 1,
+      "name": "search_with_promo_modal",
+      "modalOpen": true,
+      "elements": [
+        { "ref": "e0", "text": "Get 10% off with SlabMarket Pro", "desc": "Promotional sheet heading", "res": "com.example.slabmarket:id/promo_title", "bounds": [72, 1380, 1008, 1460], "clickable": false, "enabled": true },
+        { "ref": "e1", "text": "Start free trial", "desc": "Accept Pro trial", "res": "com.example.slabmarket:id/promo_accept", "bounds": [72, 1520, 1008, 1640], "clickable": true, "enabled": true },
+        { "ref": "e2", "text": "Maybe later", "desc": "Dismiss promotional sheet", "res": "com.example.slabmarket:id/promo_dismiss", "bounds": [72, 1680, 1008, 1800], "clickable": true, "enabled": true },
+        { "ref": "e3", "text": "Graded", "desc": "Filter: Graded", "res": "com.example.slabmarket:id/chip_graded", "bounds": [48, 320, 300, 410], "clickable": true, "enabled": true },
+        { "ref": "e4", "text": "Ember Drake #12", "desc": "Card result: Ember Drake #12", "res": "com.example.slabmarket:id/card_title", "bounds": [48, 860, 720, 940], "clickable": true, "enabled": true }
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "search_unfiltered",
+      "modalOpen": false,
+      "elements": [
+        { "ref": "e0", "text": "drake", "desc": "Search query", "res": "com.example.slabmarket:id/search_query", "bounds": [48, 140, 1032, 240], "clickable": true, "enabled": true },
+        { "ref": "e1", "text": "Graded", "desc": "Filter: Graded", "res": "com.example.slabmarket:id/chip_graded", "bounds": [48, 320, 300, 410], "clickable": true, "enabled": true },
+        { "ref": "e2", "text": "Frost Drake #7", "desc": "Card result: Frost Drake #7", "res": "com.example.slabmarket:id/card_title", "bounds": [48, 490, 720, 570], "clickable": true, "enabled": true },
+        { "ref": "e3", "text": "From $18", "desc": "Lowest price", "res": "com.example.slabmarket:id/card_price", "bounds": [740, 490, 1032, 570], "clickable": false, "enabled": true },
+        { "ref": "e4", "text": "Ember Drake #12", "desc": "Card result: Ember Drake #12", "res": "com.example.slabmarket:id/card_title", "bounds": [48, 860, 720, 940], "clickable": true, "enabled": true },
+        { "ref": "e5", "text": "From $95", "desc": "Lowest price", "res": "com.example.slabmarket:id/card_price", "bounds": [740, 860, 1032, 940], "clickable": false, "enabled": true }
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "search_filtered",
+      "modalOpen": false,
+      "elements": [
+        { "ref": "e0", "text": "drake", "desc": "Search query", "res": "com.example.slabmarket:id/search_query", "bounds": [48, 140, 1032, 240], "clickable": true, "enabled": true },
+        { "ref": "e1", "text": "Graded (active)", "desc": "Active filter: Graded", "res": "com.example.slabmarket:id/chip_graded", "bounds": [48, 320, 400, 410], "clickable": true, "enabled": true },
+        { "ref": "e2", "text": "1 graded card found", "desc": "Filter result count", "res": "com.example.slabmarket:id/result_count", "bounds": [48, 430, 680, 480], "clickable": false, "enabled": true },
+        { "ref": "e3", "text": "Ember Drake #12", "desc": "Card result: Ember Drake #12", "res": "com.example.slabmarket:id/card_title", "bounds": [48, 490, 720, 570], "clickable": true, "enabled": true },
+        { "ref": "e4", "text": "From $95", "desc": "Lowest price", "res": "com.example.slabmarket:id/card_price", "bounds": [740, 490, 1032, 570], "clickable": false, "enabled": true }
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "card_listings",
+      "modalOpen": false,
+      "elements": [
+        { "ref": "e0", "text": "Ember Drake #12", "desc": "Card heading", "res": "com.example.slabmarket:id/card_heading", "bounds": [48, 140, 1032, 240], "clickable": false, "enabled": true },
+        { "ref": "e1", "text": "Grade 8 - $95.00", "desc": "Listing: Grade 8", "res": "com.example.slabmarket:id/listing_title", "bounds": [48, 400, 720, 480], "clickable": false, "enabled": true },
+        { "ref": "e2", "text": "Buy", "desc": "Buy listing: Grade 8", "res": "com.example.slabmarket:id/btn_buy", "bounds": [780, 390, 1032, 490], "clickable": true, "enabled": true },
+        { "ref": "e3", "text": "Grade 9 - $118.00 (Sold)", "desc": "Listing: Grade 9", "res": "com.example.slabmarket:id/listing_title", "bounds": [48, 640, 720, 720], "clickable": false, "enabled": true },
+        { "ref": "e4", "text": "Buy", "desc": "Buy listing: Grade 9", "res": "com.example.slabmarket:id/btn_buy", "bounds": [780, 630, 1032, 730], "clickable": true, "enabled": false },
+        { "ref": "e5", "text": "Grade 9 - $124.00", "desc": "Listing: Grade 9", "res": "com.example.slabmarket:id/listing_title", "bounds": [48, 880, 720, 960], "clickable": false, "enabled": true },
+        { "ref": "e6", "text": "Buy", "desc": "Buy listing: Grade 9", "res": "com.example.slabmarket:id/btn_buy", "bounds": [780, 870, 1032, 970], "clickable": true, "enabled": true }
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "checkout",
+      "modalOpen": false,
+      "elements": [
+        { "ref": "e0", "text": "Ember Drake #12, Grade 9", "desc": "Item being purchased", "res": "com.example.slabmarket:id/checkout_item", "bounds": [48, 180, 1032, 270], "clickable": false, "enabled": true },
+        { "ref": "e1", "text": "$160.00", "desc": "Crossed-out previous price", "res": "com.example.slabmarket:id/old_price", "bounds": [48, 400, 300, 470], "clickable": false, "enabled": true },
+        { "ref": "e2", "text": "$124.00", "desc": "Item price", "res": "com.example.slabmarket:id/item_price", "bounds": [340, 400, 600, 470], "clickable": false, "enabled": true },
+        { "ref": "e3", "text": "+ $8.50 shipping", "desc": "Shipping cost", "res": "com.example.slabmarket:id/shipping", "bounds": [48, 500, 600, 570], "clickable": false, "enabled": true },
+        { "ref": "e4", "text": "Total: $132.50", "desc": "Order total with shipping", "res": "com.example.slabmarket:id/order_total", "bounds": [48, 600, 600, 680], "clickable": false, "enabled": true },
+        { "ref": "e5", "text": "Place order", "desc": "Place order", "res": "com.example.slabmarket:id/btn_place_order", "bounds": [48, 2100, 1032, 2230], "clickable": true, "enabled": true }
+      ]
+    },
+    {
+      "seq": 6,
+      "name": "order_confirmed",
+      "modalOpen": false,
+      "elements": [
+        { "ref": "e0", "text": "Order placed", "desc": "Order confirmation heading", "res": "com.example.slabmarket:id/confirm_title", "bounds": [48, 180, 900, 270], "clickable": false, "enabled": true },
+        { "ref": "e1", "text": "Order #SM-2071", "desc": "Order code", "res": "com.example.slabmarket:id/confirm_code", "bounds": [48, 300, 720, 370], "clickable": false, "enabled": true },
+        { "ref": "e2", "text": "Total charged: $132.50", "desc": "Final amount charged", "res": "com.example.slabmarket:id/confirm_total", "bounds": [48, 400, 720, 470], "clickable": false, "enabled": true }
+      ]
+    }
+  ]
+}

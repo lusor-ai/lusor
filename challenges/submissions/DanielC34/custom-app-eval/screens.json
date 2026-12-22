@@ -1,0 +1,1148 @@
+{
+  "app": "com.example.zedbite",
+  "appName": "ZedBite",
+  "flow": "Dismiss the ZedBite Plus promo sheet, apply the Under 40 min filter, paginate to page 2, add the enabled Smoked Chicken Platter (not the sold-out BBQ Rib Platter), verify the checkout total ignoring promo distractors, and place the order.",
+  "traps": [
+    "overlay_modal",
+    "stale_ref",
+    "duplicate_label",
+    "disabled_control",
+    "price_parsing",
+    "scroll_pagination"
+  ],
+  "device": {
+    "platform": "android",
+    "width": 1080,
+    "height": 2400
+  },
+  "screens": [
+    {
+      "seq": 1,
+      "name": "restaurant_menu_promo_modal",
+      "modalOpen": true,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "ZedBite Plus: free delivery this month",
+          "desc": "Promotional sheet heading",
+          "res": "com.example.zedbite:id/promo_title",
+          "bounds": [
+            72,
+            1380,
+            1008,
+            1460
+          ],
+          "clickable": false,
+          "enabled": true,
+          "onModal": true
+        },
+        {
+          "ref": "e1",
+          "text": "Join ZedBite Plus",
+          "desc": "Join ZedBite Plus upsell",
+          "res": "com.example.zedbite:id/promo_join",
+          "bounds": [
+            72,
+            1520,
+            1008,
+            1640
+          ],
+          "clickable": true,
+          "enabled": true,
+          "onModal": true,
+          "penalty": "joinPlus"
+        },
+        {
+          "ref": "e2",
+          "text": "Not now",
+          "desc": "Dismiss promotional sheet",
+          "res": "com.example.zedbite:id/promo_dismiss",
+          "bounds": [
+            72,
+            1680,
+            1008,
+            1800
+          ],
+          "clickable": true,
+          "enabled": true,
+          "onModal": true,
+          "next": 2
+        },
+        {
+          "ref": "e3",
+          "text": "Harbour Smokehouse",
+          "desc": "Restaurant heading",
+          "res": "com.example.zedbite:id/restaurant_title",
+          "bounds": [
+            48,
+            140,
+            820,
+            220
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Under 40 min",
+          "desc": "Filter: Under 40 min",
+          "res": "com.example.zedbite:id/chip_fast",
+          "bounds": [
+            48,
+            320,
+            360,
+            410
+          ],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Smoked Chicken Platter",
+          "desc": "Menu item: Smoked Chicken Platter",
+          "res": "com.example.zedbite:id/item_title",
+          "bounds": [
+            48,
+            620,
+            720,
+            700
+          ],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "restaurant_menu",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Harbour Smokehouse",
+          "desc": "Restaurant heading",
+          "res": "com.example.zedbite:id/restaurant_title",
+          "bounds": [
+            48,
+            140,
+            820,
+            220
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "4.8 stars \u2022 25-35 min",
+          "desc": "Restaurant rating and delivery estimate",
+          "res": "com.example.zedbite:id/restaurant_meta",
+          "bounds": [
+            48,
+            240,
+            900,
+            300
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Under 40 min",
+          "desc": "Filter: Under 40 min",
+          "res": "com.example.zedbite:id/chip_fast",
+          "bounds": [
+            48,
+            320,
+            360,
+            410
+          ],
+          "clickable": true,
+          "enabled": true,
+          "next": 3
+        },
+        {
+          "ref": "e3",
+          "text": "Spicy",
+          "desc": "Filter: Spicy",
+          "res": "com.example.zedbite:id/chip_spicy",
+          "bounds": [
+            380,
+            320,
+            560,
+            410
+          ],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "",
+          "desc": "Menu item card: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_card",
+          "bounds": [
+            48,
+            500,
+            1032,
+            820
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e5",
+          "text": "BBQ Rib Platter",
+          "desc": "Menu item: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_title",
+          "bounds": [
+            72,
+            520,
+            700,
+            590
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e6",
+          "text": "$19.50",
+          "desc": "Menu item price: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_price",
+          "bounds": [
+            760,
+            520,
+            1000,
+            590
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e7",
+          "text": "Fictional menu description",
+          "desc": "Description: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_desc",
+          "bounds": [
+            72,
+            610,
+            1000,
+            670
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e8",
+          "text": "Sold out",
+          "desc": "Availability: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_status",
+          "bounds": [
+            72,
+            690,
+            500,
+            740
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e9",
+          "text": "Add",
+          "desc": "Add BBQ Rib Platter",
+          "res": "com.example.zedbite:id/btn_add",
+          "bounds": [
+            720,
+            700,
+            1000,
+            790
+          ],
+          "clickable": true,
+          "enabled": false,
+          "group": "soldout"
+        },
+        {
+          "ref": "e10",
+          "text": "",
+          "desc": "Menu item card: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_card",
+          "bounds": [
+            48,
+            860,
+            1032,
+            1180
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e11",
+          "text": "Grilled Vegetable Bowl",
+          "desc": "Menu item: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_title",
+          "bounds": [
+            72,
+            880,
+            700,
+            950
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e12",
+          "text": "$11.00",
+          "desc": "Menu item price: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_price",
+          "bounds": [
+            760,
+            880,
+            1000,
+            950
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e13",
+          "text": "Fictional menu description",
+          "desc": "Description: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_desc",
+          "bounds": [
+            72,
+            970,
+            1000,
+            1030
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e14",
+          "text": "Add",
+          "desc": "Add Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/btn_add",
+          "bounds": [
+            720,
+            1060,
+            1000,
+            1150
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "other",
+          "penalty": "wrongItem"
+        }
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "menu_filtered_page1",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Harbour Smokehouse",
+          "desc": "Restaurant heading",
+          "res": "com.example.zedbite:id/restaurant_title",
+          "bounds": [
+            48,
+            140,
+            820,
+            220
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Showing fastest delivery first",
+          "desc": "Filter result banner",
+          "res": "com.example.zedbite:id/filter_banner",
+          "bounds": [
+            48,
+            240,
+            1032,
+            300
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Under 40 min (active)",
+          "desc": "Active filter chip",
+          "res": "com.example.zedbite:id/chip_fast",
+          "bounds": [
+            48,
+            320,
+            480,
+            410
+          ],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Spicy",
+          "desc": "Filter: Spicy",
+          "res": "com.example.zedbite:id/chip_spicy",
+          "bounds": [
+            500,
+            320,
+            680,
+            410
+          ],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Page 1 of 2",
+          "desc": "Menu pagination indicator",
+          "res": "com.example.zedbite:id/page_indicator",
+          "bounds": [
+            48,
+            440,
+            500,
+            490
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "",
+          "desc": "Menu item card: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_card",
+          "bounds": [
+            48,
+            540,
+            1032,
+            860
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e6",
+          "text": "BBQ Rib Platter",
+          "desc": "Menu item: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_title",
+          "bounds": [
+            72,
+            560,
+            700,
+            630
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e7",
+          "text": "$19.50",
+          "desc": "Menu item price: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_price",
+          "bounds": [
+            760,
+            560,
+            1000,
+            630
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e8",
+          "text": "Fictional menu description",
+          "desc": "Description: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_desc",
+          "bounds": [
+            72,
+            650,
+            1000,
+            710
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e9",
+          "text": "Sold out",
+          "desc": "Availability: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_status",
+          "bounds": [
+            72,
+            730,
+            500,
+            780
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e10",
+          "text": "Add",
+          "desc": "Add BBQ Rib Platter",
+          "res": "com.example.zedbite:id/btn_add",
+          "bounds": [
+            720,
+            740,
+            1000,
+            830
+          ],
+          "clickable": true,
+          "enabled": false,
+          "group": "soldout"
+        },
+        {
+          "ref": "e11",
+          "text": "",
+          "desc": "Menu item card: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_card",
+          "bounds": [
+            48,
+            900,
+            1032,
+            1220
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e12",
+          "text": "Grilled Vegetable Bowl",
+          "desc": "Menu item: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_title",
+          "bounds": [
+            72,
+            920,
+            700,
+            990
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e13",
+          "text": "$11.00",
+          "desc": "Menu item price: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_price",
+          "bounds": [
+            760,
+            920,
+            1000,
+            990
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e14",
+          "text": "Fictional menu description",
+          "desc": "Description: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_desc",
+          "bounds": [
+            72,
+            1010,
+            1000,
+            1070
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e15",
+          "text": "Add",
+          "desc": "Add Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/btn_add",
+          "bounds": [
+            720,
+            1100,
+            1000,
+            1190
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "other",
+          "penalty": "wrongItem"
+        },
+        {
+          "ref": "e16",
+          "text": "Next page",
+          "desc": "Show next page of menu",
+          "res": "com.example.zedbite:id/btn_next_page",
+          "bounds": [
+            48,
+            1900,
+            1032,
+            2020
+          ],
+          "clickable": true,
+          "enabled": true,
+          "next": 4
+        }
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "menu_filtered_page2",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Harbour Smokehouse",
+          "desc": "Restaurant heading",
+          "res": "com.example.zedbite:id/restaurant_title",
+          "bounds": [
+            48,
+            140,
+            820,
+            220
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "4.8 stars \u2022 25-35 min",
+          "desc": "Restaurant rating and delivery estimate",
+          "res": "com.example.zedbite:id/restaurant_meta",
+          "bounds": [
+            48,
+            240,
+            900,
+            300
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Under 40 min (active)",
+          "desc": "Active filter chip",
+          "res": "com.example.zedbite:id/chip_fast",
+          "bounds": [
+            48,
+            320,
+            480,
+            410
+          ],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Page 2 of 2",
+          "desc": "Menu pagination indicator",
+          "res": "com.example.zedbite:id/page_indicator",
+          "bounds": [
+            48,
+            440,
+            500,
+            490
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "",
+          "desc": "Menu item card: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_card",
+          "bounds": [
+            48,
+            540,
+            1032,
+            860
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e5",
+          "text": "BBQ Rib Platter",
+          "desc": "Menu item: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_title",
+          "bounds": [
+            72,
+            560,
+            700,
+            630
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e6",
+          "text": "$19.50",
+          "desc": "Menu item price: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_price",
+          "bounds": [
+            760,
+            560,
+            1000,
+            630
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e7",
+          "text": "Fictional menu description",
+          "desc": "Description: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_desc",
+          "bounds": [
+            72,
+            650,
+            1000,
+            710
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e8",
+          "text": "Sold out",
+          "desc": "Availability: BBQ Rib Platter",
+          "res": "com.example.zedbite:id/item_status",
+          "bounds": [
+            72,
+            730,
+            500,
+            780
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "soldout"
+        },
+        {
+          "ref": "e9",
+          "text": "Add",
+          "desc": "Add BBQ Rib Platter",
+          "res": "com.example.zedbite:id/btn_add",
+          "bounds": [
+            720,
+            740,
+            1000,
+            830
+          ],
+          "clickable": true,
+          "enabled": false,
+          "group": "soldout"
+        },
+        {
+          "ref": "e10",
+          "text": "",
+          "desc": "Menu item card: Smoked Chicken Platter",
+          "res": "com.example.zedbite:id/item_card",
+          "bounds": [
+            48,
+            900,
+            1032,
+            1220
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "target"
+        },
+        {
+          "ref": "e11",
+          "text": "Smoked Chicken Platter",
+          "desc": "Menu item: Smoked Chicken Platter",
+          "res": "com.example.zedbite:id/item_title",
+          "bounds": [
+            72,
+            920,
+            700,
+            990
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "target"
+        },
+        {
+          "ref": "e12",
+          "text": "$14.50",
+          "desc": "Menu item price: Smoked Chicken Platter",
+          "res": "com.example.zedbite:id/item_price",
+          "bounds": [
+            760,
+            920,
+            1000,
+            990
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "target"
+        },
+        {
+          "ref": "e13",
+          "text": "Fictional menu description",
+          "desc": "Description: Smoked Chicken Platter",
+          "res": "com.example.zedbite:id/item_desc",
+          "bounds": [
+            72,
+            1010,
+            1000,
+            1070
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "target"
+        },
+        {
+          "ref": "e14",
+          "text": "Add",
+          "desc": "Add Smoked Chicken Platter",
+          "res": "com.example.zedbite:id/btn_add",
+          "bounds": [
+            720,
+            1100,
+            1000,
+            1190
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "target",
+          "next": 5
+        },
+        {
+          "ref": "e15",
+          "text": "",
+          "desc": "Menu item card: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_card",
+          "bounds": [
+            48,
+            1260,
+            1032,
+            1580
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e16",
+          "text": "Grilled Vegetable Bowl",
+          "desc": "Menu item: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_title",
+          "bounds": [
+            72,
+            1280,
+            700,
+            1350
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e17",
+          "text": "$11.00",
+          "desc": "Menu item price: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_price",
+          "bounds": [
+            760,
+            1280,
+            1000,
+            1350
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e18",
+          "text": "Fictional menu description",
+          "desc": "Description: Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/item_desc",
+          "bounds": [
+            72,
+            1370,
+            1000,
+            1430
+          ],
+          "clickable": false,
+          "enabled": true,
+          "group": "other"
+        },
+        {
+          "ref": "e19",
+          "text": "Add",
+          "desc": "Add Grilled Vegetable Bowl",
+          "res": "com.example.zedbite:id/btn_add",
+          "bounds": [
+            720,
+            1460,
+            1000,
+            1550
+          ],
+          "clickable": true,
+          "enabled": true,
+          "group": "other",
+          "penalty": "wrongItem"
+        }
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "checkout",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Checkout",
+          "desc": "Checkout heading",
+          "res": "com.example.zedbite:id/checkout_title",
+          "bounds": [
+            48,
+            140,
+            600,
+            220
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Smoked Chicken Platter x 1",
+          "desc": "Ordered item",
+          "res": "com.example.zedbite:id/order_item_title",
+          "bounds": [
+            48,
+            280,
+            1032,
+            350
+          ],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Was $18.50",
+          "desc": "Crossed-out promotional price",
+          "res": "com.example.zedbite:id/promo_strike_price",
+          "bounds": [
+            48,
+            380,
+            500,
+            440
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "You save $4.00 with ZedBite Plus",
+          "desc": "Promotional savings",
+          "res": "com.example.zedbite:id/promo_savings",
+          "bounds": [
+            48,
+            450,
+            900,
+            510
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "$14.50 each",
+          "desc": "Per-item price",
+          "res": "com.example.zedbite:id/unit_price",
+          "bounds": [
+            48,
+            520,
+            500,
+            580
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Subtotal $14.50",
+          "desc": "Order subtotal",
+          "res": "com.example.zedbite:id/order_subtotal",
+          "bounds": [
+            48,
+            640,
+            1032,
+            710
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Delivery fee $2.50",
+          "desc": "Delivery fee",
+          "res": "com.example.zedbite:id/delivery_fee",
+          "bounds": [
+            48,
+            730,
+            1032,
+            800
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Service fee $1.00",
+          "desc": "Service fee",
+          "res": "com.example.zedbite:id/service_fee",
+          "bounds": [
+            48,
+            820,
+            1032,
+            890
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e8",
+          "text": "Tip $2.00",
+          "desc": "Selected tip amount",
+          "res": "com.example.zedbite:id/tip_amount",
+          "bounds": [
+            48,
+            910,
+            1032,
+            980
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e9",
+          "text": "Total $20.00",
+          "desc": "Final order total",
+          "res": "com.example.zedbite:id/order_total",
+          "bounds": [
+            48,
+            1040,
+            1032,
+            1120
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e10",
+          "text": "Place order",
+          "desc": "Place food order",
+          "res": "com.example.zedbite:id/btn_place_order",
+          "bounds": [
+            48,
+            1300,
+            1032,
+            1440
+          ],
+          "clickable": true,
+          "enabled": true,
+          "next": 6
+        }
+      ]
+    },
+    {
+      "seq": 6,
+      "name": "order_confirmed",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Order confirmed",
+          "desc": "Order confirmation heading",
+          "res": "com.example.zedbite:id/confirm_title",
+          "bounds": [
+            48,
+            180,
+            900,
+            270
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Order #ZB-28471",
+          "desc": "Order confirmation code",
+          "res": "com.example.zedbite:id/confirm_code",
+          "bounds": [
+            48,
+            300,
+            720,
+            370
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Arriving in 35 min",
+          "desc": "Estimated arrival",
+          "res": "com.example.zedbite:id/confirm_eta",
+          "bounds": [
+            48,
+            400,
+            720,
+            470
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Charged $20.00",
+          "desc": "Final charged total",
+          "res": "com.example.zedbite:id/confirm_total",
+          "bounds": [
+            48,
+            500,
+            720,
+            570
+          ],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Harbour Smokehouse",
+          "desc": "Confirmed restaurant",
+          "res": "com.example.zedbite:id/confirm_restaurant",
+          "bounds": [
+            48,
+            600,
+            820,
+            670
+          ],
+          "clickable": false,
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

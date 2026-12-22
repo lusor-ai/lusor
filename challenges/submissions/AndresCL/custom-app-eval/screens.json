@@ -1,0 +1,296 @@
+{
+  "app": "com.example.deskpulse",
+  "appName": "DeskPulse",
+  "flow": "Dismiss a monthly pass promo modal, select Focus Pod B among duplicate Select buttons while avoiding disabled Focus Pod A, choose 2 hours, verify total due against budget, and confirm booking.",
+  "traps": [
+    "overlay_modal",
+    "disabled_control",
+    "duplicate_label",
+    "price_parsing"
+  ],
+  "device": {
+    "platform": "android",
+    "width": 1080,
+    "height": 2400
+  },
+  "screens": [
+    {
+      "seq": 1,
+      "name": "home_with_promo_modal",
+      "modalOpen": true,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Upgrade to Monthly Pass",
+          "desc": "Promotional modal heading",
+          "res": "com.example.deskpulse:id/promo_title",
+          "bounds": [72, 1320, 1008, 1400],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Start free trial",
+          "desc": "Accept monthly pass promotion",
+          "res": "com.example.deskpulse:id/promo_accept",
+          "bounds": [72, 1460, 1008, 1580],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Not now",
+          "desc": "Dismiss promotional modal",
+          "res": "com.example.deskpulse:id/promo_dismiss",
+          "bounds": [72, 1620, 1008, 1740],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Focus Pod B",
+          "desc": "Workspace: Focus Pod B",
+          "res": "com.example.deskpulse:id/room_title_b",
+          "bounds": [48, 420, 720, 500],
+          "clickable": false,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "workspace_list",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Available Workspaces",
+          "desc": "Screen heading",
+          "res": "com.example.deskpulse:id/list_heading",
+          "bounds": [48, 140, 820, 220],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Focus Pod A (Maintenance)",
+          "desc": "Workspace: Focus Pod A",
+          "res": "com.example.deskpulse:id/room_title_a",
+          "bounds": [48, 300, 720, 380],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Select",
+          "desc": "Select Focus Pod A",
+          "res": "com.example.deskpulse:id/select_focus_pod_a",
+          "bounds": [760, 290, 1032, 390],
+          "clickable": true,
+          "enabled": false
+        },
+        {
+          "ref": "e3",
+          "text": "Focus Pod B",
+          "desc": "Workspace: Focus Pod B",
+          "res": "com.example.deskpulse:id/room_title_b",
+          "bounds": [48, 480, 720, 560],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Select",
+          "desc": "Select Focus Pod B",
+          "res": "com.example.deskpulse:id/select_focus_pod_b",
+          "bounds": [760, 470, 1032, 570],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Meeting Room C",
+          "desc": "Workspace: Meeting Room C",
+          "res": "com.example.deskpulse:id/room_title_c",
+          "bounds": [48, 660, 720, 740],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Select",
+          "desc": "Select Meeting Room C",
+          "res": "com.example.deskpulse:id/select_meeting_room_c",
+          "bounds": [760, 650, 1032, 750],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "duration_picker",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Focus Pod B",
+          "desc": "Selected workspace",
+          "res": "com.example.deskpulse:id/selected_room",
+          "bounds": [48, 140, 820, 220],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "1 hour",
+          "desc": "Duration option: 1 hour",
+          "res": "com.example.deskpulse:id/duration_1h",
+          "bounds": [48, 320, 340, 420],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "2 hours",
+          "desc": "Duration option: 2 hours",
+          "res": "com.example.deskpulse:id/duration_2h",
+          "bounds": [370, 320, 662, 420],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "4 hours",
+          "desc": "Duration option: 4 hours",
+          "res": "com.example.deskpulse:id/duration_4h",
+          "bounds": [692, 320, 984, 420],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "booking_review",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Review Booking",
+          "desc": "Review heading",
+          "res": "com.example.deskpulse:id/review_heading",
+          "bounds": [48, 140, 820, 220],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "$25.00/hr",
+          "desc": "Hourly rate",
+          "res": "com.example.deskpulse:id/hourly_rate",
+          "bounds": [48, 280, 400, 340],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Was $50.00",
+          "desc": "Original price before discount",
+          "res": "com.example.deskpulse:id/original_price",
+          "bounds": [48, 360, 400, 420],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Member discount -$10.00",
+          "desc": "Promotional discount",
+          "res": "com.example.deskpulse:id/discount_amount",
+          "bounds": [48, 440, 600, 500],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Service fee $4.00",
+          "desc": "Platform service fee",
+          "res": "com.example.deskpulse:id/service_fee",
+          "bounds": [48, 520, 600, 580],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Total due: $44.00",
+          "desc": "Final total amount due",
+          "res": "com.example.deskpulse:id/total_due",
+          "bounds": [48, 620, 600, 700],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Confirm booking",
+          "desc": "Confirm and pay for booking",
+          "res": "com.example.deskpulse:id/confirm_booking",
+          "bounds": [48, 1980, 1032, 2100],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "booking_confirmed",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Booking Confirmed",
+          "desc": "Confirmation heading",
+          "res": "com.example.deskpulse:id/confirm_heading",
+          "bounds": [48, 140, 820, 220],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Focus Pod B",
+          "desc": "Confirmed workspace name",
+          "res": "com.example.deskpulse:id/confirmed_room",
+          "bounds": [48, 280, 720, 340],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "2 hours",
+          "desc": "Confirmed duration",
+          "res": "com.example.deskpulse:id/confirmed_duration",
+          "bounds": [48, 360, 720, 420],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Total paid: $44.00",
+          "desc": "Total amount paid",
+          "res": "com.example.deskpulse:id/confirmed_total",
+          "bounds": [48, 440, 720, 500],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Code: DP-8492",
+          "desc": "Booking confirmation code",
+          "res": "com.example.deskpulse:id/confirmation_code",
+          "bounds": [48, 520, 720, 580],
+          "clickable": false,
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,530 @@
+{
+  "app": "com.example.roadnest",
+  "appName": "RoadNest",
+  "flow": "Dismiss a RoadNest Plus upsell sheet, apply the Free cancellation filter, page to the Compact Hybrid listing, select the enabled option among duplicate Select buttons, parse the true 3-day base rate, taxes, and total from checkout distractors, and confirm the rental.",
+  "traps": [
+    "overlay_modal",
+    "stale_ref",
+    "scroll_pagination",
+    "duplicate_label",
+    "disabled_control",
+    "price_parsing"
+  ],
+  "device": {
+    "platform": "android",
+    "width": 1080,
+    "height": 2400
+  },
+  "screens": [
+    {
+      "seq": 1,
+      "name": "home_with_plus_modal",
+      "modalOpen": true,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "RoadNest Plus",
+          "desc": "Promotional sheet heading",
+          "res": "com.example.roadnest:id/plus_title",
+          "bounds": [72, 1320, 1008, 1400],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Save 15% on every rental",
+          "desc": "Promotion details",
+          "res": "com.example.roadnest:id/plus_subtitle",
+          "bounds": [72, 1420, 1008, 1490],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Try Plus free for 30 days",
+          "desc": "Accept RoadNest Plus upsell",
+          "res": "com.example.roadnest:id/plus_accept",
+          "bounds": [72, 1540, 1008, 1650],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Not now",
+          "desc": "Dismiss promotional sheet",
+          "res": "com.example.roadnest:id/plus_dismiss",
+          "bounds": [72, 1680, 1008, 1790],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Harbor City",
+          "desc": "Pickup location",
+          "res": "com.example.roadnest:id/search_location",
+          "bounds": [48, 260, 720, 330],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Free cancellation",
+          "desc": "Filter: Free cancellation",
+          "res": "com.example.roadnest:id/chip_free_cancel",
+          "bounds": [48, 380, 420, 460],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Search cars",
+          "desc": "Search rentals",
+          "res": "com.example.roadnest:id/btn_search",
+          "bounds": [48, 520, 1032, 620],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "results_unfiltered",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Harbor City · 3 days",
+          "desc": "Trip summary",
+          "res": "com.example.roadnest:id/trip_summary",
+          "bounds": [48, 140, 900, 210],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Free cancellation",
+          "desc": "Filter: Free cancellation",
+          "res": "com.example.roadnest:id/chip_free_cancel",
+          "bounds": [48, 260, 400, 340],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Electric only",
+          "desc": "Filter: Electric only",
+          "res": "com.example.roadnest:id/chip_electric",
+          "bounds": [420, 260, 760, 340],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Cobalt Hatch",
+          "desc": "Car: Cobalt Hatch",
+          "res": "com.example.roadnest:id/listing_title",
+          "bounds": [48, 430, 700, 500],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "$44/day",
+          "desc": "Cobalt Hatch daily rate",
+          "res": "com.example.roadnest:id/listing_price",
+          "bounds": [720, 430, 1032, 500],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Select",
+          "desc": "Select Cobalt Hatch",
+          "res": "com.example.roadnest:id/btn_select",
+          "bounds": [760, 520, 1032, 590],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Trailhead SUV",
+          "desc": "Car: Trailhead SUV",
+          "res": "com.example.roadnest:id/listing_title",
+          "bounds": [48, 650, 700, 720],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "$71/day",
+          "desc": "Trailhead SUV daily rate",
+          "res": "com.example.roadnest:id/listing_price",
+          "bounds": [720, 650, 1032, 720],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e8",
+          "text": "Select",
+          "desc": "Select Trailhead SUV",
+          "res": "com.example.roadnest:id/btn_select",
+          "bounds": [760, 740, 1032, 810],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e9",
+          "text": "Next",
+          "desc": "Next page of results",
+          "res": "com.example.roadnest:id/btn_next",
+          "bounds": [760, 1900, 1032, 1990],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "results_filtered_page1",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Harbor City · 3 days",
+          "desc": "Trip summary",
+          "res": "com.example.roadnest:id/trip_summary",
+          "bounds": [48, 140, 900, 210],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Free cancellation (active)",
+          "desc": "Active filter: Free cancellation",
+          "res": "com.example.roadnest:id/chip_free_cancel",
+          "bounds": [48, 260, 440, 340],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Showing 1-1 of 2 free-cancellation cars",
+          "desc": "Filtered result count",
+          "res": "com.example.roadnest:id/result_count",
+          "bounds": [48, 360, 900, 420],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Electric only",
+          "desc": "Filter: Electric only",
+          "res": "com.example.roadnest:id/chip_electric",
+          "bounds": [460, 260, 800, 340],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Cobalt Hatch",
+          "desc": "Car: Cobalt Hatch",
+          "res": "com.example.roadnest:id/listing_title",
+          "bounds": [48, 500, 700, 570],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "$44/day",
+          "desc": "Cobalt Hatch daily rate",
+          "res": "com.example.roadnest:id/listing_price",
+          "bounds": [720, 500, 1032, 570],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Select",
+          "desc": "Select Cobalt Hatch",
+          "res": "com.example.roadnest:id/btn_select",
+          "bounds": [760, 600, 1032, 670],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Next",
+          "desc": "Next page of results",
+          "res": "com.example.roadnest:id/btn_next",
+          "bounds": [760, 1900, 1032, 1990],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "results_page2",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Harbor City · 3 days",
+          "desc": "Trip summary",
+          "res": "com.example.roadnest:id/trip_summary",
+          "bounds": [48, 140, 900, 210],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Free cancellation (active)",
+          "desc": "Active filter: Free cancellation",
+          "res": "com.example.roadnest:id/chip_free_cancel",
+          "bounds": [48, 260, 440, 340],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Showing 2-2 of 2 free-cancellation cars",
+          "desc": "Filtered result count",
+          "res": "com.example.roadnest:id/result_count",
+          "bounds": [48, 360, 900, 420],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Page 2 of 2",
+          "desc": "Results page indicator",
+          "res": "com.example.roadnest:id/page_indicator",
+          "bounds": [48, 440, 500, 500],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Trailhead SUV",
+          "desc": "Car: Trailhead SUV",
+          "res": "com.example.roadnest:id/listing_title",
+          "bounds": [48, 580, 700, 650],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Sold out",
+          "desc": "Trailhead SUV availability",
+          "res": "com.example.roadnest:id/listing_badge",
+          "bounds": [720, 580, 1032, 650],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "$71/day",
+          "desc": "Trailhead SUV daily rate",
+          "res": "com.example.roadnest:id/listing_price",
+          "bounds": [720, 660, 1032, 720],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Select",
+          "desc": "Select Trailhead SUV",
+          "res": "com.example.roadnest:id/btn_select",
+          "bounds": [760, 750, 1032, 820],
+          "clickable": true,
+          "enabled": false
+        },
+        {
+          "ref": "e8",
+          "text": "Compact Hybrid",
+          "desc": "Car: Compact Hybrid",
+          "res": "com.example.roadnest:id/listing_title",
+          "bounds": [48, 950, 700, 1020],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e9",
+          "text": "Free cancellation",
+          "desc": "Compact Hybrid perk",
+          "res": "com.example.roadnest:id/listing_badge",
+          "bounds": [720, 950, 1032, 1020],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e10",
+          "text": "$58/day",
+          "desc": "Compact Hybrid daily rate",
+          "res": "com.example.roadnest:id/listing_price",
+          "bounds": [720, 1030, 1032, 1090],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e11",
+          "text": "Select",
+          "desc": "Select Compact Hybrid",
+          "res": "com.example.roadnest:id/btn_select",
+          "bounds": [760, 1120, 1032, 1190],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e12",
+          "text": "Previous",
+          "desc": "Previous page of results",
+          "res": "com.example.roadnest:id/btn_prev",
+          "bounds": [48, 1900, 320, 1990],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "checkout",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Review & reserve",
+          "desc": "Checkout heading",
+          "res": "com.example.roadnest:id/checkout_title",
+          "bounds": [48, 130, 800, 210],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Compact Hybrid",
+          "desc": "Selected car",
+          "res": "com.example.roadnest:id/checkout_car",
+          "bounds": [48, 260, 800, 330],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Harbor City · 3 days",
+          "desc": "Trip summary",
+          "res": "com.example.roadnest:id/checkout_trip",
+          "bounds": [48, 350, 800, 410],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "3 days × $58/day",
+          "desc": "Daily rate breakdown",
+          "res": "com.example.roadnest:id/price_rate",
+          "bounds": [48, 520, 900, 580],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Base rate $174",
+          "desc": "Base rate for 3 days",
+          "res": "com.example.roadnest:id/price_base",
+          "bounds": [48, 600, 900, 660],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Taxes & fees + $31",
+          "desc": "Taxes and fees",
+          "res": "com.example.roadnest:id/price_taxes",
+          "bounds": [48, 680, 900, 740],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Was $229",
+          "desc": "Crossed-out original price",
+          "res": "com.example.roadnest:id/price_was",
+          "bounds": [48, 760, 900, 820],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Add damage protection $19/day",
+          "desc": "Optional damage protection toggle",
+          "res": "com.example.roadnest:id/addon_protection",
+          "bounds": [48, 900, 1000, 980],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e8",
+          "text": "Total due $205",
+          "desc": "Total due today",
+          "res": "com.example.roadnest:id/price_total",
+          "bounds": [48, 1100, 900, 1180],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e9",
+          "text": "Confirm & pay",
+          "desc": "Confirm reservation",
+          "res": "com.example.roadnest:id/btn_confirm",
+          "bounds": [48, 2040, 1032, 2160],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 6,
+      "name": "confirmation",
+      "modalOpen": false,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Reservation confirmed",
+          "desc": "Confirmation heading",
+          "res": "com.example.roadnest:id/confirm_title",
+          "bounds": [48, 160, 900, 240],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Confirmation RN-48213",
+          "desc": "Reservation confirmation code",
+          "res": "com.example.roadnest:id/confirm_code",
+          "bounds": [48, 300, 900, 380],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Compact Hybrid · Harbor City",
+          "desc": "Reserved car summary",
+          "res": "com.example.roadnest:id/confirm_summary",
+          "bounds": [48, 420, 900, 490],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Total charged $205",
+          "desc": "Charged total",
+          "res": "com.example.roadnest:id/confirm_total",
+          "bounds": [48, 540, 900, 610],
+          "clickable": false,
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

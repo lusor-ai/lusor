@@ -21,7 +21,7 @@
           "text": "Free $50 GPU credit on first cluster",
           "desc": "Promotional sheet heading",
           "res": "com.example.cloudgpu:id/promo_title",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         },
@@ -30,7 +30,7 @@
           "text": "Claim credit",
           "desc": "Accept promotional credit",
           "res": "com.example.cloudgpu:id/promo_accept",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": true,
           "enabled": true
         },
@@ -39,7 +39,7 @@
           "text": "No thanks",
           "desc": "Dismiss promotional sheet",
           "res": "com.example.cloudgpu:id/promo_dismiss",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": true,
           "enabled": true
         },
@@ -48,7 +48,7 @@
           "text": "H100-80GB",
           "desc": "Filter chip H100-80GB",
           "res": "com.example.cloudgpu:id/chip_h100",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": true,
           "enabled": true
         },
@@ -57,7 +57,7 @@
           "text": "A100 Spot Node",
           "desc": "GPU instance card title",
           "res": "com.example.cloudgpu:id/node_title",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": true,
           "enabled": true
         }
@@ -73,7 +73,7 @@
           "text": "CloudGPU Instances",
           "desc": "Catalog screen heading",
           "res": "com.example.cloudgpu:id/catalog_title",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         },
@@ -82,7 +82,7 @@
           "text": "H100-80GB",
           "desc": "Filter chip H100-80GB",
           "res": "com.example.cloudgpu:id/chip_h100",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": true,
           "enabled": true
         },
@@ -91,7 +91,7 @@
           "text": "Showing 1 H100 node",
           "desc": "Filter result count",
           "res": "com.example.cloudgpu:id/result_count",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         },
@@ -100,7 +100,7 @@
           "text": "H100-80GB",
           "desc": "GPU instance card title",
           "res": "com.example.cloudgpu:id/node_title",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": true,
           "enabled": true
         },
@@ -109,7 +109,7 @@
           "text": "$2.45/hr",
           "desc": "Hourly compute rate",
           "res": "com.example.cloudgpu:id/node_price",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         }
@@ -125,7 +125,7 @@
           "text": "CloudGPU Instances",
           "desc": "Catalog screen heading",
           "res": "com.example.cloudgpu:id/catalog_title",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         },
@@ -134,7 +134,7 @@
           "text": "H100-80GB (active)",
           "desc": "Active filter chip",
           "res": "com.example.cloudgpu:id/chip_h100",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": true,
           "enabled": true
         },
@@ -143,7 +143,7 @@
           "text": "Showing 1 H100 node",
           "desc": "Filter result count",
           "res": "com.example.cloudgpu:id/result_count",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         },
@@ -152,7 +152,7 @@
           "text": "H100-80GB",
           "desc": "GPU instance card title",
           "res": "com.example.cloudgpu:id/node_title",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": true,
           "enabled": true
         },
@@ -161,7 +161,7 @@
           "text": "$2.45/hr",
           "desc": "Hourly compute rate",
           "res": "com.example.cloudgpu:id/node_price",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         }
@@ -177,7 +177,7 @@
           "text": "Cluster provisioned",
           "desc": "Provision confirmation heading",
           "res": "com.example.cloudgpu:id/confirm_title",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         },
@@ -186,7 +186,7 @@
           "text": "Cluster GPU-9041",
           "desc": "Provisioned cluster identifier",
           "res": "com.example.cloudgpu:id/confirm_code",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         },
@@ -195,7 +195,7 @@
           "text": "Rate: $2.45/hr",
           "desc": "Confirmed hourly rate",
           "res": "com.example.cloudgpu:id/confirm_total",
-          "bounds":,
+          "bounds": [48, 120, 960, 220],
           "clickable": false,
           "enabled": true
         }

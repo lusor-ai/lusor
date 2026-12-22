@@ -1,0 +1,912 @@
+{
+  "app": "com.example.northline",
+  "appName": "Northline",
+  "flow": "Dismiss a service alert, find a step-free departure that arrives by 6:30 PM, re-decide when live times change, and buy the fare.",
+  "traps": [
+    "overlay_modal",
+    "scroll_pagination",
+    "stale_ref",
+    "duplicate_label",
+    "disabled_control",
+    "price_parsing"
+  ],
+  "device": {
+    "platform": "android",
+    "width": 1080,
+    "height": 2400
+  },
+  "screens": [
+    {
+      "seq": 1,
+      "name": "departures_with_service_alert",
+      "modalOpen": true,
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Service alert: Line 2 diversion",
+          "desc": "Service alert sheet",
+          "res": "com.example.northline:id/alert_title",
+          "bounds": [72, 1380, 1008, 1460],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "View detour",
+          "desc": "Open detour details",
+          "res": "com.example.northline:id/alert_details",
+          "bounds": [72, 1520, 1008, 1640],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Dismiss",
+          "desc": "Dismiss service alert",
+          "res": "com.example.northline:id/alert_dismiss",
+          "bounds": [72, 1680, 1008, 1800],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Maple Mall to Harbour Terminal",
+          "desc": "Trip",
+          "res": "com.example.northline:id/trip_title",
+          "bounds": [40, 120, 1040, 190],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "",
+          "desc": "Line 2 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 260, 1040, 560],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Line 2",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 280, 600, 330],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Departs 5:42 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 340, 500, 390],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Arrives 6:10 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 340, 1000, 390],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e8",
+          "text": "Step-free",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 410, 600, 460],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e9",
+          "text": "Cancelled",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 480, 600, 530],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e10",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 440, 1000, 530],
+          "clickable": true,
+          "enabled": false
+        },
+        {
+          "ref": "e11",
+          "text": "",
+          "desc": "Bus 40 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 600, 1040, 900],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e12",
+          "text": "Bus 40",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 620, 600, 670],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e13",
+          "text": "Departs 5:50 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 680, 500, 730],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e14",
+          "text": "Arrives 6:41 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 680, 1000, 730],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e15",
+          "text": "Step-free",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 750, 600, 800],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e16",
+          "text": "On time",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 820, 600, 870],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e17",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 780, 1000, 870],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e18",
+          "text": "Later departures",
+          "desc": "Next page",
+          "res": "com.example.northline:id/later_departures",
+          "bounds": [40, 2200, 1040, 2300],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "name": "departures_page_1",
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Maple Mall to Harbour Terminal",
+          "desc": "Trip",
+          "res": "com.example.northline:id/trip_title",
+          "bounds": [40, 120, 1040, 190],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "",
+          "desc": "Line 2 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 260, 1040, 560],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Line 2",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 280, 600, 330],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Departs 5:42 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 340, 500, 390],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Arrives 6:10 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 340, 1000, 390],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Step-free",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 410, 600, 460],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Cancelled",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 480, 600, 530],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 440, 1000, 530],
+          "clickable": true,
+          "enabled": false
+        },
+        {
+          "ref": "e8",
+          "text": "",
+          "desc": "Bus 40 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 600, 1040, 900],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e9",
+          "text": "Bus 40",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 620, 600, 670],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e10",
+          "text": "Departs 5:50 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 680, 500, 730],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e11",
+          "text": "Arrives 6:41 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 680, 1000, 730],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e12",
+          "text": "Step-free",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 750, 600, 800],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e13",
+          "text": "On time",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 820, 600, 870],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e14",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 780, 1000, 870],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e15",
+          "text": "Later departures",
+          "desc": "Next page",
+          "res": "com.example.northline:id/later_departures",
+          "bounds": [40, 2200, 1040, 2300],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 3,
+      "name": "departures_page_2",
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Maple Mall to Harbour Terminal",
+          "desc": "Trip",
+          "res": "com.example.northline:id/trip_title",
+          "bounds": [40, 120, 1040, 190],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "",
+          "desc": "Express 9 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 260, 1040, 560],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Express 9",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 280, 600, 330],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Departs 5:58 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 340, 500, 390],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Arrives 6:21 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 340, 1000, 390],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Step-free",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 410, 600, 460],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "On time",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 480, 600, 530],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 440, 1000, 530],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e8",
+          "text": "",
+          "desc": "Line 2 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 600, 1040, 900],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e9",
+          "text": "Line 2",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 620, 600, 670],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e10",
+          "text": "Departs 6:02 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 680, 500, 730],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e11",
+          "text": "Arrives 6:17 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 680, 1000, 730],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e12",
+          "text": "Stairs only",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 750, 600, 800],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e13",
+          "text": "On time",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 820, 600, 870],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e14",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 780, 1000, 870],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e15",
+          "text": "",
+          "desc": "Bus 40 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 940, 1040, 1240],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e16",
+          "text": "Bus 40",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 960, 600, 1010],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e17",
+          "text": "Departs 6:05 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 1020, 500, 1070],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e18",
+          "text": "Arrives 6:24 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 1020, 1000, 1070],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e19",
+          "text": "Step-free",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 1090, 600, 1140],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e20",
+          "text": "On time",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 1160, 600, 1210],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e21",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 1120, 1000, 1210],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e22",
+          "text": "Later departures",
+          "desc": "Next page",
+          "res": "com.example.northline:id/later_departures",
+          "bounds": [40, 2200, 1040, 2300],
+          "clickable": true,
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "seq": 4,
+      "name": "departures_page_2_live_refresh",
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Times updated just now",
+          "desc": "Live refresh notice",
+          "res": "com.example.northline:id/refresh_notice",
+          "bounds": [40, 60, 1040, 110],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Maple Mall to Harbour Terminal",
+          "desc": "Trip",
+          "res": "com.example.northline:id/trip_title",
+          "bounds": [40, 120, 1040, 190],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "",
+          "desc": "Express 9 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 260, 1040, 560],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Express 9",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 280, 600, 330],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Departs 5:58 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 340, 500, 390],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Arrives 6:36 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 340, 1000, 390],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Step-free",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 410, 600, 460],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Delayed 15 min",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 480, 600, 530],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e8",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 440, 1000, 530],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e9",
+          "text": "",
+          "desc": "Line 2 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 600, 1040, 900],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e10",
+          "text": "Line 2",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 620, 600, 670],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e11",
+          "text": "Departs 6:02 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 680, 500, 730],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e12",
+          "text": "Arrives 6:17 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 680, 1000, 730],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e13",
+          "text": "Stairs only",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 750, 600, 800],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e14",
+          "text": "On time",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 820, 600, 870],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e15",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 780, 1000, 870],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e16",
+          "text": "",
+          "desc": "Bus 40 departure",
+          "res": "com.example.northline:id/departure_card",
+          "bounds": [40, 940, 1040, 1240],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e17",
+          "text": "Bus 40",
+          "desc": "Line",
+          "res": "com.example.northline:id/line_name",
+          "bounds": [72, 960, 600, 1010],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e18",
+          "text": "Departs 6:05 PM",
+          "desc": "Departure time",
+          "res": "com.example.northline:id/departs",
+          "bounds": [72, 1020, 500, 1070],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e19",
+          "text": "Arrives 6:24 PM",
+          "desc": "Arrival time",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 1020, 1000, 1070],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e20",
+          "text": "Step-free",
+          "desc": "Station access",
+          "res": "com.example.northline:id/access",
+          "bounds": [72, 1090, 600, 1140],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e21",
+          "text": "On time",
+          "desc": "Live status",
+          "res": "com.example.northline:id/status",
+          "bounds": [72, 1160, 600, 1210],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e22",
+          "text": "Select",
+          "desc": "Select departure",
+          "res": "com.example.northline:id/select",
+          "bounds": [760, 1120, 1000, 1210],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e23",
+          "text": "Later departures",
+          "desc": "Next page",
+          "res": "com.example.northline:id/later_departures",
+          "bounds": [40, 2200, 1040, 2300],
+          "clickable": true,
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "seq": 5,
+      "name": "fare_review",
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Review trip",
+          "desc": "Heading",
+          "res": "com.example.northline:id/review_title",
+          "bounds": [40, 120, 1040, 190],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Departs 6:05 PM",
+          "desc": "Selected departure",
+          "res": "com.example.northline:id/departs",
+          "bounds": [40, 240, 500, 300],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Arrives 6:24 PM",
+          "desc": "Selected arrival",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 240, 1040, 300],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Day pass $13.50, was $16.00",
+          "desc": "Upgrade offer",
+          "res": "com.example.northline:id/day_pass_offer",
+          "bounds": [40, 360, 1040, 460],
+          "clickable": true,
+          "enabled": true
+        },
+        {
+          "ref": "e4",
+          "text": "Adult single $3.35",
+          "desc": "Base fare",
+          "res": "com.example.northline:id/base_fare",
+          "bounds": [40, 540, 1040, 600],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e5",
+          "text": "Transfer credit -$1.10",
+          "desc": "Transfer credit",
+          "res": "com.example.northline:id/transfer_credit",
+          "bounds": [40, 620, 1040, 680],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e6",
+          "text": "Booking fee $0.20",
+          "desc": "Booking fee",
+          "res": "com.example.northline:id/booking_fee",
+          "bounds": [40, 700, 1040, 760],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e7",
+          "text": "Total due $2.45",
+          "desc": "Total due",
+          "res": "com.example.northline:id/total_due",
+          "bounds": [40, 820, 1040, 900],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e8",
+          "text": "Pay fare",
+          "desc": "Pay and issue ticket",
+          "res": "com.example.northline:id/pay",
+          "bounds": [40, 2160, 1040, 2290],
+          "clickable": true,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "seq": 6,
+      "name": "ticket_active",
+      "elements": [
+        {
+          "ref": "e0",
+          "text": "Ticket active",
+          "desc": "Ticket status",
+          "res": "com.example.northline:id/ticket_status",
+          "bounds": [40, 240, 1040, 320],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e1",
+          "text": "Departs 6:05 PM",
+          "desc": "Ticket departure",
+          "res": "com.example.northline:id/departs",
+          "bounds": [40, 360, 500, 420],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e2",
+          "text": "Arrives 6:24 PM",
+          "desc": "Ticket arrival",
+          "res": "com.example.northline:id/arrives",
+          "bounds": [520, 360, 1040, 420],
+          "clickable": false,
+          "enabled": true
+        },
+        {
+          "ref": "e3",
+          "text": "Ticket NL-40718",
+          "desc": "Ticket code",
+          "res": "com.example.northline:id/ticket_code",
+          "bounds": [40, 480, 1040, 560],
+          "clickable": false,
+          "enabled": true
+        }
+      ]
+    }
+  ]
+}

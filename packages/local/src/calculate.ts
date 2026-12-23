@@ -89,7 +89,11 @@ function formatCalculation(r: CodemodeResult): { ok: boolean; text: string } {
   const text = lines.join("\n");
   if (text.length <= CALC_MAX_CHARS) return { ok: r.ok, text };
   const mark = `\n(result cut at ${CALC_MAX_CHARS} characters)`;
-  return { ok: r.ok, text: `${text.slice(0, CALC_MAX_CHARS - mark.length)}${mark}` };
+  let end = CALC_MAX_CHARS - mark.length;
+  // Never end on the first half of a surrogate pair: that leaves a broken character (an emoji, CJK extension) before the mark.
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--;
+  return { ok: r.ok, text: `${text.slice(0, end)}${mark}` };
 }
 
 export function createCalculator(opts: { now?: () => number; admission?: WorkerAdmission } = {}) {

@@ -55,12 +55,35 @@ function calculatePrelude(c: DeviceClock | undefined): string {
 
 const PAIRS = [["{", "}"], ["(", ")"], ["[", "]"]] as const;
 
+// A `/` after one of these (or a keyword such as `return`) starts a regex literal; after a value it is a division.
+const REGEX_AFTER_CHAR = /[(,=:[!&|?{;+\-*%<>~^]/;
+const REGEX_AFTER_WORD = /(?:^|[^\w$])(?:return|typeof|case|do|else|in|of|new|delete|void|throw|yield|await)$/;
+
+function regexCanStart(code: string, at: number): boolean {
+  let j = at - 1;
+  while (j >= 0 && /\s/.test(code[j]!)) j--;
+  if (j < 0) return true;
+  return REGEX_AFTER_CHAR.test(code[j]!) || REGEX_AFTER_WORD.test(code.slice(Math.max(0, j - 10), j + 1));
+}
+
 function bracketHint(code: string): string {
   const n: Record<string, number> = {};
   for (let i = 0; i < code.length; i++) {
     const ch = code[i]!;
     if (ch === "/" && code[i + 1] === "/") { while (i < code.length && code[i] !== "\n") i++; continue; }
     if (ch === "/" && code[i + 1] === "*") { const e = code.indexOf("*/", i + 2); i = e < 0 ? code.length : e + 1; continue; }
+    if (ch === "/" && regexCanStart(code, i)) {
+      // Skip the regex body, including a `/` or bracket inside a character class, so `/[(]/` is not counted.
+      let inClass = false;
+      for (i++; i < code.length && code[i] !== "\n"; i++) {
+        const c = code[i]!;
+        if (c === "\\") i++;
+        else if (c === "[") inClass = true;
+        else if (c === "]") inClass = false;
+        else if (c === "/" && !inClass) break;
+      }
+      continue;
+    }
     if (ch === "'" || ch === '"' || ch === "`") {
       for (i++; i < code.length && code[i] !== ch; i++) if (code[i] === "\\") i++;
       continue;

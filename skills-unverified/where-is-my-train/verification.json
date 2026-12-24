@@ -1,0 +1,22 @@
+{
+  "runs": [
+    {
+      "date": "2026-12-24",
+      "result": "pass",
+      "task": "Find trains from New Delhi (NDLS) to Mumbai Central (MMCT) for tomorrow, open train 12952 and read tomorrow's status",
+      "platform": "android",
+      "device": "Redmi Note 11",
+      "os_version": "Android 13",
+      "app_version": "7.1.5.1012928357"
+    },
+    {
+      "date": "2026-12-24",
+      "result": "pass",
+      "task": "After a fresh app start, find trains from Chennai Central (MAS) to KSR Bengaluru (SBC) for tomorrow",
+      "platform": "android",
+      "device": "Redmi Note 11",
+      "os_version": "Android 13",
+      "app_version": "7.1.5.1012928357"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "date": "2026-12-24",
+      "result": "pass",
+      "task": "Record a short voice memo, rename it, find it by search, play it, delete it and recover it",
+      "platform": "ios",
+      "device": "iPhone 15 Pro",
+      "os_version": "iOS 27.2.1",
+      "app_version": "4.0"
+    }
+  ]
+}

@@ -47,7 +47,8 @@ function serializeScreen(title: "Settings" | "General", els: readonly DeviceElem
   });
 }
 
-function createHarness(opts: { readMode?: "tree" | "hybrid"; readyOnAsk?: number } = {}) {
+function createHarness(opts: { platform?: "android" | "ios"; readMode?: "tree" | "hybrid"; readyOnAsk?: number; els?: DeviceElement[] } = {}) {
+  const platform = opts.platform ?? "android";
   const mode = opts.readMode ?? "tree";
   let screenTitle: "Settings" | "General" = "Settings";
   let readCalls = 0;
@@ -78,13 +79,13 @@ function createHarness(opts: { readMode?: "tree" | "hybrid"; readyOnAsk?: number
   };
 
   const engine = createInteractEngine<DeviceElement>({
-    platform: "android",
+    platform,
     readMode: mode,
     profile: resolveDeviceProfile({
-      platform: "android",
-      route: "android_dex",
+      platform,
+      route: platform === "ios" ? "ios_native" : "android_dex",
       readMode: mode,
-      swipeCatchSchema: 2,
+      swipeCatchSchema: platform === "ios" ? null : 2,
       checkerConfigured: mode === "hybrid",
     }),
     size: () => SCREEN_SIZE,
@@ -97,14 +98,14 @@ function createHarness(opts: { readMode?: "tree" | "hybrid"; readyOnAsk?: number
     },
     readScreen: async (): Promise<InteractScreenInput<DeviceElement>> => {
       readCalls++;
-      const els = makeElements(screenTitle);
+      const els = opts.els ?? makeElements(screenTitle);
       const text = serializeScreen(screenTitle, els);
       return { text, tree: text, els, size: SCREEN_SIZE, source: "tree", app: "com.android.settings", settled: true };
     },
   });
 
   const hooks: DeviceHooks = {
-    platform: "android",
+    platform,
     sessionId: "parity-session",
     readMode: mode,
     checkerConfigured: mode === "hybrid",
@@ -249,5 +250,30 @@ describe("DeviceRun + InteractEngine snapshot ref parity", () => {
       ),
     );
     expect(sleeping.dispatched).toHaveLength(0);
+  });
+
+  test("fill sets an iPhone picker wheel by ref or selector, even to a percent, and never taps, types or drags", async () => {
+    const els: DeviceElement[] = [
+      { index: 1, label: "", desc: "", ident: "", value: "17 o\u2019clock", cls: "PickerWheel", frame: [140, 316, 60, 292] },
+      { index: 2, label: "Tip", desc: "", ident: "", value: "10%", cls: "PickerWheel", frame: [204, 316, 50, 292] },
+      { index: 3, label: "Volume", desc: "", ident: "", cls: "Slider", frame: [40, 700, 600, 40] },
+    ];
+    const h = createHarness({ platform: "ios", els });
+    const snap = await h.snapshot("snap-1");
+
+    const byRef = await h.runs.execute("fill-ref", undefined, undefined, ctx, (sig, run) =>
+      run.fill({ ref: "e0", seq: snap.seq, value: "9" }, sig, ctx),
+    );
+    const bySelector = await h.runs.execute("fill-text", undefined, undefined, ctx, (sig, run) =>
+      run.fill({ selector: { text: "Tip" }, value: "30%" }, sig, ctx),
+    );
+
+    expect(isResultError(byRef)).toBe(false);
+    expect(isResultError(bySelector)).toBe(false);
+    expect(h.dispatched.map((d) => [d.verb, d.params])).toEqual([
+      ["set_value", { x: 170, y: 462, value: "9" }],
+      ["set_value", { x: 229, y: 462, value: "30%" }],
+    ]);
+    expect(h.counts()).toMatchObject({ shotCalls: 0, checkerCalls: 0 });
   });
 });

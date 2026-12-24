@@ -15,6 +15,7 @@ import { TREE_READS_NO_PICTURE, type ReadMode } from "@lusor/local/read-gate";
 import type { JevAnswer, JevImage, JevQuestion } from "@lusor/local/checker";
 import { kindOf, locate, strictMultiMatch, tapSize, visibleWords, type Located, type LocateIo, type ScreenProvider, type Shot } from "@lusor/local/interact-core";
 import {
+  isPickerWheel,
   matchElements,
   parseSnapshotRef,
   type InteractEngine,
@@ -3748,7 +3749,8 @@ export class DeviceRun {
         if (typeof value !== "string") throw new Error("fill: `value` must be the text to type; nothing was typed");
         this.guardBeforeRefAction("fill", sig);
         const resolved = this.hooks.engine.resolveSnapshotRef(refTarget.ref, refTarget.seq);
-        if (resolved) {
+        const wheel = isPickerWheel(resolved?.element);
+        if (resolved && !wheel) {
           const el = resolved.element;
           const els = this.hooks.engine.currentEls ?? this.hooks.currentEls?.() ?? this.currentOf("tree") ?? [];
           const source = el.src === "screen" ? "screen" : this.screen ? "screen" : "tree";
@@ -3853,7 +3855,9 @@ export class DeviceRun {
         const by = r.located?.by === "checker" ? "jev" : "ref";
         const source = r.element?.src === "screen" ? "screen" : this.screen ? "screen" : "tree";
         return {
-          text: `filled ${label ? `"${label}" (${refTarget.ref})` : refTarget.ref} with ${value.length} characters${note}`,
+          text: wheel
+            ? `set picker wheel ${refTarget.ref} to ${JSON.stringify(value)}`
+            : `filled ${label ? `"${label}" (${refTarget.ref})` : refTarget.ref} with ${value.length} characters${note}`,
           extra: { by, noul: r.located?.noul ?? null, find_ms: 0, source },
         };
       }
@@ -3887,6 +3891,16 @@ export class DeviceRun {
       const parsed: Selector = toLevel ? { ...one, level: true } : one;
       const hit = await this.resolveTarget("fill", parsed, actionTimeout(args.timeout), sig, ctx);
       const done = { noul: hit.noul, scores: hit.scores, by: hit.target.by, find_ms: hit.find_ms, scrolls: hit.scrolls || undefined, source: hit.source };
+      if (hit.target.element && isPickerWheel(hit.target.element)) {
+        this.acting("fill", sig);
+        const r = await this.hooks.engine.fill({ element: hit.target.element, text: value, raw: false, capture: this.wantsCapture(), signal: sig });
+        if (!this.direct) this.hooks.engine.concealRefs();
+        if (!r.ok) throw new Error(`fill: ${r.error ?? "fill failed"}`);
+        this.actedSinceRead = true;
+        this.actions += 1;
+        if (r.screen) this.adoptEngineScreen(r.screen);
+        return { text: `set picker wheel ${selectorName(parsed)} to ${JSON.stringify(value)}`, extra: done };
+      }
       const els = this.hooks.currentEls?.() ?? this.currentOf("tree") ?? this.hooks.engine.currentRead?.els ?? [];
       const inferred = parsed.kind === "describe";
       const slider = labelledSlider(els, hit.target, hit.target.element, inferred, this.hooks.platform);
@@ -4540,7 +4554,7 @@ function createDeviceToolList(runs: { execute: ExecuteDeviceTool }, fromShot: bo
       execute: withRefRun((p: { selector?: unknown; ref?: unknown; seq?: unknown; duration?: number; timeout?: number }, sig, ctx, run) => run.longTap(p, sig, ctx)) },
     { ...base("device_fill", "Tap a field by snapshot {ref: \"e4\"} or declarative selector ({text}, {desc}, {res}, {describe}), then replace its text; value \"\" empties it. A point {x, y} is only for a spot no element covers. Never for a vault secret: use type_secret. A slider " +
         "(by ref or its label, e.g. {text: \"Media\"}) is set to the value instead, a percent (\"30%\") or a number in its own range, and read " +
-        "back; a two-knob range slider takes its two ends (\"20%-80%\").",
+        "back; a two-knob range slider takes its two ends (\"20%-80%\"). An iPhone picker wheel is set to a row it has (\"5\", \"30 minutes\", \"PM\").",
         schema({ selector: TargetSchema, value: Type.String(), timeout: Type.Optional(Type.Number()) }), OkSchema),
       prepareArguments: prepareRefTargetArguments,
       execute: withRefRun((p: { selector?: unknown; ref?: unknown; seq?: unknown; value?: unknown; timeout?: number }, sig, ctx, run) => run.fill(p, sig, ctx)) },

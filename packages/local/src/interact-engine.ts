@@ -545,6 +545,13 @@ function isSliderElement(el: Pick<InteractElement, "cls" | "range">, kind?: stri
   return kind === "slider" || SLIDER_CLASS.test(el.cls) || hasSliderRange(el);
 }
 
+const PICKER_WHEEL_CLASS = /^(?:XCUIElementType)?PickerWheel$/;
+
+/** An iPhone picker wheel: it takes no keyboard focus, so a fill sets its row through the runner instead of typing. */
+export function isPickerWheel(el: Pick<InteractElement, "cls"> | null | undefined): boolean {
+  return !!el && PICKER_WHEEL_CLASS.test(el.cls);
+}
+
 function resolveElementKind(
   el: Pick<InteractElement, "cls" | "range">,
   rawKind: string,
@@ -1615,8 +1622,19 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
     const target = extracted.kind === "target" ? extracted.target : null;
     const focused = target
       ? await this.focusTarget("fill", target, input, sig)
-      : { ok: true as const, point: undefined, element: undefined, ref: undefined, semanticLabel: undefined, located: undefined };
+      : { ok: true as const, point: undefined, element: undefined, ref: undefined, semanticLabel: undefined, located: undefined, wheel: undefined };
     if (!focused.ok) return focused.result;
+
+    if (focused.wheel) {
+      return this.executeAction("fill", "set_value", { ...focused.point, value: input.text }, input, sig, {
+        point: focused.point,
+        element: focused.element,
+        ref: focused.ref,
+        ...(focused.refGuard ? { refGuard: focused.refGuard } : {}),
+        semanticLabel: focused.semanticLabel,
+        located: focused.located,
+      });
+    }
 
     const clear = input.clear ?? Boolean(target);
     const params: Record<string, unknown> = {
@@ -2191,7 +2209,17 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
     input: InteractActionOptions & { purpose?: string },
     signal: AbortSignal | undefined,
   ): Promise<
-    | { ok: true; point: InteractPoint; element?: E; ref?: string; semanticLabel?: string; located?: InteractLocateRecord }
+    | {
+        ok: true;
+        point: InteractPoint;
+        element?: E;
+        ref?: string;
+        semanticLabel?: string;
+        located?: InteractLocateRecord;
+        /** The target is a picker wheel a fill sets: nothing was tapped, and `refGuard` is still to be checked. */
+        wheel?: true;
+        refGuard?: RefDispatchGuard;
+      }
     | { ok: false; result: InteractActionResult<E> }
   > {
     const resolved = await this.locate(target, { raw: input.raw === true, purpose: input.purpose ?? verb, verb, signal });
@@ -2205,6 +2233,19 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
       ...(input.stealth !== undefined ? { stealth: input.stealth } : {}),
     };
     const refGuard = refGuardFor(target, resolved);
+    // A tap on a wheel moves it to the row under the finger, so a fill must not tap one.
+    if (verb === "fill" && this.platform === "ios" && isPickerWheel(resolved.element)) {
+      return {
+        ok: true,
+        point,
+        element: resolved.element,
+        ref: resolved.ref,
+        semanticLabel: resolved.semanticLabel,
+        located: resolved.located,
+        wheel: true,
+        ...(refGuard ? { refGuard } : {}),
+      };
+    }
     const focused = await this.executeAction(verb, "tap", focusParams, { ...input, capture: false, checkInterruptions: false }, signal, {
       point,
       element: resolved.element,

@@ -43,8 +43,10 @@ const CLIP_HELPER_DEVICE_PATH = `${pinnedFileConfinement.runtimeRoot}lusor-clip-
 const CLIP_HELPER_INLINE_MAX_BYTES = 16_384;
 const CLIP_HELPER_MISSING = /ClassNotFoundException|No such file|Unable to open|Failed to open/i;
 const SECRET_PASTE_CLEAR_DELAY_MS = 150;
+const KEYCODE_V = 50;
 const KEYCODE_ENTER = 66;
 const KEYCODE_DEL = 67;
+const KEYCODE_CTRL_LEFT = 113;
 const KEYCODE_MOVE_END = 123;
 const KEYCODE_PASTE = 279;
 const KEYS: Record<string, number> = {
@@ -320,6 +322,13 @@ export class AdbDriver implements DeviceDriver {
     return this.input(["keyevent", ...codes], signal);
   }
 
+  /** Ctrl+V first: Flutter text fields ignore KEYCODE_PASTE. The key is the fallback for phones whose `input` has no keycombination. */
+  private async paste(signal?: AbortSignal): Promise<Step> {
+    const combo = await this.input(["keycombination", KEYCODE_CTRL_LEFT, KEYCODE_V], signal);
+    if (combo.ok) return combo;
+    return this.keys([KEYCODE_PASTE], signal);
+  }
+
   private async clearFocused(signal?: AbortSignal): Promise<Step> {
     const selectAll = await this.input(["keycombination", 113, 29], signal);
     if (selectAll.ok) return this.keys([KEYCODE_DEL], signal);
@@ -373,7 +382,7 @@ export class AdbDriver implements DeviceDriver {
           return { ok: false, error: `${verb}: ${clipboardOutcomeError(written)}` };
         }
         clipboardTouched = true;
-        const pasted = await this.keys([KEYCODE_PASTE], signal);
+        const pasted = await this.paste(signal);
         if (!pasted.ok) return pasted;
         if (secret) await delay(SECRET_PASTE_CLEAR_DELAY_MS, signal);
       }

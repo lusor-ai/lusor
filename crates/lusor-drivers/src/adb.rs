@@ -40,6 +40,9 @@ const KEYCODE_DPAD_UP: u32 = 19;
 const KEYCODE_DPAD_DOWN: u32 = 20;
 const KEYCODE_DPAD_LEFT: u32 = 21;
 const KEYCODE_DPAD_RIGHT: u32 = 22;
+const KEYCODE_A: u32 = 29;
+const KEYCODE_V: u32 = 50;
+const KEYCODE_CTRL_LEFT: u32 = 113;
 const KEYCODE_MOVE_END: u32 = 123;
 const KEYCODE_PASTE: u32 = 279;
 
@@ -921,6 +924,37 @@ impl AdbClient {
         Ok(())
     }
 
+    /// Sends Ctrl plus `keycode` via `input keycombination`. Returns `Ok(false)` when the device
+    /// rejects it, as older Android builds without `keycombination` do.
+    fn ctrl_combination(&self, keycode: u32) -> Result<bool, AdbError> {
+        let ctrl = KEYCODE_CTRL_LEFT.to_string();
+        let key = keycode.to_string();
+        let out = self.run_raw(
+            &["shell", "input", "keycombination", &ctrl, &key],
+            "shell input keycombination",
+        )?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let combined = format!("{stdout}\n{stderr}");
+        let lower = combined.to_ascii_lowercase();
+        Ok(out.status.success()
+            && !has_android_shell_error(&combined)
+            && !lower.contains("unknown command")
+            && !lower.contains("usage:"))
+    }
+
+    /// Pastes the clipboard into the focused field.
+    ///
+    /// Sends Ctrl+V first because Flutter text fields ignore `KEYCODE_PASTE`, which stays
+    /// as the fallback when `keycombination` is unsupported. A timeout is returned as an error,
+    /// because the first paste may still have landed and a second one would repeat the text.
+    fn paste(&self) -> Result<(), AdbError> {
+        if self.ctrl_combination(KEYCODE_V)? {
+            return Ok(());
+        }
+        self.keyevent(KEYCODE_PASTE)
+    }
+
     /// Clears the currently focused Android text field.
     ///
     /// Uses `input keycombination 113 29` (Ctrl+A) plus `KEYCODE_DEL` when supported,
@@ -930,21 +964,8 @@ impl AdbClient {
     ///
     /// Returns an error if `adb` fails.
     pub fn clear_focused(&self) -> Result<(), AdbError> {
-        if let Ok(out) = self.run_raw(
-            &["shell", "input", "keycombination", "113", "29"],
-            "shell input keycombination",
-        ) {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            let stderr = String::from_utf8_lossy(&out.stderr);
-            let combined = format!("{stdout}\n{stderr}");
-            let lower = combined.to_ascii_lowercase();
-            let select_all_ok = out.status.success()
-                && !has_android_shell_error(&combined)
-                && !lower.contains("unknown command")
-                && !lower.contains("usage:");
-            if select_all_ok {
-                return self.keyevent(KEYCODE_DEL);
-            }
+        if matches!(self.ctrl_combination(KEYCODE_A), Ok(true)) {
+            return self.keyevent(KEYCODE_DEL);
         }
         self.keyevent(KEYCODE_MOVE_END)?;
         let mut del_args = Vec::with_capacity(2 + CLEAR_FALLBACK_DEL_COUNT);
@@ -958,7 +979,8 @@ impl AdbClient {
     /// Types text into the focused Android field.
     ///
     /// ASCII lines use `input text`; non-ASCII lines (such as Korean Hangul)
-    /// set the clipboard via `cmd clipboard set-text` and send `KEYCODE_PASTE`.
+    /// set the clipboard via `cmd clipboard set-text` and paste it with Ctrl+V, falling back to
+    /// `KEYCODE_PASTE` when `input keycombination` is unsupported.
     /// If `cmd clipboard` is unsupported (including exit-0 `No shell command implementation.`),
     /// returns an error without pasting stale clipboard contents.
     ///
@@ -1013,7 +1035,7 @@ impl AdbClient {
                         detail: first_diagnostic_line(&stdout, &stderr, output.status.code()),
                     });
                 }
-                self.keyevent(KEYCODE_PASTE)?;
+                self.paste()?;
             }
         }
         Ok(())
@@ -1361,6 +1383,60 @@ exit 0"#,
             !calls.contains("keyevent 279"),
             "must never paste stale clipboard when set-text is unsupported: {calls}"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pastes_non_ascii_text_with_ctrl_v() {
+        let _guard = STUB_ADB_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let log = tmp.path().join("calls.log");
+        let stub = write_stub_adb(
+            tmp.path(),
+            &format!("printf '%s\\n' \"$*\" >> \"{}\"\nexit 0", log.display()),
+        );
+
+        let client = AdbClient::new("emulator-5554").with_adb_path(stub.display().to_string());
+        client.text("شاورما").expect("type Arabic text");
+
+        let calls = std::fs::read_to_string(&log).expect("read log");
+        assert!(calls.contains("cmd clipboard set-text"));
+        assert!(
+            calls.contains("input keycombination 113 50"),
+            "must paste with Ctrl+V, which Flutter text fields handle: {calls}"
+        );
+        assert!(!calls.contains("keyevent 279"), "must paste once: {calls}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn paste_falls_back_to_keycode_paste_without_keycombination() {
+        let _guard = STUB_ADB_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let log = tmp.path().join("calls.log");
+        let stub = write_stub_adb(
+            tmp.path(),
+            &format!(
+                r#"printf '%s\n' "$*" >> "{}"
+if [ "$4" = "input" ] && [ "$5" = "keycombination" ]; then
+  printf "Error: Unknown command 'keycombination'\n" >&2
+  exit 1
+fi
+exit 0"#,
+                log.display()
+            ),
+        );
+
+        let client = AdbClient::new("emulator-5554").with_adb_path(stub.display().to_string());
+        client.text("쿠팡").expect("type Korean text");
+
+        let calls = std::fs::read_to_string(&log).expect("read log");
+        assert!(calls.contains("input keycombination 113 50"), "{calls}");
+        assert!(calls.contains("keyevent 279"), "{calls}");
     }
 
     #[cfg(unix)]

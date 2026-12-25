@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import LusorClient, { Lusor, LusorEnvironment, LusorError, LusorTimeoutError, type ListedDevice } from "@lusor/sdk";
 import { version } from "../package.json";
+import { adbNotReady, parseAdbDevices, type AdbDevice } from "../../local/src/adb-devices.js";
 import {
   checkRexWatchAvailable,
   emitRexStatus,
@@ -211,17 +212,14 @@ async function runLocally(argv: string[], command: string): Promise<number> {
   return main(argv);
 }
 
-function adbDevices(): Promise<{ serial: string; state: string }[]> {
+function adbDevices(): Promise<AdbDevice[]> {
   return new Promise((resolve, reject) => {
     execFile("adb", ["devices"], { timeout: 15_000 }, (error, stdout, stderr) => {
       if (error) {
         reject(new Refusal("device_route_unavailable", `adb devices could not run: ${(stderr || error.message).trim()}`));
         return;
       }
-      resolve(stdout.split("\n").flatMap((line) => {
-        const [serial, state] = line.trim().split(/\s+/);
-        return serial && state && serial !== "List" && !serial.startsWith("*") ? [{ serial, state }] : [];
-      }));
+      resolve(parseAdbDevices(stdout));
     });
   });
 }
@@ -231,7 +229,7 @@ async function chooseSerial(named: string | undefined): Promise<string> {
   if (named) {
     const found = attached.find((d) => d.serial === named);
     if (!found) throw new Refusal("device_route_unavailable", `no device ${named} is attached over adb; lusor devices lists them`);
-    if (found.state !== "device") throw new Refusal("device_route_unavailable", `device ${named} is ${found.state}; allow USB debugging on it and try again`);
+    if (found.state !== "device") throw new Refusal("device_route_unavailable", adbNotReady(found));
     return named;
   }
   const ready = attached.filter((d) => d.state === "device");

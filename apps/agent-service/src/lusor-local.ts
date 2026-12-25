@@ -5,6 +5,7 @@ import { constants } from "node:fs";
 import { link, lstat, open, readdir, readFile, unlink, type FileHandle } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { adbNotReady, parseAdbDevices, type AdbDevice } from "@lusor/local/adb-devices";
 import { asCrawlSpec, CRAWL_DEPTH_MAX, CRAWL_LIMIT_DEFAULT } from "@lusor/local/crawl";
 import type { DeviceDriver } from "@lusor/local/device-driver";
 import { ownerDir, writeOwnerFile } from "@lusor/local/owner-files";
@@ -162,15 +163,7 @@ class Refusal extends Error {
   }
 }
 
-interface AttachedDevice {
-  serial: string;
-  state: string;
-  model?: string;
-  product?: string;
-  device?: string;
-}
-
-function adbDevices(): Promise<AttachedDevice[]> {
+function adbDevices(): Promise<AdbDevice[]> {
   return new Promise((resolve, reject) => {
     execFile("adb", ["devices", "-l"], { timeout: 15_000 }, (error, stdout, stderr) => {
       if (error) {
@@ -182,21 +175,7 @@ function adbDevices(): Promise<AttachedDevice[]> {
   });
 }
 
-function parseAdbDevices(stdout: string): AttachedDevice[] {
-  return stdout.split("\n").flatMap((line): AttachedDevice[] => {
-    const [serial, state, ...rest] = line.trim().split(/\s+/);
-    if (!serial || !state || serial === "List" || serial.startsWith("*")) return [];
-    const fields = Object.fromEntries(rest.map((part) => part.split(":")).filter((kv) => kv.length === 2));
-    return [{
-      serial, state,
-      ...(fields.model ? { model: fields.model } : {}),
-      ...(fields.product ? { product: fields.product } : {}),
-      ...(fields.device ? { device: fields.device } : {}),
-    }];
-  });
-}
-
-type AdbListing = { devices: AttachedDevice[] } | { error: Refusal };
+type AdbListing = { devices: AdbDevice[] } | { error: Refusal };
 
 function adbListing(): Promise<AdbListing> {
   return adbDevices().then((devices) => ({ devices }), (error: Refusal) => ({ error }));
@@ -313,7 +292,7 @@ export async function chooseTarget(p: Parsed): Promise<Target> {
     const adb = await adbListing();
     const found = "devices" in adb ? adb.devices.find((d) => d.serial === device) : undefined;
     if (found) {
-      if (found.state !== "device") throw new Refusal("device_route_unavailable", `device ${device} is ${found.state}; allow USB debugging on it and try again`);
+      if (found.state !== "device") throw new Refusal("device_route_unavailable", adbNotReady(found));
       return { platform: "android", serial: device };
     }
     const wda = await probeWda(envWdaUrl() ?? DEFAULT_WDA_URL);

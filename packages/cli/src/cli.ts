@@ -19,8 +19,8 @@ const USAGE = `lusor ${version}: run Lusor's phone agent, scrapes and crawls on 
 
 Usage:
   lusor devices [--wda-url <url>] [--cloud]
-  lusor run "<task>" [--device <id>] [--wda-url <url>] [--read <mode>] [--lang <en|ko>] [--record] [--watch]
-            [--model <provider/model>] [--artifacts <dir>] [--cloud]
+  lusor run "<task>" [--device <id>] [--wda-url <url>] [--read <mode>] [--lang <en|ko>] [--skill <path>]
+            [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor scrape <app://address> [--device <id>] [--wda-url <url>] [--formats <list>] [--read <mode>] [--lang <en|ko>]
                [--max-screens <n>] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor scrape <app://tiktok|instagram/reels|youtube/shorts> --formats video [--max-seconds <n>] [--prompt <text>]
@@ -66,7 +66,9 @@ transcripts. --prompt asks each video a question. An iPhone clip carries the app
 ReplayKit Broadcast sends it; an Android clip is video only.
 --lang, --model, --artifacts, --wda-url, --record, --max-seconds, --prompt, --video-prompt and run's --read
 apply to local runs. --lang en or --lang ko selects the active skill language for local runs without
-modifying your shell environment.
+modifying your shell environment. --skill <path> loads a local app skill for a local run, next to the
+built-in ones: a skill folder or its SKILL.md. Repeat it for more skills. A local skill replaces a built-in
+skill of the same name. A path with no skill for the phone, or with a SKILL.md that cannot be loaded, is refused.
 
 interact works on a screen turn by turn. --direct runs phone actions in order with no model, given as
 JSON: one action or a list, such as '[{"type":"state"},{"type":"tap","ref":"e0","seq":1},{"type":"screenshot"}]'.
@@ -133,6 +135,7 @@ const FLAGS = {
   formats: { type: "string" },
   read: { type: "string" },
   lang: { type: "string" },
+  skill: { type: "string" },
   "max-screens": { type: "string" },
   limit: { type: "string" },
   "max-depth": { type: "string" },

@@ -1,9 +1,9 @@
 ---
 title: "Claude (Lusor Directory)"
-description: "Connect Claude and Claude Code to https://mcp.lusor.ai/claude to inspect and test your own mobile apps step by step on Cloud test phones in your signed-in Lusor account."
+description: "Connect Claude and Claude Code to https://mcp.lusor.ai/search to inspect and test your mobile apps on Cloud test phones, look up Lusor docs, and query public store and catalog metadata."
 ---
 
-Lusor at `https://mcp.lusor.ai/claude` connects Claude to Cloud test phones in your signed-in Lusor account for mobile app QA. Check how a flow looks on a real device, inspect screens and UI elements, and run step-by-step QA actions against your own mobile apps.
+Lusor at `https://mcp.lusor.ai/search` connects Claude to Cloud test phones in your signed-in Lusor account for mobile app QA, along with read-only Lusor documentation lookup and read-only public metadata lookup for QA fixtures and comparisons. Check how a flow looks on a real device, inspect screens and UI elements, run step-by-step QA actions against your own mobile apps, read official Lusor docs, and verify public store or catalog records.
 
 Connect with OAuth 2.1 by signing in with a [Lusor account](https://app.lusor.ai), or authenticate with a workspace API key (`Authorization: Bearer lusor_...`). Add a cloud [Lusor Phone](/help/lusor-phones) in your workspace so Claude has a Cloud test phone to inspect and drive.
 
@@ -12,10 +12,10 @@ Custom connectors work on Claude Free, Pro, Max, Team, and Enterprise plans on t
 ## Account scope and safety
 
 - **Cloud test phones in your signed-in account only.** Claude only reaches Cloud test phones in the Lusor account you sign in with (or the workspace bound to your API key).
-- **Explicit phone targeting.** Call `lusor_list_phones` first to see which Cloud test phones are online and idle and get each `phone_id`. Every action and per-device read (`lusor_get_phone`, `lusor_screenshot`, `lusor_screen_state`, and `lusor_phone_action`) requires an explicit `phone_id`; `lusor_check_connection` and `lusor_map` accept an optional `phone_id` to target one Cloud test phone or its platform.
-- **Explicit tool annotations.** Every tool declares its MCP `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` annotations so Claude separates read-only inspection calls from live write and destructive QA steps on a Cloud test phone.
+- **Explicit phone targeting.** Call `lusor_list_phones` first to see which Cloud test phones are online and idle and get each `phone_id`. Every action and per-device read (`lusor_get_phone`, `lusor_screenshot`, `lusor_screen_state`, and `lusor_phone_action`) requires an explicit `phone_id`; `lusor_check_connection` and `lusor_map` accept an optional `phone_id` to target one Cloud test phone or its platform. `lusor_docs` and `lusor_web_search` touch no phones.
+- **Explicit tool annotations.** Every tool declares its MCP `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint` annotations so Claude separates read-only inspection and lookup calls from live write and destructive QA steps on a Cloud test phone.
 - **Server-side screen reading disclosure.** When `lusor_screen_state` reads a screen (including screens that do not expose a full native accessibility tree), Lusor, Inc.'s hosted AI vision parser runs on Lusor servers to parse screenshots and UI screens into structured screen state with element refs, text, labels, and ids.
-- **Scoped to mobile apps.** `lusor_map` accepts only `app://` mobile app routes and screen addresses (for example `app://settings/general/about`).
+- **Scoped lookup tools.** `lusor_map` accepts only `app://` mobile app routes and screen addresses (for example `app://settings/general/about`). `lusor_docs` is pinned strictly to official Lusor documentation on `https://docs.lusor.ai`. `lusor_web_search` queries only fixed structured public metadata sources for QA fixtures and comparisons.
 
 ## Pro, Max, and Free
 
@@ -27,7 +27,7 @@ Custom connectors work on Claude Free, Pro, Max, Team, and Enterprise plans on t
     Name the connector `Lusor` and enter:
 
     ```
-    https://mcp.lusor.ai/claude
+    https://mcp.lusor.ai/search
     ```
 
     Select **Continue**, keep the detected sign-in settings, and select **Add**.
@@ -46,7 +46,7 @@ An Owner (or an Enterprise role with permission to manage connectors) adds Lusor
 
 <Steps>
   <Step title="Owner: add Lusor">
-    Open **Organization settings -> Connectors**, select **Add**, then select **Custom -> Web**. Name it `Lusor`, enter `https://mcp.lusor.ai/claude`, and select **Continue** and **Add**.
+    Open **Organization settings -> Connectors**, select **Add**, then select **Custom -> Web**. Name it `Lusor`, enter `https://mcp.lusor.ai/search`, and select **Continue** and **Add**.
   </Step>
   <Step title="Members: connect">
     Each member opens **Customize -> Connectors**, finds `Lusor`, selects **Connect**, and signs in to Lusor.
@@ -58,7 +58,7 @@ An Owner (or an Enterprise role with permission to manage connectors) adds Lusor
 Register the remote MCP server from your terminal:
 
 ```bash
-claude mcp add --transport http lusor https://mcp.lusor.ai/claude
+claude mcp add --transport http lusor https://mcp.lusor.ai/search
 ```
 
 In Claude Code, open your MCP connectors list, select `lusor`, and choose **Authenticate** to sign in with OAuth 2.1. `--transport http` is required so Claude Code treats the URL as a remote HTTP MCP server.
@@ -66,7 +66,7 @@ In Claude Code, open your MCP connectors list, select `lusor`, and choose **Auth
 To use a workspace API key instead of OAuth sign-in, pass an authorization header:
 
 ```bash
-claude mcp add --transport http lusor https://mcp.lusor.ai/claude \
+claude mcp add --transport http lusor https://mcp.lusor.ai/search \
   --header "Authorization: Bearer $LUSOR_API_KEY"
 ```
 
@@ -76,11 +76,11 @@ To connect without OAuth sign-in in Claude, set **Authentication** to **No sign 
 
 ## Tools
 
-The `https://mcp.lusor.ai/claude` endpoint serves 7 Cloud mobile-app QA tools across two categories: 6 read-only inspection tools and 1 write/action tool. Every tool sets `openWorldHint: true`.
+The `https://mcp.lusor.ai/search` endpoint serves 9 tools across three categories: 6 read-only Cloud phone inspection and app route tools, 1 write and action QA tool, and 2 read-only documentation and public metadata lookup tools. The 7 Cloud QA tools and `lusor_web_search` set `openWorldHint: true`; `lusor_docs` sets `openWorldHint: false` because it is pinned strictly to `https://docs.lusor.ai`.
 
-### Read-only inspection tools (6)
+### Read-only Cloud phone inspection tools (6)
 
-These 6 tools inspect Cloud test phones in your signed-in Lusor account or list known mobile app screens without modifying device state. All six declare `readOnlyHint: true` and `destructiveHint: false`.
+These 6 tools inspect Cloud test phones in your signed-in Lusor account or list known mobile app screens without modifying device state. All six declare `readOnlyHint: true`, `destructiveHint: false`, and `openWorldHint: true`.
 
 | Tool | Idempotent | `phone_id` | Purpose |
 | --- | --- | --- | --- |
@@ -91,25 +91,36 @@ These 6 tools inspect Cloud test phones in your signed-in Lusor account or list 
 | `lusor_screen_state` | `idempotentHint: false` | Required | Read the current screen of a Cloud test phone by `phone_id` as structured UI elements with refs (`e0`, `e1`, ...), text, labels, and ids (`detail: "compact"` or `"full"`). Uses Lusor, Inc.'s hosted AI vision parser on Lusor servers to read screenshots and UI screens into structured screen state. |
 | `lusor_map` | `idempotentHint: false` | Optional | List known `app://` routes and screen addresses for a mobile app on your Cloud test phone from indexed maps without opening the app or touching a phone. |
 
-### Write and action tool (1)
+### Write and action QA tool (1)
 
-This tool performs a single atomic QA action on a named Cloud test phone in your signed-in Lusor account. It declares `readOnlyHint: false`, `idempotentHint: false`, and `destructiveHint: true`.
+This tool performs a single atomic QA action on a named Cloud test phone in your signed-in Lusor account. It declares `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`, and `openWorldHint: true`.
 
 | Tool | Annotations | `phone_id` | Purpose |
 | --- | --- | --- | --- |
-| `lusor_phone_action` | `readOnlyHint: false`, `idempotentHint: false`, `destructiveHint: true` | Required | Perform one exact atomic step on a named Cloud test phone by `phone_id`: `tap` (by `text`, `desc`, or `res` with optional 0-based `index`, or by `x` and `y`), `fill`, `swipe`, `type`, `key`, `back`, `home`, or `launch_app` (with optional `return_screen`). Marked destructive because tapping or typing on a live test phone can change app state or trigger irreversible in-app actions; actions are never retried automatically. |
+| `lusor_phone_action` | `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`, `openWorldHint: true` | Required | Perform one exact atomic step on a named Cloud test phone by `phone_id`: `tap` (by `text`, `desc`, or `res` with optional 0-based `index`, or by `x` and `y`), `fill`, `swipe`, `type`, `key`, `back`, `home`, or `launch_app` (with optional `return_screen`). Marked destructive because tapping or typing on a live test phone can change app state or trigger irreversible in-app actions; actions are never retried automatically. |
+
+### Read-only documentation and public metadata helpers (2)
+
+These 2 read-only tools touch no phones and never modify device state. Both declare `readOnlyHint: true` and `destructiveHint: false`.
+
+| Tool | Annotations | `phone_id` | Purpose |
+| --- | --- | --- | --- |
+| `lusor_docs` | `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false` | Not used | Search (`action: "search"` with `query`), list (`action: "list"` with optional `prefix` and `limit`), or read (`action: "read"` with `path`) official Lusor developer documentation pinned strictly to `https://docs.lusor.ai`. Uses 0 credits. |
+| `lusor_web_search` | `readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: false`, `openWorldHint: true` | Not used | Query fixed structured public metadata sources for mobile-app QA fixtures, comparisons, and developer research by choosing `source` and `action`. Supported sources and actions: `app_store` (`search`, `app`, `charts`, `reviews`), `play_store` (`search`, `app`, `reviews`), `youtube` (`search`, `video`, `channel`, `comments`, `transcript`), `tiktok` (`profile`, `video`, `search`), `instagram` (`profile`), `x` (`profile`), `amazon` (`search`, `product`, with optional `deep: true` for extended Amazon catalog lookup), `google_shopping` (`search`), and `google_maps` (`search`). Metered with workspace credits. |
 
 ## Example prompts
 
 - **Inspect a Cloud test phone:** "List the Cloud test phones in my Lusor account, check the connection status of my online Android test phone, and take a screenshot with `lusor_screenshot`."
 - **Verify a mobile app flow step by step:** "Launch `com.example.myapp` on my online Cloud test phone using `lusor_phone_action`, read the onboarding screen elements with `lusor_screen_state`, tap Get Started, and verify the next screen with `lusor_screenshot`."
 - **Check a form and input state:** "Read the current screen with `lusor_screen_state`, fill the Email field with `qa@example.com` using `lusor_phone_action`, tap Continue, and confirm the validation message appears."
-- **Check known app routes before testing:** "Use `lusor_map` to list known `app://settings` routes for my Cloud test phone's platform, then launch Settings with `lusor_phone_action` and inspect the About screen with `lusor_screen_state`."
+- **Look up Lusor docs during QA:** "Use `lusor_docs` to search `docs.lusor.ai` for direct tap and fill parameters and read the matching page."
+- **Compare public store metadata against your test build:** "Use `lusor_web_search` with `source: "app_store"` and `action: "app"` for bundle id `com.example.myapp` to check the live App Store version and compare it with the About screen on my Cloud test phone."
 
 ## Credits and limits
 
-Running `lusor_screenshot`, `lusor_screen_state`, or `lusor_phone_action` on a Cloud test phone meters cloud phone minutes. Successful `lusor_map` calls consume Lusor workspace credits.
-
-Blocked requests and invalid inputs charge 0 credits. If a request times out while waiting for a response, the phone may already have completed the step and metered usage, so do not automatically retry timed-out calls; inspect the phone screen with `lusor_screenshot` or `lusor_screen_state` first.
+- **Cloud phone minutes:** Running `lusor_screenshot`, `lusor_screen_state`, or `lusor_phone_action` on a Cloud test phone meters cloud phone minutes.
+- **Workspace credits:** Successful `lusor_map` calls (1 credit) and `lusor_web_search` lookups consume Lusor workspace credits. For `lusor_web_search` with `source: "amazon"`, setting `deep: true` runs an extended Amazon catalog lookup at a higher credit cost.
+- **No-cost read-only tools:** `lusor_list_phones`, `lusor_get_phone`, `lusor_check_connection`, and `lusor_docs` use 0 credits and no cloud phone minutes.
+- **Timeouts and retries:** Blocked requests and invalid inputs charge 0 credits. `lusor_web_search` enforces a 45-second timeout per lookup. If a `lusor_phone_action`, `lusor_screenshot`, `lusor_screen_state`, or `lusor_web_search` call times out or returns an unconfirmed failure, the phone step or lookup may already have completed and metered usage. Do not retry timed-out calls automatically; for phone actions, inspect the phone screen with `lusor_screenshot` or `lusor_screen_state` first.
 
 Manage your workspace plan and credits at [app.lusor.ai/settings/plans](https://app.lusor.ai/settings/plans), or review plan details at [lusor.ai/pricing](https://lusor.ai/pricing). For legal terms, see the [Privacy Policy](https://lusor.ai/privacy) and [Terms of Service](https://lusor.ai/terms).

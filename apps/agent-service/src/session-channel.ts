@@ -14,10 +14,17 @@ const unregistered = async (): Promise<Response> => {
   throw new Error("no session channel registered");
 };
 
-let channel: SessionChannel = { writeMemory: unregistered, requestHuman: unregistered, consumeSteering: unregistered };
+const unregisteredChannel: SessionChannel = { writeMemory: unregistered, requestHuman: unregistered, consumeSteering: unregistered };
+
+let channel: SessionChannel = unregisteredChannel;
 
 export function registerSessionChannel(next: SessionChannel): void {
   channel = next;
+}
+
+/** False until something registers a channel: a local run never does, so every call throws at once. */
+export function hasSessionChannel(): boolean {
+  return channel !== unregisteredChannel;
 }
 
 export function sessionChannel(): SessionChannel {

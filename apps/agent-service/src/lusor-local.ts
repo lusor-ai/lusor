@@ -567,6 +567,8 @@ function modelOf(p: Parsed): Partial<RunConfig> {
 interface RunResult {
   status?: unknown;
   message?: unknown;
+  question?: unknown;
+  options?: unknown;
   failure_class?: unknown;
   output_mode?: unknown;
   answer?: unknown;
@@ -625,18 +627,30 @@ function savedVideo(entry: unknown, saved: (key: unknown) => string | undefined)
   };
 }
 
+/**
+ * A run that parked on a question, as the local CLI prints it: the question, the answers it offered, and the plain-text
+ * `error` that callers which read only `status` and `error` (Pi, Roam) display.
+ */
+function parkedAsk(result: RunResult): { question: string; options?: string[]; error: string } | null {
+  if (result.status !== "awaiting_human" || typeof result.question !== "string" || !result.question) return null;
+  const options = Array.isArray(result.options) ? result.options.filter((o): o is string => typeof o === "string") : [];
+  return { question: result.question, options: options.length > 0 ? options : undefined, error: codedFailure("awaiting_human", result.question) };
+}
+
 export function apiShape(kind: LocalRequest["kind"], outcome: LocalRunOutcome, artifactDir: string): { body: Record<string, unknown>; ok: boolean } {
   const result: RunResult = outcome.status === "resolved" ? record(outcome.payload) ?? {} : {};
   const completed = outcome.status === "resolved" && result.status === "completed";
+  const parked = outcome.status === "resolved" ? parkedAsk(result) : null;
   const error = completed ? null
+    : parked ? parked.error
     : outcome.status === "rejected" ? failureText(FALLBACK_CODE[kind], outcome.reason, null)
     : failureText(FALLBACK_CODE[kind], result.message, result.failure_class);
-  const status = completed ? "completed" : "failed";
+  const status = completed ? "completed" : parked ? "awaiting_human" : "failed";
   const recorded = outcome.recording || outcome.stepsPath ? { recording: outcome.recording ?? null, stepsPath: outcome.stepsPath ?? null } : {};
   const saved = (key: unknown) => (typeof key === "string" ? resolve(artifactDir, key) : undefined);
   const savedVideos = (videos: unknown) => (Array.isArray(videos) ? videos.map((entry) => savedVideo(entry, saved)) : undefined);
   if (kind === "agent") {
-    return { ok: completed, body: { success: completed, status, ...(completed ? { data: agentData(result) } : {}), expiresAt: null, error, ...recorded } };
+    return { ok: completed, body: { success: completed, status, ...(completed ? { data: agentData(result) } : {}), expiresAt: null, error, ...(parked ? { question: parked.question, options: parked.options } : {}), ...recorded } };
   }
   if (kind === "scrape") {
     const doc = record(result.answer);
@@ -1342,9 +1356,11 @@ export function interactShape(id: string, turn: InteractTurn, outcome: LocalRunO
   const result: RunResult & { turn_document?: unknown; turn_document_error?: unknown } =
     outcome.status === "resolved" ? record(outcome.payload) ?? {} : {};
   const completed = outcome.status === "resolved" && result.status === "completed";
+  const parked = outcome.status === "resolved" ? parkedAsk(result) : null;
   const answer = turn.kind === "prompt" ? agentData(result) : record(result.answer)?.output ?? null;
   const value = turn.kind !== "direct" ? answer : Array.isArray(answer) ? answer.map((r) => savedPicture(r, artifactDir)) : savedPicture(answer, artifactDir);
   const error = completed ? (typeof result.turn_document_error === "string" ? result.turn_document_error : null)
+    : parked ? parked.error
     : outcome.status === "rejected" ? failureText(INTERACT_FALLBACK_CODE[turn.kind], outcome.reason, null)
     : failureText(INTERACT_FALLBACK_CODE[turn.kind], result.message, result.failure_class);
   const staleDirect = !completed && turn.kind === "direct" && typeof error === "string" && error.startsWith("stale_ref:") && isStaleRefDirectOutput(answer);
@@ -1358,7 +1374,8 @@ export function interactShape(id: string, turn: InteractTurn, outcome: LocalRunO
     body: {
       success: completed,
       id,
-      status: completed ? "completed" : "failed",
+      status: completed ? "completed" : parked ? "awaiting_human" : "failed",
+      ...(parked ? { question: parked.question, options: parked.options } : {}),
       output,
       ...(output !== null ? { outputKind: OUTPUT_KIND[turn.kind] } : {}),
       ...(doc ? {

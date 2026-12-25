@@ -39,6 +39,9 @@ interface Telemetry {
 export interface CompletionResult {
   status: "completed" | "failed" | "awaiting_human";
   message: string;
+  /** The question the run parked on, and the answers it offered, when `status === "awaiting_human"`. */
+  question?: string;
+  options?: string[];
   failure_class?: ModelUpstreamFailureClass;
   iterations: number;
   tool_calls_count: number;

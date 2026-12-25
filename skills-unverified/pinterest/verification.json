@@ -1,0 +1,49 @@
+{
+  "runs": [
+    {
+      "date": "2026-12-25",
+      "result": "pass",
+      "task": "Search for minimalist living room ideas, filter results to Boards, report the top 3 boards with pin counts, then reset the filter to All Pins",
+      "platform": "android",
+      "device": "Samsung Galaxy S24",
+      "os_version": "Android 17",
+      "app_version": "13.33.0"
+    },
+    {
+      "date": "2026-12-25",
+      "result": "pass",
+      "task": "Search for indoor plants, open the first pin and report its title, source, creator and reaction count without acting on it",
+      "platform": "android",
+      "device": "Samsung Galaxy S24",
+      "os_version": "Android 17",
+      "app_version": "13.33.0"
+    },
+    {
+      "date": "2026-12-25",
+      "result": "pass",
+      "task": "Search for scandinavian bedroom, save the first pin to the profile, confirm it saved, then delete it",
+      "platform": "android",
+      "device": "Samsung Galaxy S24",
+      "os_version": "Android 17",
+      "app_version": "13.33.0"
+    },
+    {
+      "date": "2026-12-25",
+      "result": "pass",
+      "task": "Open the first Home feed pin, list the apps in its share sheet and copy its link without sending it",
+      "platform": "android",
+      "device": "Samsung Galaxy S24",
+      "os_version": "Android 17",
+      "app_version": "13.33.0"
+    },
+    {
+      "date": "2026-12-25",
+      "result": "pass",
+      "task": "Rerun on the final skill files: open the first Home feed pin, list the share apps and copy its link without sending it",
+      "platform": "android",
+      "device": "Samsung Galaxy S24",
+      "os_version": "Android 17",
+      "app_version": "13.33.0"
+    }
+  ]
+}

@@ -13,32 +13,36 @@ import {
   runRexCommand,
 } from "./rex.js";
 import { maybePrintStarNudge } from "./star-nudge.js";
+import { normalizeSkillLang, withSkillLang, type SkillLang } from "./skills.js";
 
 const USAGE = `lusor ${version}: run Lusor's phone agent, scrapes and crawls on your own Android phone or iPhone, or on Lusor Cloud.
 
 Usage:
   lusor devices [--wda-url <url>] [--cloud]
-  lusor run "<task>" [--device <id>] [--wda-url <url>] [--read <mode>] [--record] [--watch] [--model <provider/model>]
-            [--artifacts <dir>] [--cloud]
-  lusor scrape <app://address> [--device <id>] [--wda-url <url>] [--formats <list>] [--read <mode>] [--max-screens <n>]
-               [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
+  lusor run "<task>" [--device <id>] [--wda-url <url>] [--read <mode>] [--lang <en|ko>] [--record] [--watch]
+            [--model <provider/model>] [--artifacts <dir>] [--cloud]
+  lusor scrape <app://address> [--device <id>] [--wda-url <url>] [--formats <list>] [--read <mode>] [--lang <en|ko>]
+               [--max-screens <n>] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor scrape <app://tiktok|instagram/reels|youtube/shorts> --formats video [--max-seconds <n>] [--prompt <text>]
-               [--device <id>] [--wda-url <url>] [--record] [--watch] [--artifacts <dir>]
-  lusor crawl <app://address> [--device <id>] [--wda-url <url>] [--formats markdown] [--read <mode>] [--limit <n>]
-              [--max-depth <n>] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
+               [--lang <en|ko>] [--device <id>] [--wda-url <url>] [--record] [--watch] [--artifacts <dir>]
+  lusor crawl <app://address> [--device <id>] [--wda-url <url>] [--formats markdown] [--read <mode>] [--lang <en|ko>]
+              [--limit <n>] [--max-depth <n>] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor crawl <app://tiktok|instagram/reels|youtube/shorts> --formats video [--limit <n>] [--max-seconds <n>]
-              [--prompt <text>] [--device <id>] [--wda-url <url>] [--record] [--watch] [--artifacts <dir>]
-  lusor interact [<address>] --direct <json> | --code <js> | --prompt <text> [--formats <list>] [--read <mode>]
-                 [--max-seconds <n>] [--video-prompt <text>] [--fresh-launch] [--device <id>] [--wda-url <url>]
-                 [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
-  lusor interact --id <id> --direct <json> | --code <js> | --prompt <text> [--formats <list>] [--read <mode>]
-                 [--max-seconds <n>] [--video-prompt <text>] [--watch] [--artifacts <dir>] [--cloud]
+              [--prompt <text>] [--lang <en|ko>] [--device <id>] [--wda-url <url>] [--record] [--watch] [--artifacts <dir>]
+  lusor interact [<address>] --direct <json> | --code <js> | --code-file <path|-> | --prompt <text> [--formats <list>]
+                 [--read <mode>] [--lang <en|ko>] [--max-seconds <n>] [--video-prompt <text>] [--fresh-launch]
+                 [--device <id>] [--wda-url <url>] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
+  lusor interact --id <id> --direct <json> | --code <js> | --code-file <path|-> | --prompt <text> [--formats <list>]
+                 [--read <mode>] [--lang <en|ko>] [--max-seconds <n>] [--video-prompt <text>] [--watch] [--artifacts <dir>] [--cloud]
   lusor interact --id <id> --stop [--artifacts <dir>] [--cloud]
   lusor map <app://address> --cloud [--device <id>] [--search <words>] [--limit <n>]
   lusor search "<query>" --cloud --app <tiktok|instagram|youtube> [--device <id>] [--limit <n>]
   lusor browser [--device <id>] [--cloud]
   lusor doctor [--wda-url <url>] [--model <provider/model>] [--cloud]
   lusor init [--all] [--client <list>] [--auth <oauth|api-key>] [--scope <user|project>] [--dry-run]
+  lusor skills <list|install> [--lang <en|ko>] [--group <core|apps|kits|all>] [--skill <name>...]
+               [--agent <claude|cursor|codex|pi|agents>] [--scope <user|project>] [--target <dir>] [--source <dir>]
+               [--dry-run] [--json]
   lusor rex <setup|devices|open|ls|focus|close|screenshot|doctor|skill> [args...]
 
 Without --cloud, a command runs on this computer with your own model key. It drives an Android phone
@@ -60,27 +64,33 @@ per video. Set LUSOR_VIDEO_READER_BASE_URL, LUSOR_VIDEO_READER_API_KEY and LUSOR
 or OPENAI_API_KEY, for the vision model, and LUSOR_VIDEO_TRANSCRIBER_API_KEY or OPENAI_API_KEY for
 transcripts. --prompt asks each video a question. An iPhone clip carries the app's audio when
 ReplayKit Broadcast sends it; an Android clip is video only.
---model, --artifacts, --wda-url, --record, --max-seconds, --prompt, --video-prompt and run's --read
-apply to local runs.
+--lang, --model, --artifacts, --wda-url, --record, --max-seconds, --prompt, --video-prompt and run's --read
+apply to local runs. --lang en or --lang ko selects the active skill language for local runs without
+modifying your shell environment.
 
 interact works on a screen turn by turn. --direct runs phone actions in order with no model, given as
 JSON: one action or a list, such as '[{"type":"state"},{"type":"tap","ref":"e0","seq":1},{"type":"screenshot"}]'.
-state returns a monotonic seq and generational element refs (e0, e1, ...). tap takes {ref, seq?}, a
-declarative selector {text|desc|res, index?} (0-based match index), or coordinates {x, y}; fill takes
+state returns a monotonic seq and generational element refs (e0, e1, ...) with elements shaped as
+{ref, frame, text, desc, id, class, value}. tap takes {ref, seq?}, a declarative selector
+{text|desc|res, index?} (0-based match index), or coordinates {x, y}; fill takes
 {ref, seq?, text, clear?} or {selector, text, clear?}. When a ref is stale or the
 screen changed between turns, that action does not tap or type, though earlier actions in a direct list may
 already have run. The turn's error starts with stale_ref:, and output carries code "stale_ref", expectedSeq,
 currentSeq, and the fresh screen. --code runs a script that uses page with
 no model, supporting page.snapshot(), page.getByRef(ref, seq?), page.tap({ref, seq?}),
-page.fill({ref, seq?}, value), and declarative locators like page.getByText("General").tap(). --prompt has
-the agent do the steps. An address opens first, and --fresh-launch stops its app before. A --code or
---prompt turn needs an address or --id; a --direct turn without one acts on the screen the phone shows.
+page.fill({ref, seq?}, value), and declarative locators like page.getByText("General").tap().
+--code-file <path> reads that script from a UTF-8 file, or from stdin when <path> is -, avoiding shell
+quoting issues and Windows .cmd newline truncation for multi-line scripts. page.snapshot() returns
+{seq, app, title, elements} where each element uses {ref, type, text, desc, res, box} (type, box, and
+res versus class, frame, and id in direct state). --prompt has the agent do the steps. An address opens
+first, and --fresh-launch stops its app before. A --code, --code-file or --prompt turn needs an address
+or --id; a --direct turn without one acts on the screen the phone shows.
 --formats markdown,screenshot reads the screen the turn ends on. On a local turn, --formats video watches
 the video on that screen for --max-seconds, and --video-prompt asks it a question, since --prompt is the
 turn's task. The output carries the interact's id: pass it as --id for the next turn, and with --stop to
-end it. A local interact needs no API key, and its --direct and --code turns need no model key; its id
-starts with local-, and its next turns take the same --artifacts. A local turn that asks for a screenshot
-reads hybrid unless --read names a mode.
+end it. A local interact needs no API key, and its --direct, --code and --code-file turns need no model
+key; its id starts with local-, and its next turns take the same --artifacts. A local turn that asks for
+a screenshot reads hybrid unless --read names a mode.
 
 With --cloud, the command runs on Lusor Cloud with the API key in LUSOR_API_KEY. LUSOR_API_URL
 sets another API origin. A cloud scrape reads hybrid or screen and returns markdown and
@@ -102,6 +112,8 @@ doctor checks local runtime, Android adb devices, iPhone WebDriverAgent and ipro
 provider keys, Lusor Cloud API authentication, and MCP client configuration. init configures Lusor
 MCP in Claude Code, Cursor, Codex, and Pi (auto-detected by default, or selected with --all or
 --client; use --auth oauth for browser sign-in or --auth api-key for LUSOR_API_KEY env references).
+skills lists and installs Lusor core skills, app skills, and Kits in one language at a time (--lang en
+or --lang ko) so your agent never loads two copies of the same skill.
 
 Every command prints JSON. A failure's "error" reads "<code>: <detail>".
 Exit codes: 0 completed, 1 the run failed, 2 the request was refused before anything ran.
@@ -120,6 +132,7 @@ const FLAGS = {
   model: { type: "string" },
   formats: { type: "string" },
   read: { type: "string" },
+  lang: { type: "string" },
   "max-screens": { type: "string" },
   limit: { type: "string" },
   "max-depth": { type: "string" },
@@ -131,6 +144,7 @@ const FLAGS = {
   app: { type: "string" },
   direct: { type: "string" },
   code: { type: "string" },
+  "code-file": { type: "string" },
   url: { type: "string" },
   id: { type: "string" },
   "fresh-launch": { type: "boolean" },
@@ -147,13 +161,14 @@ const CLOUD_FLAGS = {
   run: ["device", "watch"],
   scrape: ["device", "formats", "read", "max-screens", "watch"],
   crawl: ["device", "formats", "read", "limit", "max-depth", "watch"],
-  interact: ["device", "url", "direct", "code", "prompt", "formats", "read", "id", "fresh-launch", "stop", "watch"],
+  interact: ["device", "url", "direct", "code", "code-file", "prompt", "formats", "read", "id", "fresh-launch", "stop", "watch"],
   map: ["device", "search", "limit"],
   search: ["device", "app", "limit"],
   browser: ["device"],
 } satisfies Record<string, readonly Flag[]>;
 
 const WATCH_COMMANDS = new Set(["run", "scrape", "crawl", "interact"]);
+const LANG_COMMANDS = new Set(["run", "scrape", "crawl", "interact"]);
 const STATUS_COMMANDS = new Set(["run", "scrape", "crawl", "interact"]);
 const AGENT_TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled", "awaiting_human", "waiting_for_input"]);
 const CRAWL_TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
@@ -545,17 +560,17 @@ function directActions(raw: string): unknown {
   }
 }
 
-function cloudInteract(positionals: string[], values: Values, switches: ReadonlySet<Switch>): CloudCall {
+async function cloudInteract(positionals: string[], values: Values, switches: ReadonlySet<Switch>): Promise<CloudCall> {
   if (positionals.length > 1) throw new Refusal("bad_request", "interact opens one address");
   if (positionals[0] !== undefined && values.url !== undefined) throw new Refusal("bad_request", "pass the address once: as the first argument or as --url");
   const url = positionals[0] ?? values.url;
   const id = values.id;
   const freshLaunch = switches.has("fresh-launch");
-  const turns = (["direct", "code", "prompt"] as const).flatMap((kind) => {
+  const turns = (["direct", "code", "code-file", "prompt"] as const).flatMap((kind) => {
     const value = values[kind];
     return value === undefined ? [] : [{ kind, value }];
   });
-  if (turns.length > 1) throw new Refusal("bad_request", "pass one of --direct, --code and --prompt");
+  if (turns.length > 1) throw new Refusal("bad_request", "pass one of --direct, --code, --code-file and --prompt");
   const turn = turns[0];
   if (switches.has("stop")) {
     if (!id) throw new Refusal("bad_request", "--stop needs --id, the id of the interact to end");
@@ -569,18 +584,33 @@ function cloudInteract(positionals: string[], values: Values, switches: Readonly
   }
   if (id === undefined && !turn) {
     throw new Refusal("bad_request", url !== undefined
-      ? "pass --direct, --code or --prompt with the address; lusor scrape --cloud reads a screen without acting on it"
-      : "pass --direct, --code or --prompt");
+      ? "pass --direct, --code, --code-file or --prompt with the address; lusor scrape --cloud reads a screen without acting on it"
+      : "pass --direct, --code, --code-file or --prompt");
   }
   if (id === undefined && url === undefined && turn && turn.kind !== "direct") {
     throw new Refusal("bad_request", `a --${turn.kind} turn needs an address to start from, or --id to continue an interact`);
   }
   if (freshLaunch && url === undefined) throw new Refusal("bad_request", "--fresh-launch opens an address from scratch: pass the address too");
-  if (!turn && (values.formats || values.read)) throw new Refusal("bad_request", "--formats and --read go with a turn: pass --direct, --code or --prompt");
+  if (!turn && (values.formats || values.read)) throw new Refusal("bad_request", "--formats and --read go with a turn: pass --direct, --code, --code-file or --prompt");
+  const formats = interactFormats(values.formats);
+  const read = readMode(values.read);
+  let turnPayload: Record<string, unknown> = {};
+  if (turn) {
+    if (turn.kind === "direct") {
+      turnPayload = { direct: directActions(turn.value) };
+    } else if (turn.kind === "code-file") {
+      const { readInteractCodeFile } = await import("../../../apps/agent-service/src/lusor-local.js");
+      const loaded = await readInteractCodeFile(turn.value);
+      if (!loaded.ok) throw new Refusal("bad_request", loaded.error);
+      turnPayload = { code: loaded.code };
+    } else {
+      turnPayload = { [turn.kind]: turn.value };
+    }
+  }
   const body: Record<string, unknown> = {
-    ...(turn ? { [turn.kind]: turn.kind === "direct" ? directActions(turn.value) : turn.value } : {}),
-    formats: interactFormats(values.formats),
-    read: readMode(values.read),
+    ...turnPayload,
+    formats,
+    read,
     ...(id === undefined ? { url, device: values.device, freshLaunch: freshLaunch || undefined } : {}),
   };
   const watch = switches.has("watch");
@@ -609,11 +639,11 @@ function phoneFields(phone: ListedDevice) {
 
 type CloudCall = (lusor: LusorClient) => Promise<{ body: unknown; completed: boolean }>;
 
-function cloudCall(command: CloudCommand, positionals: string[], values: Values, switches: ReadonlySet<Switch>): CloudCall {
+async function cloudCall(command: CloudCommand, positionals: string[], values: Values, switches: ReadonlySet<Switch>): Promise<CloudCall> {
   const device = values.device ? { device: values.device } : {};
   switch (command) {
     case "interact":
-      return cloudInteract(positionals, values, switches);
+      return await cloudInteract(positionals, values, switches);
     case "devices":
       return async (lusor) => ({ body: (await lusor.devices.list()).map(phoneFields), completed: true });
     case "run": {
@@ -722,6 +752,10 @@ async function main(argv: string[]): Promise<number> {
       const { runInitCommand } = await import("./init.js");
       return await runInitCommand(argv.slice(1));
     }
+    if (argv[0] === "skills") {
+      const { runSkillsCommand } = await import("./skills.js");
+      return await runSkillsCommand(argv.slice(1));
+    }
     const { values, positionals, tokens } = parseArgs({ args: argv, options: FLAGS, allowPositionals: true, strict: false, tokens: true });
     if (values.version === true) {
       process.stdout.write(`${version}\n`);
@@ -738,12 +772,16 @@ async function main(argv: string[]): Promise<number> {
     }
     const [command, ...rest] = positionals;
     if (!command) throw new Refusal("bad_request", "name a command; run lusor --help");
-    if (command === "doctor" || command === "init") {
+    if (command === "doctor" || command === "init" || command === "skills") {
       const index = argv.indexOf(command);
       const subArgv = index >= 0 ? [...argv.slice(0, index), ...argv.slice(index + 1)] : argv;
       if (command === "doctor") {
         const { runDoctorCommand } = await import("./doctor.js");
         return await runDoctorCommand(subArgv);
+      }
+      if (command === "skills") {
+        const { runSkillsCommand } = await import("./skills.js");
+        return await runSkillsCommand(subArgv);
       }
       const { runInitCommand } = await import("./init.js");
       return await runInitCommand(subArgv);
@@ -757,7 +795,32 @@ async function main(argv: string[]): Promise<number> {
       if (watch && !WATCH_COMMANDS.has(command)) {
         throw new Refusal("unsupported_option", `--watch is not an option of lusor ${command}`);
       }
+      const langTokens = tokens.flatMap((token) => (token.kind === "option" && token.name === "lang" ? [token] : []));
+      let skillLang: SkillLang | undefined;
+      if (langTokens.length > 1) {
+        throw new Refusal("bad_request", "--lang is given more than once");
+      }
+      const [langToken] = langTokens;
+      if (langToken) {
+        if (!LANG_COMMANDS.has(command)) {
+          throw new Refusal("unsupported_option", `--lang is not an option of lusor ${command}`);
+        }
+        if (typeof langToken.value !== "string" || !langToken.value.trim()) {
+          throw new Refusal("bad_request", "--lang needs a value (en or ko)");
+        }
+        const normalized = normalizeSkillLang(langToken.value);
+        if (!normalized) {
+          throw new Refusal("bad_request", `--lang must be en or ko, not "${langToken.value}"`);
+        }
+        skillLang = normalized;
+      }
       const dropped = new Set([...routing, ...watchTokens].map((token) => token.index));
+      if (langToken) {
+        dropped.add(langToken.index);
+        if (langToken.inlineValue === false && langToken.value !== undefined) {
+          dropped.add(langToken.index + 1);
+        }
+      }
       const localArgv = argv.filter((_, index) => !dropped.has(index));
       if (watch && !(command === "interact" && values.stop === true)) {
         const isContinuation = command === "interact" && typeof values.id === "string" && values.id.trim().length > 0;
@@ -771,7 +834,7 @@ async function main(argv: string[]): Promise<number> {
         activeStatusCommand = command;
         emitRexStatus("working", `lusor ${command}`);
       }
-      const exitCode = await runLocally(localArgv, command);
+      const exitCode = await withSkillLang(skillLang, () => runLocally(localArgv, command));
       if (activeStatusCommand) {
         emitRexStatus(exitCode === 0 ? "done" : "error", exitCode === 0 ? `lusor ${activeStatusCommand}` : `lusor ${activeStatusCommand} failed`);
         activeStatusCommand = undefined;
@@ -787,6 +850,9 @@ async function main(argv: string[]): Promise<number> {
     const switches = new Set<Switch>();
     for (const token of tokens) {
       if (token.kind !== "option" || token.name === "cloud" || token.name === "local") continue;
+      if (token.name === "lang" && cloud) {
+        throw new Refusal("unsupported_option", "--lang applies only to local runs and lusor skills, not --cloud");
+      }
       const name = allowed.find((flag) => flag === token.name);
       if (!name) throw new Refusal("unsupported_option", `--${token.name} is not an option of lusor ${command}${cloud ? " --cloud" : ""}`);
       if (isSwitch(name)) {
@@ -799,7 +865,7 @@ async function main(argv: string[]): Promise<number> {
       given[name] = token.value;
     }
     if (!cloud) return await localBrowser(rest, given);
-    const call = cloudCall(command, rest, given, switches);
+    const call = await cloudCall(command, rest, given, switches);
     if (STATUS_COMMANDS.has(command)) {
       activeStatusCommand = command;
       emitRexStatus("working", `lusor ${command}`);

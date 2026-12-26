@@ -1,4 +1,3 @@
-
 ---
 name: flipkart
 description: Search, filter and compare products in the Flipkart Android app, and read a product page and its reviews. Use for finding or comparing products on Flipkart.

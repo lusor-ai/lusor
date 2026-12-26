@@ -54,6 +54,7 @@ npx lusor-ai crawl app://tiktok --formats video --limit 3 --prompt "Which produc
 - `crawl --formats video` watches up to `--limit` videos (1 or more, default 10) the same way, swiping up to the next video after each. It returns one document per video in `data`, and `videoSecondsWatched` for the whole crawl. It takes `--max-seconds` and `--prompt`, and not `--max-depth` or `--read`.
 - `interact --formats video` runs the turn, then watches the video on the screen the turn ended on, with no swipe, and returns it in `data.videos`. `--max-seconds` sets how long, and `--video-prompt <text>` asks it a question, since `--prompt` is the turn's task.
 - The video scrape's vision model is any OpenAI-compatible `/chat/completions` endpoint that accepts images. Set `LUSOR_VIDEO_READER_BASE_URL`, `LUSOR_VIDEO_READER_API_KEY` and `LUSOR_VIDEO_READER_MODEL`, or `OPENAI_API_KEY` alone for `gpt-4o-mini`. `--model` does not apply to it. The transcriber reads `LUSOR_VIDEO_TRANSCRIBER_API_KEY` or `OPENAI_API_KEY`, at `LUSOR_VIDEO_TRANSCRIBER_BASE_URL` with `LUSOR_VIDEO_TRANSCRIBER_MODEL` (default `whisper-1`), and may be any OpenAI-compatible `/audio/transcriptions` endpoint. Without a key, each `transcript` is `null` and `warning` says how to add one. An iPhone clip carries the app's audio when ReplayKit Broadcast sends it; Broadcast starts once per scrape. An Android clip is video only.
+- `run --skill <path>` loads a local app skill, such as one you are writing, next to the built-in ones: `npx lusor-ai run "Text Anna I'm on my way" --skill ./google-messages`. The path is a skill folder or its `SKILL.md`, and `--skill` can be repeated. A local skill replaces a built-in skill of the same name. A wrong path, a `SKILL.md` that cannot be loaded, or a skill for another platform stops the command with exit code 2 before the run starts.
 - The model and its thinking level come from the `config.toml` in this package. Set `MOBILE_USE_CONFIG_PATH` to use your own file.
 
 ## Run on your own iPhone
@@ -223,7 +224,7 @@ npx lusor-ai init --all --auth api-key --dry-run
 | Command | On your own phone | With `--cloud` |
 | --- | --- | --- |
 | `lusor devices` | The phones attached over `adb`, and an iPhone's runner (`--wda-url`) | The phones in your workspace |
-| `lusor run "<task>"` | Runs the agent on the task (`--watch`) | Runs the agent on the task (`--watch`) |
+| `lusor run "<task>"` | Runs the agent on the task (`--skill`, `--watch`) | Runs the agent on the task (`--watch`) |
 | `lusor scrape <address>` | Reads one page as markdown or a screenshot (`--formats`, `--read`, `--max-screens`, `--watch`) | Reads one page as markdown or a screenshot (`--formats`, `--read`, `--max-screens`, `--watch`) |
 | `lusor crawl <address>` | Reads the start page and the pages its rows open (`--limit`, `--max-depth`, `--watch`) | Reads the start page and the pages its rows and tabs open (`--limit`, `--max-depth`, `--watch`) |
 | `lusor interact [<address>]` | Works on a screen turn by turn with `--direct`, `--code`, `--code-file` or `--prompt` (`--id`, `--formats`, `--stop`, `--watch`) | Works on a screen turn by turn with `--direct`, `--code`, `--code-file` or `--prompt` (`--id`, `--formats`, `--stop`, `--watch`) |

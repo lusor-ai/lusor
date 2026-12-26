@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "date": "2026-12-26",
+      "result": "pass",
+      "task": "Manual real-device read-only QA using npx lusor-ai interact --direct, not an autonomous Lusor agent run or official Lusor verification. Tested wireless mouse search, sponsored and organic results, product details, ratings, variants, specifications, seller and delivery information, navigation, selector reliability, and timing. 11/11 QA areas passed. Price and sort filtering, swatches 3 and 4, and back/reopen persistence were not tested. Local unit tests: 23/23 passed across 6 suites.",
+      "platform": "android",
+      "device": "I2403",
+      "os_version": "Android 16",
+      "app_version": "9.18"
+    }
+  ]
+}

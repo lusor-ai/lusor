@@ -142,6 +142,7 @@ export function registerHumanTools(mobile: MobileSession): void {
               correlationId: relayed.correlationId,
               secure: false,
               question,
+              ...(options ? { options } : {}),
             };
             mobile.gestureCancelsAtMs = [];
             driver.resetForeignRefusals();

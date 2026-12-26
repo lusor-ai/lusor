@@ -1,81 +1,77 @@
 ---
 name: flipkart
-description: Search, filter and compare products in the Flipkart Android app, and read a product page and its reviews. Use for finding or comparing products on Flipkart.
-keywords: [flipkart, shopping, search, price, compare, rating, reviews, filter]
+description: Search and compare products in the Flipkart Android app, and read product pages, variants, specifications, seller and delivery info, and reviews. Use for read-only product lookup on Flipkart.
+keywords: [flipkart, shopping, search, price, compare, variants, specifications, seller, delivery, rating, reviews]
 platform: android
 app_package: com.flipkart.android
 author: techykaif
 ---
-# Flipkart: search, filter and read products
+# Flipkart: search and read products
 
 Tested on one phone: Android 16, 1080 x 2392, Flipkart 9.18.
 
 ## Rules
 
-- Read only. Do not tap Buy now, Add to cart, Notify Me, Add plan, Add address, Select delivery location or Apply on an offer unless the task asks.
-- Never enter a pincode, address, OTP or payment detail. Do not report the pincode shown on screen.
-- Read the screen again after every action. Refs and positions change.
+- This is a read-only skill. Never tap Buy now, Add to cart, Notify Me, Add plan, Add address, Select delivery location, See other sellers, Apply on an offer, wishlist, share, payment, account settings, or review submission, voting, and reporting controls. These workflows are outside this skill's scope, even when requested. If asked for any of them, decline and explain they are outside scope.
+- Never enter a pincode, address, OTP, or payment detail. Do not report displayed pincodes or reviewer names and locations.
+- Read the screen again after every action and scroll. Element refs and positions change, and controls lack useful resource IDs.
 
 ## Open and search
 
-- `open_app` with `com.flipkart.android`. The app may resume on its last page, so check where you are.
-- On Home, the search placeholder rotates, so a saved ref can go stale. Tap the search bar from the latest screen.
-- `type` the query without clearing first (the placeholder looks like text), then `key` Enter.
+- `open_app` with `com.flipkart.android`. The app may resume on its last screen, so read the screen before navigating.
+- On Home, the search placeholder rotates and can invalidate a saved ref between turns. Tap the search bar from the latest screen.
+- `type` the query without clearing first (the rotating hint appears as text), then `key` Enter.
 
 ## Read results
 
-- Skip product cards marked `AD` or `Sponsored`.
-- A brand banner marked `AD` can hold product cards with no `AD` label of their own. Skip everything inside the banner.
-- A card's long description holds name, rating, discount and prices. Cards can show a list price, a selling price and a lower WOW offer price. Say which one you report.
+- Search Results cards expose `AD` in both the parent description prefix and a child text item when sponsored. Organic cards omit `AD`. Skip sponsored cards when organic results are requested.
+- Visual titles may be truncated while the parent description holds the full title, rating, discount, MRP, selling price, and delivery estimate. Say which price you report.
+- `Assured`, rating stars, and discount arrows are visual only and missing from the UI tree.
+- Scroll the main vertical results list separately from the horizontal filter and brand carousels. Scrolling collapses the top filter bar and invalidates refs.
 
-## Filter by price
+## Product page and variants
 
-1. `tap` `Sort & Filter`. Once a filter is on, this button shows only a count, so tap the count button beside Compare.
-2. `tap` `Price` by name. The filter list moves between reads.
-3. `tap` one range, for example `Rs. 100000 - Rs. 150000`. Ranges are fixed.
-4. Check the box is ticked and read the count on `See ... products`. The `Selected Price Range` header did not change after ticking, so do not rely on it.
-5. `tap` `See ... products`.
-
-- Results behind the open panel still appear in the screen read. Do not tap them.
-- The filter appeared to use the selling price, not the WOW offer price.
-- After `Clear All Filters`, read the screen again. The panel may have closed.
-
-## Product page
-
-- `swipe` up to reach price, delivery date, seller and ratings.
-- Do not read the price from the `Buy now` button. Its rolling digits are read as `0 1 2 3 ...`. Use the price text near the title.
-- A colour swatch that is disabled is the selected one. Switching colour can change price, seller, delivery and stock.
-- Price, stock and swatch order can change between visits.
+- `swipe` up to reach price, bank offer, delivery estimate, seller, specifications, and ratings.
+- Do not read the price from the `Buy now` button. Its rolling digits expose placeholder text (`0 1 2 3 ...` or mismatched digits). Use the price text near the title, and distinguish selling price, MRP, and bank-offer price (`Buy at ...`).
+- Colour swatches omit colour names and always report `selected: false` in the UI tree. Never assume a disabled swatch means selected. Read the `Selected Color:` text when available and cross-check the screenshot and visual selection border.
+- Switching colour can change price, bank-offer price, seller, delivery estimate, stock status, hero image, and the bottom CTA (`Add to cart` / `Buy now` vs `Notify Me`). Swatch order, stock, and prices can change between visits.
 
 ## Reviews
 
-- `swipe` up to `Ratings and reviews`, then open all reviews.
-- `Latest` re-orders reviews, although the chip is not reported as selected.
-- Do not report reviewer names or places.
+- `swipe` up to `Ratings and reviews`, then open `Show all reviews`.
+- `All Reviews` lists the star rating distribution and sort chips (`Most Helpful`, `Latest`, `Positive`, `Negative`). The numeric overall rating is omitted at the top left of `All Reviews`; read it from the product page.
+- `Latest` visually highlights the chip and re-orders reviews, but all sort chips still report `selected: false` in the UI tree.
+- Thumbs-up, thumbs-down, and overflow menu controls are inconsistently labelled. Do not tap vote, report, write-review, or rating submission controls.
 
 ## Specifications
 
-- `swipe` up to `All details` (`Features, description and more`) and `tap` it. It expands in place.
-- Tabs are `Specifications`, `Warranty` and `Manufacturer info`. The screen read does not say which tab is selected, so check a screenshot.
-- Names and values are separate text items. Pair them by row position. `See more` shows extra rows.
-- The bottom buy bar can cover rows that the screen read still lists.
+- `swipe` up to `All details` (`Features, description and more`) and `tap` it. It expands inline with `Specifications`, `Warranty`, and `Manufacturer info` tabs.
+- All tabs report `selected: false` in the UI tree, so inspect a screenshot to confirm which tab is active.
+- Names and values are ungrouped sibling text items paired by row position. `See more` reveals extra rows.
+- The sticky bottom CTA bar can cover visible rows that still appear in the UI tree.
 
 ## Seller and delivery
 
-- Read the delivery date, `Seller` name and rating, returns and Cash on Delivery from the product page. Do not open `See other sellers`.
-- Delivery dates change between visits, so report the one shown now.
+- Read `Delivery by ...`, `Seller` name and rating, returns, `Cash on Delivery`, and `Flipkart Assured` directly from the product page.
+- Do not tap `Select delivery location` or `See other sellers`.
+- Delivery dates and sellers can change between visits and across variants. Out-of-stock variants omit the delivery estimate.
+- `Seller` may clip behind the top status bar visually while remaining readable in the UI tree. Never report the displayed pincode.
 
 ## Going back
 
-- Use `key` with keyCode 4, then read the screen.
-- On the search screen, the first back only closes the keyboard. Press again to reach Home.
-- Ads on the results page can change when you return, so cards move. Find the item again by name.
+- Use `key` with keyCode 4 (or `back`), then read the screen again.
+- On the Search screen with the soft keyboard open, the first Back only closes the keyboard. Press Back again to reach Home.
+- Returning from `All Reviews` to the product page can scroll slightly upward.
+- Returning from the product page to Search Results keeps the top scroll position, but sponsored `AD` cards may rotate and shift layout positions. Re-resolve items by name or description.
 
-## When a screen read times out
+## Timing and recovery
 
-- Moving content, such as an autoplaying video, can stop the UI dump (about 20 seconds).
-- Take a screenshot to see the screen, act from it, then read the screen again. Do not repeat a tap blindly.
+- Moving content, such as an autoplaying `Top influencer picks` video, can stall UI-tree reads for about 20 seconds.
+- When a read or tap times out, take a screenshot to verify the current screen. Act from the screenshot only when the target is safe and unambiguous, then read the screen again.
+- Do not reuse stale refs or repeat a tap blindly after a timeout or `stale_ref` error.
 
 ## Before answering
 
-- Confirm the filter is on, the item is not an ad, and name the price type you report.
+- Confirm the item is not an ad when organic results were requested, and name the price type you report (selling price, MRP, or bank-offer price).
+- If the user asked for filtering, note that applying filters is outside this skill's tested scope.
+- State the selected variant and stock status if checked, and verify no pincode, address, or reviewer personal data appears in the reply.

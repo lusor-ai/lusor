@@ -68,9 +68,6 @@ for (const file of readdirSync(dist).filter((name) => name.endsWith(".js"))) {
     if (!allowed.has(name)) fail(`dist/${file} imports ${specifier}, which package.json does not list`);
   }
   if (/lusor-local(?!\.ts)/.test(text)) fail(`dist/${file} still names lusor-local`);
-  const leakedPath = `${checkout}${checkout.endsWith("/") || checkout.endsWith("\\") ? "" : "/"}`;
-  if (text.includes(leakedPath) || text.includes(leakedPath.replaceAll("/", "\\"))) {
-    fail(`dist/${file} holds the build machine's path ${checkout}`);
-  }
+  if (text.includes(checkout)) fail(`dist/${file} holds the build machine's path ${checkout}`);
 }
 console.log(`build: ${result.outputs.map((output) => output.path.slice(root.length + 1)).join(", ")}`);

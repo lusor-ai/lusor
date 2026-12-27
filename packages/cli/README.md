@@ -219,6 +219,21 @@ npx lusor-ai init --all --auth api-key --dry-run
 - `--scope user` (the default) updates `~/.claude.json`, `~/.cursor/mcp.json`, `~/.codex/config.toml`, and `~/.pi/agent/mcp.json`. `--scope project` updates `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml`, and `.pi/mcp.json` in the current directory.
 - `init` preserves existing entries, unrelated per-server settings, and TOML comments, skips rewriting unchanged files, and refuses to overwrite malformed JSON or TOML or symbolic links. For native Pi tools alongside MCP, run `pi install npm:@lusor/pi-phone-use`.
 
+## List, install, and validate skills
+
+`lusor skills` lists and installs Lusor core skills, app skills, and Kits in one language at a time, and validates local skill folders against the conventions in `skills/README.md`.
+
+```bash
+npx lusor-ai skills list --lang en
+npx lusor-ai skills install --lang ko --agent cursor --scope user
+npx lusor-ai skills validate ./skills ./skills-unverified
+npx lusor-ai skills validate ./skills/instagram/SKILL.md --json
+```
+
+- `list` and `install` take `--lang en` or `--lang ko` (default `en`; `en-*` and `ko-*` tags normalize). `--group core|apps|kits|all` filters the catalog. `--source <dir>` reads a local checkout instead of downloading `lusor-ai/skills`.
+- `install` writes one active `SKILL.md` per skill. With `--lang ko`, `SKILL.ko.md` installs as `SKILL.md`, translated `references/*.ko.md` replace their English twins, and companion JSON, assets, and scripts stay intact. `--agent` and `--scope` pick the destination; `--target <dir>` overrides both. `--dry-run` prints the plan without writing.
+- `validate` accepts one or more paths: a `SKILL.md` file, a skill folder, or a parent folder of skills such as `skills/` or `skills-unverified/` (non-skill files such as `README.md` are skipped). It checks YAML front matter, `name` matching the folder, `description`, `platform`, `references/`, `verification.json`, symlink safety, and punctuation (em dashes, en dashes, and prose double hyphens). Exit code `0` when every skill is valid, `1` when one or more are invalid, and `2` when a path is missing or the request is refused.
+
 ## Commands
 
 | Command | On your own phone | With `--cloud` |
@@ -233,6 +248,7 @@ npx lusor-ai init --all --auth api-key --dry-run
 | `lusor browser` | Forwards a local port to Chrome on an Android phone until Ctrl-C | Prints the phone's Chrome DevTools address (`--device`) |
 | `lusor doctor` | Checks runtime, `adb`, WebDriverAgent, `iproxy`, `ffmpeg`, model keys, Cloud auth, and MCP clients | Requires Cloud API readiness (`LUSOR_API_KEY`) for exit code 0 |
 | `lusor init` | Configures Lusor MCP in Claude Code, Cursor, Codex, and Pi (`--all`, `--client`, `--auth`, `--scope`, `--dry-run`) | Same command |
+| `lusor skills list, install, or validate` | Lists or installs Lusor skills (`--lang`, `--group`, `--agent`, `--source`, `--dry-run`), or validates local skill folders | Same command |
 | `lusor rex <subcommand>` | Delegates to `rexphone` on macOS for live phone panes in Superlogical Rex | Delegates to `rexphone` on macOS for Lusor Cloud live view panes |
 
 An address is `app://<app>/<path>`. The host is the app's name, and the path is each screen's name in lowercase with dashes, such as `app://settings/general/about`.

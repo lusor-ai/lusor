@@ -41,7 +41,7 @@ Usage:
   lusor browser [--device <id>] [--cloud]
   lusor doctor [--wda-url <url>] [--model <provider/model>] [--cloud]
   lusor init [--all] [--client <list>] [--auth <oauth|api-key>] [--scope <user|project>] [--dry-run]
-  lusor skills <list|install> [--lang <en|ko>] [--group <core|apps|kits|all>] [--skill <name>...]
+  lusor skills <list|install|validate> [--lang <en|ko>] [--group <core|apps|kits|all>] [--skill <name>...]
                [--agent <claude|cursor|codex|pi|agents>] [--scope <user|project>] [--target <dir>] [--source <dir>]
                [--dry-run] [--json]
   lusor rex <setup|devices|open|ls|focus|close|screenshot|doctor|skill> [args...]
@@ -119,7 +119,7 @@ provider keys, Lusor Cloud API authentication, and MCP client configuration. ini
 MCP in Claude Code, Cursor, Codex, and Pi (auto-detected by default, or selected with --all or
 --client; use --auth oauth for browser sign-in or --auth api-key for LUSOR_API_KEY env references).
 skills lists and installs Lusor core skills, app skills, and Kits in one language at a time (--lang en
-or --lang ko) so your agent never loads two copies of the same skill.
+or --lang ko) so your agent never loads two copies of the same skill, and validates local skill folders.
 
 Every command prints JSON. A failure's "error" reads "<code>: <detail>".
 Exit codes: 0 completed, 1 the run failed, 2 the request was refused before anything ran.

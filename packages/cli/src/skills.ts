@@ -44,13 +44,14 @@ const MAX_REDIRECTS = 5;
 const DOWNLOAD_TIMEOUT_MS = 30_000;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
-export const SKILLS_USAGE = `lusor skills: list and install Lusor skills in one language at a time.
+export const SKILLS_USAGE = `lusor skills: list, install, and validate Lusor skills.
 
 Usage:
   lusor skills list [--lang <en|ko>] [--source <dir>] [--group <core|apps|kits|all>] [--json]
   lusor skills install [--lang <en|ko>] [--skill <name>...] [--group <core|apps|kits|all>]
                        [--source <dir>] [--agent <claude|cursor|codex|pi|agents>]
                        [--scope <user|project>] [--target <dir>] [--dry-run] [--json]
+  lusor skills validate <path...> [--json]
 
 Options:
   --lang <en|ko>                           Language to list or install (default: en; normalizes en-* and ko-*)
@@ -68,10 +69,14 @@ Each installed skill writes one active SKILL.md so your agent never loads two co
 With --lang ko, SKILL.ko.md installs as SKILL.md (falling back to English SKILL.md if untranslated), translated
 references/*.ko.md replace their English twins, and companion JSON, assets, and scripts stay intact.
 
+validate checks local skill folders, SKILL.md files, or parent folders of skills (such as skills/ or
+skills-unverified/) against Lusor's documented conventions: YAML front matter, name matching the folder,
+description, platform, references/, verification.json, symlink safety, and punctuation.
+
 Exit codes:
-  0  Completed
-  1  Download or install failed
-  2  Request refused (invalid arguments, unknown skill, or unsafe path)
+  0  Completed (validate: every listed skill is valid)
+  1  Download, install, or validation failed
+  2  Request refused (invalid arguments, unknown skill, missing path, or unsafe path)
 `;
 
 export class SkillsRefusal extends Error {
@@ -124,6 +129,23 @@ export interface SkillsInstallReport {
   readonly scope?: SkillScope;
   readonly count: number;
   readonly installed: readonly InstalledSkillResult[];
+}
+
+export interface SkillValidationResult {
+  readonly path: string;
+  readonly name: string;
+  readonly valid: boolean;
+  readonly errors: readonly string[];
+  readonly warnings: readonly string[];
+}
+
+export interface SkillsValidateReport {
+  readonly ok: boolean;
+  readonly action: "validate";
+  readonly count: number;
+  readonly valid: number;
+  readonly invalid: number;
+  readonly results: readonly SkillValidationResult[];
 }
 
 export interface SkillsCommandOverrides {
@@ -206,6 +228,11 @@ const INSTALL_ALLOWED_FLAGS: ReadonlySet<SkillsFlag> = new Set([
   "json",
   "help",
 ]);
+const VALIDATE_ALLOWED_FLAGS: ReadonlySet<SkillsFlag> = new Set(["json", "help"]);
+const SKILL_PLATFORMS = new Set(["android", "ios"]);
+const EM_DASH = "\u2014";
+const EN_DASH = "\u2013";
+const FRONT_MATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 function isSkillsFlag(name: string): name is SkillsFlag {
   return Object.hasOwn(SKILLS_FLAGS, name);
@@ -332,6 +359,17 @@ function assertNotSymlink(path: string, label: string): Stats | undefined {
     return stats;
   } catch (error) {
     if (error instanceof SkillsRefusal) throw error;
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+function lstatIfExists(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       return undefined;
     }
@@ -927,7 +965,7 @@ function hasSkillMd(dir: string): boolean {
 
 function parseFrontmatter(filePath: string): ParsedFrontmatter {
   const text = readFileSync(filePath, "utf8");
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
+  const match = FRONT_MATTER_RE.exec(text);
   if (!match) return {};
   const rawYaml = match[1] ?? "";
   let parsed: unknown;
@@ -1353,6 +1391,572 @@ function printJson(body: unknown): void {
   process.stdout.write(`${JSON.stringify(body, null, 2)}\n`);
 }
 
+function isLineStart(text: string, index: number): boolean {
+  return index === 0 || text[index - 1] === "\n";
+}
+
+function readFenceOpen(text: string, index: number): { readonly closeMarker: string; readonly length: number } | undefined {
+  if (!isLineStart(text, index)) return undefined;
+  let i = index;
+  let spaces = 0;
+  while (spaces < 3 && text[i] === " ") {
+    spaces += 1;
+    i += 1;
+  }
+  const ch = text[i];
+  if (ch !== "`" && ch !== "~") return undefined;
+  let count = 0;
+  while (text[i + count] === ch) count += 1;
+  if (count < 3) return undefined;
+  let j = i + count;
+  while (j < text.length && text[j] !== "\n") j += 1;
+  if (text[j] === "\n") j += 1;
+  return { closeMarker: ch.repeat(count), length: j - index };
+}
+
+function readFenceClose(text: string, index: number, marker: string): number | undefined {
+  if (!isLineStart(text, index)) return undefined;
+  const ch = marker[0];
+  if (ch === undefined) return undefined;
+  let i = index;
+  let spaces = 0;
+  while (spaces < 3 && text[i] === " ") {
+    spaces += 1;
+    i += 1;
+  }
+  let count = 0;
+  while (text[i + count] === ch) count += 1;
+  if (count < marker.length) return undefined;
+  let j = i + count;
+  while (j < text.length && (text[j] === " " || text[j] === "\t")) j += 1;
+  if (j < text.length && text[j] !== "\n") return undefined;
+  if (text[j] === "\n") j += 1;
+  return j - index;
+}
+
+function readInlineCode(text: string, index: number): number | undefined {
+  if (text[index] !== "`") return undefined;
+  let ticks = 0;
+  while (text[index + ticks] === "`") ticks += 1;
+  let i = index + ticks;
+  while (i < text.length) {
+    if (text[i] !== "`") {
+      i += 1;
+      continue;
+    }
+    let n = 0;
+    while (text[i + n] === "`") n += 1;
+    if (n === ticks) return i + n - index;
+    i += n;
+  }
+  return undefined;
+}
+
+function isCliFlagBoundary(ch: string | undefined): boolean {
+  return ch === undefined || !/[A-Za-z0-9-]/.test(ch);
+}
+
+function readCliFlag(text: string, index: number): number | undefined {
+  if (text[index] !== "-" || text[index + 1] !== "-") return undefined;
+  if (!isCliFlagBoundary(index === 0 ? undefined : text[index - 1])) return undefined;
+  if (!/[A-Za-z]/.test(text[index + 2] ?? "")) return undefined;
+  let i = index + 2;
+  while (i < text.length && /[A-Za-z0-9-]/.test(text[i]!)) i += 1;
+  if (text[i] === "=") {
+    i += 1;
+    while (i < text.length && !/\s/.test(text[i]!)) i += 1;
+  }
+  return i - index;
+}
+
+function skipFenceIfOpen(text: string, index: number): number | undefined {
+  const open = readFenceOpen(text, index);
+  if (!open) return undefined;
+  let i = index + open.length;
+  while (i < text.length) {
+    const close = readFenceClose(text, i, open.closeMarker);
+    if (close !== undefined) return i + close;
+    const nl = text.indexOf("\n", i);
+    i = nl < 0 ? text.length : nl + 1;
+  }
+  return text.length;
+}
+
+function frontMatterSpan(text: string): { readonly yaml: string; readonly end: number } | undefined {
+  const match = FRONT_MATTER_RE.exec(text);
+  if (!match) return undefined;
+  return { yaml: match[1] ?? "", end: match[0].length };
+}
+
+function lineNumberAt(text: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index; i += 1) {
+    if (text[i] === "\n") line += 1;
+  }
+  return line;
+}
+
+function collectDashIssues(text: string, label: string, start: number): string[] {
+  const issues: string[] = [];
+  let i = start;
+  while (i < text.length) {
+    const fenceEnd = skipFenceIfOpen(text, i);
+    if (fenceEnd !== undefined) {
+      i = fenceEnd;
+      continue;
+    }
+    const codeLen = readInlineCode(text, i);
+    if (codeLen !== undefined) {
+      i += codeLen;
+      continue;
+    }
+    const ch = text[i];
+    if (ch === EM_DASH) {
+      issues.push(
+        `${label}:${lineNumberAt(text, i)} contains an em dash (U+2014); use a comma, a colon or a separate sentence`,
+      );
+      i += 1;
+      continue;
+    }
+    if (ch === EN_DASH) {
+      issues.push(
+        `${label}:${lineNumberAt(text, i)} contains an en dash (U+2013); use a comma, a colon or a separate sentence`,
+      );
+      i += 1;
+      continue;
+    }
+    const flagLen = readCliFlag(text, i);
+    if (flagLen !== undefined) {
+      i += flagLen;
+      continue;
+    }
+    if (ch === "-" && text[i + 1] === "-" && text[i - 1] !== "-" && text[i + 2] !== "-") {
+      issues.push(
+        `${label}:${lineNumberAt(text, i)} contains a double hyphen; use a comma, a colon or a separate sentence`,
+      );
+      i += 2;
+      continue;
+    }
+    i += 1;
+  }
+  return issues;
+}
+
+function collectNonCodeSegments(text: string, start: number): Array<{ readonly text: string; readonly offset: number }> {
+  const segments: Array<{ readonly text: string; readonly offset: number }> = [];
+  let i = start;
+  let segStart = start;
+  const flush = (end: number) => {
+    if (end > segStart) segments.push({ text: text.slice(segStart, end), offset: segStart });
+  };
+  while (i < text.length) {
+    const fenceEnd = skipFenceIfOpen(text, i);
+    if (fenceEnd !== undefined) {
+      flush(i);
+      i = fenceEnd;
+      segStart = i;
+      continue;
+    }
+    const codeLen = readInlineCode(text, i);
+    if (codeLen !== undefined) {
+      flush(i);
+      i += codeLen;
+      segStart = i;
+      continue;
+    }
+    i += 1;
+  }
+  flush(text.length);
+  return segments;
+}
+
+function normalizeReferenceHref(raw: string): string | undefined {
+  const stripped = (raw.split("#")[0] ?? "").split("?")[0]?.trim() ?? "";
+  const unangled = stripped.startsWith("<") && stripped.endsWith(">") ? stripped.slice(1, -1).trim() : stripped;
+  if (!unangled || /^[a-z][a-z0-9+.-]*:/i.test(unangled)) return undefined;
+  let href = unangled.replace(/\\/g, "/");
+  if (href.startsWith("./")) href = href.slice(2);
+  if (!href.startsWith("references/")) return undefined;
+  return href;
+}
+
+function collectReferenceLinks(text: string, start: number): Set<string> {
+  const linked = new Set<string>();
+  for (const segment of collectNonCodeSegments(text, start)) {
+    const linkRe = /\[(?:[^\]]*)\]\(([^)]+)\)/g;
+    let match: RegExpExecArray | null;
+    while ((match = linkRe.exec(segment.text)) !== null) {
+      const href = normalizeReferenceHref(match[1] ?? "");
+      if (href) linked.add(href);
+    }
+  }
+  return linked;
+}
+
+function confinedRelPath(skillDir: string, rel: string): string | undefined {
+  const parts = rel.split("/").filter(Boolean);
+  if (parts.length === 0 || parts.some((part) => part === "." || part === "..")) return undefined;
+  const abs = resolve(skillDir, ...parts);
+  const root = resolve(skillDir);
+  if (abs !== root && !abs.startsWith(`${root}${sep}`)) return undefined;
+  return abs;
+}
+
+function yamlErrorMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/\n+/g, " ").trim();
+}
+
+function skillMarkdownPresent(dir: string): boolean {
+  const stats = lstatIfExists(join(dir, "SKILL.md"));
+  return stats !== undefined && (stats.isFile() || stats.isSymbolicLink());
+}
+
+function collectSkillSubdirectories(parent: string): string[] {
+  const dirs: string[] = [];
+  for (const entry of readdirSync(parent).sort()) {
+    const child = join(parent, entry);
+    const stats = lstatIfExists(child);
+    if (!stats || stats.isSymbolicLink() || !stats.isDirectory()) continue;
+    if (skillMarkdownPresent(child)) dirs.push(child);
+  }
+  return dirs;
+}
+
+export function discoverValidateSkillDirs(rawPaths: readonly string[], cwd: string): string[] {
+  if (rawPaths.length === 0) {
+    throw new SkillsRefusal(
+      "bad_request",
+      "lusor skills validate needs one or more paths to a SKILL.md file, a skill folder, or a parent folder of skills",
+    );
+  }
+
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const add = (dir: string) => {
+    const resolved = resolve(dir);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    found.push(resolved);
+  };
+
+  for (const raw of rawPaths) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      throw new SkillsRefusal("bad_request", "lusor skills validate needs a non-empty path");
+    }
+    const resolved = resolve(cwd, trimmed);
+    const stats = lstatIfExists(resolved);
+    if (!stats) {
+      throw new SkillsRefusal("not_found", `path not found: ${resolved}`);
+    }
+    if (stats.isSymbolicLink()) {
+      throw new SkillsRefusal("unsafe_path", `refusing symbolic link at validate path: ${resolved}`);
+    }
+    if (stats.isFile()) {
+      if (basename(resolved) !== "SKILL.md") {
+        throw new SkillsRefusal(
+          "bad_request",
+          `path is not a SKILL.md file, a skill folder, or a parent folder of skills: ${resolved}`,
+        );
+      }
+      add(dirname(resolved));
+      continue;
+    }
+    if (!stats.isDirectory()) {
+      throw new SkillsRefusal("unsafe_path", `refusing non-regular entry at validate path: ${resolved}`);
+    }
+    if (skillMarkdownPresent(resolved)) {
+      add(resolved);
+      continue;
+    }
+    const children = collectSkillSubdirectories(resolved);
+    if (children.length === 0) {
+      throw new SkillsRefusal("not_found", `no SKILL.md or skill subdirectories in ${resolved}`);
+    }
+    for (const child of children) add(child);
+  }
+
+  return found;
+}
+
+function collectSymlinkErrors(skillDir: string): string[] {
+  const errors: string[] = [];
+  const stack = [skillDir];
+  const root = resolve(skillDir);
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    if (!dir) continue;
+    for (const name of readdirSync(dir).sort().reverse()) {
+      const abs = join(dir, name);
+      const rel = relative(root, abs).split(sep).join("/");
+      const stats = lstatIfExists(abs);
+      if (!stats) continue;
+      if (stats.isSymbolicLink()) {
+        errors.push(`symbolic link at ${rel}`);
+        continue;
+      }
+      if (stats.isDirectory()) {
+        stack.push(abs);
+      } else if (!stats.isFile()) {
+        errors.push(`non-regular entry at ${rel}`);
+      }
+    }
+  }
+  errors.sort();
+  return errors;
+}
+
+function validatePlatformField(raw: unknown, errors: string[]): void {
+  if (raw === undefined) return;
+  if (typeof raw === "string") {
+    const value = raw.trim();
+    if (!SKILL_PLATFORMS.has(value)) {
+      errors.push(`platform must be "android", "ios", or a non-empty array of those values, not "${raw}"`);
+    }
+    return;
+  }
+  if (!Array.isArray(raw) || raw.length === 0) {
+    errors.push('platform must be "android", "ios", or a non-empty array of those values');
+    return;
+  }
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "string" || !SKILL_PLATFORMS.has(item.trim())) {
+      errors.push(
+        `platform contains unknown value ${typeof item === "string" ? `"${item}"` : JSON.stringify(item)}`,
+      );
+      continue;
+    }
+    const value = item.trim();
+    if (seen.has(value)) {
+      errors.push(`platform contains duplicate value "${value}"`);
+      continue;
+    }
+    seen.add(value);
+  }
+}
+
+function validateVerificationJson(filePath: string, errors: string[]): void {
+  let text: string;
+  try {
+    text = readFileSync(filePath, "utf8");
+  } catch (error) {
+    errors.push(`verification.json could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch (error) {
+    errors.push(`verification.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
+    return;
+  }
+  if (!isPlainObject(parsed)) {
+    errors.push("verification.json must be a JSON object");
+    return;
+  }
+  if (!Array.isArray(parsed.runs)) {
+    errors.push("verification.json must have a runs array");
+    return;
+  }
+  parsed.runs.forEach((run, index) => {
+    if (!isPlainObject(run)) {
+      errors.push(`verification.json runs[${index}] must be an object`);
+      return;
+    }
+    if (typeof run.date !== "string") {
+      errors.push(`verification.json runs[${index}] must have a string date`);
+    }
+    if (run.result !== "pass" && run.result !== "fail") {
+      errors.push(`verification.json runs[${index}] result must be "pass" or "fail"`);
+    }
+    if (typeof run.task !== "string") {
+      errors.push(`verification.json runs[${index}] must have a string task`);
+    }
+    if (run.platform !== "android" && run.platform !== "ios") {
+      errors.push(`verification.json runs[${index}] platform must be "android" or "ios"`);
+    }
+  });
+}
+
+function validateReferences(
+  skillDir: string,
+  linked: ReadonlySet<string>,
+  symlinkErrors: ReadonlySet<string>,
+  errors: string[],
+  warnings: string[],
+): void {
+  const refsDir = join(skillDir, "references");
+  const stats = lstatIfExists(refsDir);
+  if (!stats) {
+    for (const href of [...linked].sort()) {
+      errors.push(`SKILL.md links to missing ${href}`);
+    }
+    return;
+  }
+  if (stats.isSymbolicLink()) {
+    for (const href of [...linked].sort()) {
+      errors.push(`SKILL.md links to ${href}, which is not a regular file`);
+    }
+    return;
+  }
+  if (!stats.isDirectory()) {
+    errors.push("references/ must be a directory");
+    return;
+  }
+
+  const present = new Set<string>();
+  for (const name of readdirSync(refsDir).sort()) {
+    const abs = join(refsDir, name);
+    const rel = `references/${name}`;
+    const child = lstatIfExists(abs);
+    if (!child) continue;
+    if (child.isSymbolicLink()) continue;
+    if (child.isDirectory()) {
+      errors.push(`references/ contains a subdirectory: ${name}`);
+      continue;
+    }
+    if (!child.isFile()) {
+      errors.push(`references/ contains a non-regular entry: ${name}`);
+      continue;
+    }
+    if (!name.endsWith(".md")) {
+      errors.push(`references/ contains a non-markdown file: ${name}`);
+      continue;
+    }
+    present.add(rel);
+    const refText = readFileSync(abs, "utf8");
+    errors.push(...collectDashIssues(refText, rel, frontMatterSpan(refText)?.end ?? 0));
+  }
+
+  for (const href of [...linked].sort()) {
+    const abs = confinedRelPath(skillDir, href);
+    if (!abs) {
+      errors.push(`SKILL.md links to ${href}, which is not a regular file`);
+      continue;
+    }
+    const target = lstatIfExists(abs);
+    if (!target) {
+      errors.push(`SKILL.md links to missing ${href}`);
+    } else if (target.isSymbolicLink() || !target.isFile()) {
+      errors.push(`SKILL.md links to ${href}, which is not a regular file`);
+    }
+  }
+
+  for (const rel of [...present].sort()) {
+    if (!linked.has(rel) && !symlinkErrors.has(rel)) {
+      warnings.push(`${rel} is not linked from SKILL.md`);
+    }
+  }
+}
+
+export function validateSkillDirectory(skillDir: string): SkillValidationResult {
+  const resolved = resolve(skillDir);
+  const folderName = basename(resolved);
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const symlinkErrors = collectSymlinkErrors(resolved);
+  errors.push(...symlinkErrors);
+  const symlinkErrorSet = new Set(symlinkErrors);
+
+  const skillMdPath = join(resolved, "SKILL.md");
+  const skillMdStats = lstatIfExists(skillMdPath);
+  let parsedName: string | undefined;
+
+  if (!skillMdStats) {
+    errors.push("SKILL.md is missing");
+  } else if (skillMdStats.isSymbolicLink()) {
+    // reported in symlinkErrors
+  } else if (!skillMdStats.isFile()) {
+    errors.push("SKILL.md is not a regular file");
+  } else {
+    const text = readFileSync(skillMdPath, "utf8");
+    const span = frontMatterSpan(text);
+    if (!span) {
+      errors.push("SKILL.md must start with YAML front matter delimited by ---");
+      errors.push(...collectDashIssues(text, "SKILL.md", 0));
+      validateReferences(resolved, collectReferenceLinks(text, 0), symlinkErrorSet, errors, warnings);
+    } else {
+      let parsed: unknown;
+      try {
+        parsed = parseYaml(span.yaml);
+      } catch (error) {
+        errors.push(`SKILL.md has malformed YAML front matter: ${yamlErrorMessage(error)}`);
+        parsed = undefined;
+      }
+      if (parsed !== undefined && !isPlainObject(parsed)) {
+        errors.push("SKILL.md front matter must be a YAML mapping");
+      } else if (isPlainObject(parsed)) {
+        if (typeof parsed.name !== "string") {
+          errors.push("name is required and must be a string");
+        } else {
+          const name = parsed.name.trim();
+          if (!name) {
+            errors.push("name is required and must be a string");
+          } else {
+            parsedName = name;
+            if (!isValidSkillName(name)) {
+              errors.push(`name "${name}" must match ${SKILL_NAME_RE}`);
+            }
+            if (name !== folderName) {
+              errors.push(`name "${name}" does not match the folder name "${folderName}"`);
+            }
+          }
+        }
+        if (typeof parsed.description !== "string" || !parsed.description.trim()) {
+          errors.push("description is required and must be a non-empty string");
+        }
+        validatePlatformField(parsed.platform, errors);
+      }
+
+      const body = text.slice(span.end).trim();
+      if (!body) {
+        errors.push("SKILL.md must have markdown instructions after the front matter");
+      }
+      errors.push(...collectDashIssues(text, "SKILL.md", span.end));
+      validateReferences(resolved, collectReferenceLinks(text, span.end), symlinkErrorSet, errors, warnings);
+    }
+  }
+
+  if (!skillMdStats || skillMdStats.isSymbolicLink() || !skillMdStats.isFile()) {
+    const refsStats = lstatIfExists(join(resolved, "references"));
+    if (refsStats && (refsStats.isDirectory() || refsStats.isSymbolicLink() || refsStats.isFile())) {
+      validateReferences(resolved, new Set(), symlinkErrorSet, errors, warnings);
+    }
+  }
+
+  const verificationPath = join(resolved, "verification.json");
+  const verificationStats = lstatIfExists(verificationPath);
+  if (verificationStats?.isFile() && !verificationStats.isSymbolicLink()) {
+    validateVerificationJson(verificationPath, errors);
+  } else if (verificationStats && !verificationStats.isSymbolicLink() && !verificationStats.isFile()) {
+    errors.push("verification.json is not a regular file");
+  }
+
+  return {
+    path: resolved,
+    name: parsedName ?? folderName,
+    valid: errors.length === 0,
+    errors,
+    warnings,
+  };
+}
+
+function validateSkillPaths(rawPaths: readonly string[], cwd: string): SkillsValidateReport {
+  const dirs = discoverValidateSkillDirs(rawPaths, cwd);
+  const results = dirs.map((dir) => validateSkillDirectory(dir));
+  const invalid = results.filter((result) => !result.valid).length;
+  return {
+    ok: invalid === 0,
+    action: "validate",
+    count: results.length,
+    valid: results.length - invalid,
+    invalid,
+    results,
+  };
+}
+
 export async function runSkillsCommand(
   argv: string[],
   overrides: SkillsCommandOverrides = {},
@@ -1383,22 +1987,27 @@ export async function runSkillsCommand(
     }
 
     const [subcommand, ...extraPositionals] = positionals;
-    if (subcommand !== "list" && subcommand !== "install") {
+    if (subcommand !== "list" && subcommand !== "install" && subcommand !== "validate") {
       throw new SkillsRefusal(
         "bad_request",
         subcommand
-          ? `unknown skills subcommand "${subcommand}"; use list or install`
-          : "name a skills subcommand: list or install",
+          ? `unknown skills subcommand "${subcommand}"; use list, install, or validate`
+          : "name a skills subcommand: list, install, or validate",
       );
     }
-    if (extraPositionals.length > 0) {
+    if (subcommand !== "validate" && extraPositionals.length > 0) {
       throw new SkillsRefusal(
         "bad_request",
         `lusor skills ${subcommand} takes no extra positional arguments (got "${extraPositionals[0]}")`,
       );
     }
 
-    const allowedFlags = subcommand === "list" ? LIST_ALLOWED_FLAGS : INSTALL_ALLOWED_FLAGS;
+    const allowedFlags =
+      subcommand === "list"
+        ? LIST_ALLOWED_FLAGS
+        : subcommand === "install"
+          ? INSTALL_ALLOWED_FLAGS
+          : VALIDATE_ALLOWED_FLAGS;
     const seenSingle = new Set<string>();
     const rawSkills: string[] = [];
 
@@ -1434,6 +2043,12 @@ export async function runSkillsCommand(
         throw new SkillsRefusal("bad_request", `--${flagName} is given more than once`);
       }
       seenSingle.add(flagName);
+    }
+
+    if (subcommand === "validate") {
+      const report = validateSkillPaths(extraPositionals, cwd);
+      printJson(report);
+      return report.invalid === 0 ? 0 : 1;
     }
 
     let lang: SkillLang = "en";

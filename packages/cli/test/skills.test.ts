@@ -316,7 +316,7 @@ describe("lusor --lang flag and env restoration", () => {
     const res = await runCli(["--help"]);
     expect(res.exitCode).toBe(0);
     expect(res.stdout).toContain("--lang <en|ko>");
-    expect(res.stdout).toContain("lusor skills <list|install>");
+    expect(res.stdout).toContain("lusor skills <list|install|validate>");
     expect(res.stdout).not.toContain("\u2014");
     expect(res.stdout).not.toContain("\u2013");
     expect(res.stdout.toLowerCase()).not.toContain("usb only");
@@ -1046,3 +1046,434 @@ See [references/guide.md](references/guide.md).
     }
   });
 });
+
+const REPO_ROOT = resolve(CLI_DIR, "../..");
+
+function writeValidSkill(
+  skillDir: string,
+  name: string,
+  options: {
+    platform?: string;
+    body?: string;
+    references?: Record<string, string>;
+    verification?: unknown;
+  } = {},
+): void {
+  const platformLine = options.platform === undefined ? "platform: android\n" : `platform: ${options.platform}\n`;
+  const refEntries = Object.entries(options.references ?? {});
+  const refLinks = refEntries.map(([file]) => `- See [references/${file}](references/${file}).`).join("\n");
+  writeFile(
+    join(skillDir, "SKILL.md"),
+    `---
+name: ${name}
+description: Validate ${name} on a phone.
+${platformLine}---
+
+# ${name}
+
+Follow the on-screen labels.
+${refLinks ? `\n${refLinks}\n` : ""}${options.body ?? ""}`,
+  );
+  for (const [file, content] of refEntries) {
+    writeFile(join(skillDir, "references", file), content);
+  }
+  if (options.verification !== undefined) {
+    writeFile(join(skillDir, "verification.json"), `${JSON.stringify(options.verification, null, 2)}\n`);
+  }
+}
+
+describe("lusor skills validate", () => {
+  test("validates a well-formed skill and a direct SKILL.md path", async () => {
+    const root = makeTempDir("lusor-skills-validate-ok-");
+    const skillDir = join(root, "demo-app");
+    writeValidSkill(skillDir, "demo-app", {
+      platform: "[android, ios]",
+      verification: {
+        runs: [
+          {
+            date: "2026-12-27",
+            result: "pass",
+            task: "Open the app and read the home screen",
+            platform: "android",
+          },
+        ],
+      },
+    });
+
+    const dirRes = await runCli(["skills", "validate", skillDir, "--json"]);
+    expect(dirRes.exitCode).toBe(0);
+    const dirBody = JSON.parse(dirRes.stdout) as {
+      ok: boolean;
+      action: string;
+      count: number;
+      valid: number;
+      invalid: number;
+      results: Array<{ path: string; name: string; valid: boolean; errors: string[]; warnings: string[] }>;
+    };
+    expect(dirBody).toMatchObject({
+      ok: true,
+      action: "validate",
+      count: 1,
+      valid: 1,
+      invalid: 0,
+    });
+    expect(dirBody.results[0]).toMatchObject({
+      path: resolve(skillDir),
+      name: "demo-app",
+      valid: true,
+      errors: [],
+      warnings: [],
+    });
+
+    const fileRes = await runCli(["skills", "validate", join(skillDir, "SKILL.md")]);
+    expect(fileRes.exitCode).toBe(0);
+    expect(JSON.parse(fileRes.stdout).results[0].path).toBe(resolve(skillDir));
+  });
+
+  test("discovers skill subdirectories in a parent folder and skips README.md", async () => {
+    const parent = makeTempDir("lusor-skills-validate-parent-");
+    writeFile(join(parent, "README.md"), "# Not a skill\n");
+    writeFile(join(parent, "notes.txt"), "ignore me\n");
+    writeValidSkill(join(parent, "alpha-app"), "alpha-app");
+    writeValidSkill(join(parent, "beta-app"), "beta-app");
+
+    const res = await runCli(["skills", "validate", parent, "--json"]);
+    expect(res.exitCode).toBe(0);
+    const body = JSON.parse(res.stdout) as { count: number; results: Array<{ name: string }> };
+    expect(body.count).toBe(2);
+    expect(body.results.map((r) => r.name)).toEqual(["alpha-app", "beta-app"]);
+  });
+
+  test("refuses a missing path, no paths, and a directory with no skills", async () => {
+    const missingRes = await runCli(["skills", "validate", join(makeTempDir("lusor-skills-validate-missing-"), "nope")]);
+    expect(missingRes.exitCode).toBe(2);
+    expect(JSON.parse(missingRes.stdout).error).toContain("not_found:");
+
+    const noneRes = await runCli(["skills", "validate"]);
+    expect(noneRes.exitCode).toBe(2);
+    expect(JSON.parse(noneRes.stdout).error).toContain("bad_request:");
+
+    const empty = makeTempDir("lusor-skills-validate-empty-");
+    writeFile(join(empty, "README.md"), "# No skills here\n");
+    const emptyRes = await runCli(["skills", "validate", empty]);
+    expect(emptyRes.exitCode).toBe(2);
+    expect(JSON.parse(emptyRes.stdout).error).toContain("not_found:");
+  });
+
+  test("reports malformed YAML, name/folder mismatch, and invalid platform", async () => {
+    const root = makeTempDir("lusor-skills-validate-fields-");
+
+    writeFile(
+      join(root, "yaml-broken/SKILL.md"),
+      `---
+name: yaml-broken
+description: unquoted: colon breaks YAML
+---
+
+# Body
+`,
+    );
+    const yamlRes = await runCli(["skills", "validate", join(root, "yaml-broken")]);
+    expect(yamlRes.exitCode).toBe(1);
+    const yamlBody = JSON.parse(yamlRes.stdout) as { invalid: number; results: Array<{ errors: string[] }> };
+    expect(yamlBody.invalid).toBe(1);
+    expect(yamlBody.results[0]?.errors.some((e) => e.includes("malformed YAML") || e.includes("description"))).toBe(true);
+
+    writeFile(
+      join(root, "folder-name/SKILL.md"),
+      `---
+name: other-name
+description: Name does not match the folder.
+platform: android
+---
+
+# Body
+`,
+    );
+    const nameRes = await runCli(["skills", "validate", join(root, "folder-name")]);
+    expect(nameRes.exitCode).toBe(1);
+    expect(JSON.parse(nameRes.stdout).results[0].errors.join("\n")).toContain('does not match the folder name "folder-name"');
+
+    writeFile(
+      join(root, "bad-platform/SKILL.md"),
+      `---
+name: bad-platform
+description: Unknown platform value.
+platform: [android, web]
+---
+
+# Body
+`,
+    );
+    const platformRes = await runCli(["skills", "validate", join(root, "bad-platform")]);
+    expect(platformRes.exitCode).toBe(1);
+    expect(JSON.parse(platformRes.stdout).results[0].errors.join("\n")).toContain("unknown value");
+
+    writeFile(
+      join(root, "dup-platform/SKILL.md"),
+      `---
+name: dup-platform
+description: Duplicate platform values.
+platform: [android, android]
+---
+
+# Body
+`,
+    );
+    const dupRes = await runCli(["skills", "validate", join(root, "dup-platform")]);
+    expect(dupRes.exitCode).toBe(1);
+    expect(JSON.parse(dupRes.stdout).results[0].errors.join("\n")).toContain("duplicate value");
+  });
+
+  test("reports broken references links, bad references entries, and unlinked warnings", async () => {
+    const root = makeTempDir("lusor-skills-validate-refs-");
+
+    writeFile(
+      join(root, "broken-link/SKILL.md"),
+      `---
+name: broken-link
+description: Links to a missing reference.
+platform: android
+---
+
+# Body
+
+See [references/missing.md](references/missing.md).
+`,
+    );
+    const brokenRes = await runCli(["skills", "validate", join(root, "broken-link")]);
+    expect(brokenRes.exitCode).toBe(1);
+    expect(JSON.parse(brokenRes.stdout).results[0].errors.join("\n")).toContain("missing references/missing.md");
+
+    const nested = join(root, "nested-refs");
+    writeValidSkill(nested, "nested-refs", { references: { "ok.md": "# Ok\n" } });
+    mkdirSync(join(nested, "references", "subdir"), { recursive: true });
+    writeFile(join(nested, "references", "notes.txt"), "not markdown\n");
+    const nestedRes = await runCli(["skills", "validate", nested]);
+    expect(nestedRes.exitCode).toBe(1);
+    const nestedErrors = JSON.parse(nestedRes.stdout).results[0].errors.join("\n") as string;
+    expect(nestedErrors).toContain("subdirectory: subdir");
+    expect(nestedErrors).toContain("non-markdown file: notes.txt");
+
+    const linked = join(root, "symlink-ref");
+    writeValidSkill(linked, "symlink-ref", { references: { "ok.md": "# Ok\n" } });
+    const secret = join(makeTempDir("lusor-skills-validate-secret-"), "secret.md");
+    writeFileSync(secret, "# secret\n", "utf8");
+    symlinkSync(secret, join(linked, "references", "leak.md"));
+    const linkRes = await runCli(["skills", "validate", linked]);
+    expect(linkRes.exitCode).toBe(1);
+    expect(JSON.parse(linkRes.stdout).results[0].errors.join("\n")).toContain("symbolic link at references/leak.md");
+
+    const warnDir = join(root, "unlinked-ref");
+    writeValidSkill(warnDir, "unlinked-ref", {
+      references: {
+        "used.md": "# Used\n",
+        "spare.md": "# Spare\n",
+      },
+    });
+    writeFile(
+      join(warnDir, "SKILL.md"),
+      `---
+name: unlinked-ref
+description: One reference is unused.
+platform: android
+---
+
+# Body
+
+See [references/used.md](references/used.md).
+`,
+    );
+    const warnRes = await runCli(["skills", "validate", warnDir]);
+    expect(warnRes.exitCode).toBe(0);
+    const warnBody = JSON.parse(warnRes.stdout) as {
+      ok: boolean;
+      results: Array<{ valid: boolean; warnings: string[]; errors: string[] }>;
+    };
+    expect(warnBody.ok).toBe(true);
+    expect(warnBody.results[0]?.valid).toBe(true);
+    expect(warnBody.results[0]?.errors).toEqual([]);
+    expect(warnBody.results[0]?.warnings.some((w) => w.includes("references/spare.md"))).toBe(true);
+  });
+
+  test("flags em dashes, en dashes and prose double hyphens, and ignores code blocks and CLI flags", async () => {
+    const root = makeTempDir("lusor-skills-validate-dashes-");
+
+    writeFile(
+      join(root, "em-dash/SKILL.md"),
+      `---
+name: em-dash
+description: Has a banned em dash in the body.
+platform: android
+---
+
+# Body
+
+Wait here${"\u2014"}then tap Next.
+`,
+    );
+    const emRes = await runCli(["skills", "validate", join(root, "em-dash")]);
+    expect(emRes.exitCode).toBe(1);
+    expect(JSON.parse(emRes.stdout).results[0].errors.join("\n")).toContain("em dash (U+2014)");
+
+    writeFile(
+      join(root, "en-dash/SKILL.md"),
+      `---
+name: en-dash
+description: Has a banned en dash in the body.
+platform: android
+---
+
+# Body
+
+Pages 1${"\u2013"}3 are behind a sheet.
+`,
+    );
+    const enRes = await runCli(["skills", "validate", join(root, "en-dash")]);
+    expect(enRes.exitCode).toBe(1);
+    expect(JSON.parse(enRes.stdout).results[0].errors.join("\n")).toContain("en dash (U+2013)");
+
+    writeFile(
+      join(root, "double-hyphen/SKILL.md"),
+      `---
+name: double-hyphen
+description: Has a banned prose double hyphen in the body.
+platform: android
+---
+
+# Body
+
+The range is 1--10 on the slider.
+`,
+    );
+    const ddRes = await runCli(["skills", "validate", join(root, "double-hyphen")]);
+    expect(ddRes.exitCode).toBe(1);
+    expect(JSON.parse(ddRes.stdout).results[0].errors.join("\n")).toContain("double hyphen");
+
+    const ignored = join(root, "dash-ignored");
+    writeFile(
+      join(ignored, "SKILL.md"),
+      `---
+name: dash-ignored
+description: CLI flags and code may contain double hyphens.
+platform: android
+---
+
+# Body
+
+Pass --device serial and --lang en when you run the CLI.
+
+Inline \`--max-screens\` is code.
+
+\`\`\`
+use --watch
+the range is 1--10
+wait here${"\u2014"}ok
+\`\`\`
+
+~~~
+also --record
+~~~
+
+See [references/flags.md](references/flags.md).
+`,
+    );
+    writeFile(
+      join(ignored, "references/flags.md"),
+      `# Flags
+
+Use --target only in this sample.
+
+\`\`\`
+1--10
+\`\`\`
+`,
+    );
+    const ignoredRes = await runCli(["skills", "validate", ignored]);
+    expect(ignoredRes.exitCode).toBe(0);
+    expect(JSON.parse(ignoredRes.stdout).results[0].errors).toEqual([]);
+  });
+
+  test("validates verification.json objects and rejects invalid ones", async () => {
+    const root = makeTempDir("lusor-skills-validate-verif-");
+    const good = join(root, "good-verif");
+    writeValidSkill(good, "good-verif", {
+      verification: {
+        runs: [
+          { date: "2026-01-01", result: "fail", task: "Guest home screen", platform: "ios" },
+        ],
+      },
+    });
+    const goodRes = await runCli(["skills", "validate", good]);
+    expect(goodRes.exitCode).toBe(0);
+
+    const bad = join(root, "bad-verif");
+    writeValidSkill(bad, "bad-verif", {
+      verification: { runs: [{ date: 12, result: "ok", task: 1, platform: "web" }] },
+    });
+    const badRes = await runCli(["skills", "validate", bad]);
+    expect(badRes.exitCode).toBe(1);
+    const badErrors = JSON.parse(badRes.stdout).results[0].errors.join("\n") as string;
+    expect(badErrors).toContain("string date");
+    expect(badErrors).toContain('result must be "pass" or "fail"');
+    expect(badErrors).toContain("string task");
+    expect(badErrors).toContain('platform must be "android" or "ios"');
+
+    const brokenJson = join(root, "broken-json");
+    writeValidSkill(brokenJson, "broken-json");
+    writeFile(join(brokenJson, "verification.json"), "{ not json ");
+    const jsonRes = await runCli(["skills", "validate", brokenJson]);
+    expect(jsonRes.exitCode).toBe(1);
+    expect(JSON.parse(jsonRes.stdout).results[0].errors.join("\n")).toContain("not valid JSON");
+  });
+
+  test("validates a real verified skill from skills/ with no errors", async () => {
+    const instagram = join(REPO_ROOT, "skills/instagram");
+    const res = await runCli(["skills", "validate", instagram, "--json"]);
+    expect(res.exitCode).toBe(0);
+    const body = JSON.parse(res.stdout) as {
+      ok: boolean;
+      invalid: number;
+      results: Array<{ name: string; valid: boolean; errors: string[] }>;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.invalid).toBe(0);
+    expect(body.results[0]).toMatchObject({ name: "instagram", valid: true, errors: [] });
+
+    const catalog = await runCli(["skills", "validate", join(REPO_ROOT, "skills"), "--json"]);
+    expect(catalog.exitCode).toBe(0);
+    const catalogBody = JSON.parse(catalog.stdout) as { ok: boolean; invalid: number; count: number };
+    expect(catalogBody.ok).toBe(true);
+    expect(catalogBody.invalid).toBe(0);
+    expect(catalogBody.count).toBeGreaterThan(1);
+  });
+
+  test("reports an empty SKILL.md body and refuses unsupported validate flags", async () => {
+    const emptyBody = join(makeTempDir("lusor-skills-validate-empty-body-"), "empty-body");
+    writeFile(
+      join(emptyBody, "SKILL.md"),
+      `---
+name: empty-body
+description: Front matter only, no instructions.
+platform: android
+---
+`,
+    );
+    const bodyRes = await runCli(["skills", "validate", emptyBody]);
+    expect(bodyRes.exitCode).toBe(1);
+    expect(JSON.parse(bodyRes.stdout).results[0].errors.join("\n")).toContain("markdown instructions after the front matter");
+
+    const flagRes = await runCli(["skills", "validate", emptyBody, "--lang", "en"]);
+    expect(flagRes.exitCode).toBe(2);
+    expect(JSON.parse(flagRes.stdout).error).toContain("unsupported_option:");
+  });
+
+  test("skills validate --help documents the subcommand", async () => {
+    const res = await runCli(["skills", "validate", "-h"]);
+    expect(res.exitCode).toBe(0);
+    expect(res.stdout).toContain("lusor skills validate <path...>");
+    expect(res.stdout).not.toContain("\u2014");
+    expect(res.stdout).not.toContain("\u2013");
+  });
+});
+

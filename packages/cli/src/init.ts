@@ -9,6 +9,7 @@ import {
   CLIENT_METADATA,
   LUSOR_API_KEY_ENV,
   clientConfigPath,
+  detectClientsWithConfigFiles,
   detectInstalledClients,
   isPlainObject,
   normalizeClientId,
@@ -22,19 +23,24 @@ export const INIT_USAGE = `lusor init: configure Lusor MCP in Claude Code, Curso
 
 Usage:
   lusor init [--all] [--client <list>] [--auth <oauth|api-key>] [--scope <user|project>] [--dry-run]
+  lusor init --remove [--all] [--client <list>] [--scope <user|project>] [--dry-run]
 
 Options:
   --all                    Configure all supported clients (claude-code, cursor, codex, pi)
   --client <list>          Comma-separated client list (repeatable): claude-code (alias: claude), cursor, codex, pi
   --auth <oauth|api-key>   Authentication mode (default: oauth). api-key writes env var references only, never raw keys
   --scope <user|project>   Target user-level or current-project config files (default: user)
+  --remove                 Remove the Lusor MCP server entry from selected client configs
   --dry-run                Preview changes without writing files
   -h, --help               Show this help text
 
 Without --all or --client, lusor init auto-detects installed clients on PATH or in your home directory.
+With --remove, auto-detect also includes clients that already have a config file at the selected scope.
+--remove cannot be combined with --auth.
 
 Exit codes:
   0  All selected clients configured or unchanged (or none detected during auto-detect)
+     With --remove: all selected clients removed, already absent, or none detected
   1  One or more config files could not be updated
   2  Invalid arguments
 `;
@@ -68,10 +74,41 @@ export interface InitReport {
   readonly nextSteps: readonly string[];
 }
 
+export type InitRemoveStatus = "removed" | "would_remove" | "not_configured" | "error";
+
+export interface InitRemoveClientResult {
+  readonly client: ClientId;
+  readonly path: string;
+  readonly status: InitRemoveStatus;
+  readonly detail: string;
+  readonly error?: string;
+}
+
+export interface InitRemoveReport {
+  readonly ok: boolean;
+  readonly action: "remove";
+  readonly dryRun: boolean;
+  readonly scope: InitScope;
+  readonly detected: readonly ClientId[];
+  readonly removed: readonly ClientId[];
+  readonly results: readonly InitRemoveClientResult[];
+}
+
 export interface InitOptions {
   readonly all?: boolean;
   readonly clients?: readonly ClientId[];
   readonly auth?: InitAuthMode;
+  readonly scope?: InitScope;
+  readonly dryRun?: boolean;
+  readonly homeDir?: string;
+  readonly cwd?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly platform?: NodeJS.Platform;
+}
+
+export interface InitRemoveOptions {
+  readonly all?: boolean;
+  readonly clients?: readonly ClientId[];
   readonly scope?: InitScope;
   readonly dryRun?: boolean;
   readonly homeDir?: string;
@@ -91,6 +128,7 @@ const INIT_FLAGS = {
   client: { type: "string", multiple: true },
   auth: { type: "string" },
   scope: { type: "string" },
+  remove: { type: "boolean" },
   "dry-run": { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
@@ -465,6 +503,8 @@ function advanceTomlScanState(line: string, state: TomlScanState): TomlScanState
 }
 
 const LUSOR_TOML_HEADER_RE = /^\s*\[\s*mcp_servers\.(?:lusor|"lusor"|'lusor')\s*\](?:\s*#.*)?$/;
+const LUSOR_TOML_TABLE_HEADER_RE =
+  /^\s*\[\s*(?:mcp_servers|"mcp_servers"|'mcp_servers')\s*\.\s*(?:lusor|"lusor"|'lusor')(?:\s*\.\s*(?:[A-Za-z0-9_-]+|"[^"\\]*"|'[^']*'))*\s*\](?:\s*#.*)?$/;
 const ANY_TOML_HEADER_RE = /^\s*\[/;
 const SINGLE_TOML_KEY_ASSIGN_RE = /^(\s*)(?:([A-Za-z0-9_-]+)|"([^"\\]*)"|'([^']*)')\s*=/;
 const CODEX_HEADER_TABLE_KEYS = ["http_headers", "env_http_headers"] as const;
@@ -914,6 +954,371 @@ function configureCodexClient(
   };
 }
 
+function uniqueClientIds(...lists: readonly (readonly ClientId[])[]): ClientId[] {
+  const found = new Set<ClientId>();
+  for (const list of lists) {
+    for (const id of list) found.add(id);
+  }
+  return ALL_CLIENTS.filter((id) => found.has(id));
+}
+
+function detectRemoveClients(
+  scope: InitScope,
+  homeDir: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): ClientId[] {
+  return uniqueClientIds(
+    detectInstalledClients(homeDir, env, platform),
+    detectClientsWithConfigFiles(scope, homeDir, cwd),
+  );
+}
+
+function resolveSelectedClients(
+  options: { readonly all?: boolean; readonly clients?: readonly ClientId[] },
+  detected: readonly ClientId[],
+): { readonly targetClients: readonly ClientId[]; readonly explicitSelection: boolean } {
+  if (options.all && options.clients && options.clients.length > 0) {
+    throw new InitRefusal("bad_request", "--all and --client cannot be used together");
+  }
+  if (options.all) {
+    return { targetClients: ALL_CLIENTS, explicitSelection: true };
+  }
+  if (options.clients && options.clients.length > 0) {
+    return { targetClients: Array.from(new Set(options.clients)), explicitSelection: true };
+  }
+  return { targetClients: detected, explicitSelection: false };
+}
+
+function expectedCodexDocWithoutLusor(parsed: Record<string, unknown>): Record<string, unknown> {
+  const expectedDoc: Record<string, unknown> = { ...parsed };
+  if (!isPlainObject(parsed.mcp_servers)) return expectedDoc;
+  const nextServers: Record<string, unknown> = { ...parsed.mcp_servers };
+  delete nextServers.lusor;
+  if (Object.keys(nextServers).length > 0) {
+    expectedDoc.mcp_servers = nextServers;
+  } else {
+    delete expectedDoc.mcp_servers;
+  }
+  return expectedDoc;
+}
+
+function codexDocsMatchWithoutLusor(reparsed: Record<string, unknown>, expected: Record<string, unknown>): boolean {
+  if (deepEqual(reparsed, expected)) return true;
+  if (
+    isPlainObject(reparsed.mcp_servers) &&
+    Object.keys(reparsed.mcp_servers).length === 0 &&
+    expected.mcp_servers === undefined
+  ) {
+    const rest: Record<string, unknown> = { ...reparsed };
+    delete rest.mcp_servers;
+    return deepEqual(rest, expected);
+  }
+  return false;
+}
+
+function lastTomlStatementOffset(bodyLines: readonly string[]): number | undefined {
+  let lastEnd: number | undefined;
+  for (let i = 0; i < bodyLines.length; ) {
+    const line = bodyLines[i] ?? "";
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed.startsWith("#")) {
+      i += 1;
+      continue;
+    }
+    let scanState = advanceTomlScanState(line, NEUTRAL_TOML_STATE);
+    while (!isNeutralTomlState(scanState) && i + 1 < bodyLines.length) {
+      i += 1;
+      scanState = advanceTomlScanState(bodyLines[i] ?? "", scanState);
+    }
+    lastEnd = i;
+    i += 1;
+  }
+  return lastEnd;
+}
+
+function buildRemovedCodexToml(
+  existingText: string,
+  parsed: Record<string, unknown>,
+): { readonly ok: true; readonly content: string } | { readonly ok: false; readonly error: string } {
+  const eol = existingText.includes("\r\n") ? "\r\n" : "\n";
+  const lines = existingText.split(/\r?\n/);
+
+  const headerIndices: number[] = [];
+  const lusorHeaders: number[] = [];
+  let scanState = NEUTRAL_TOML_STATE;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    if (isNeutralTomlState(scanState)) {
+      if (ANY_TOML_HEADER_RE.test(line)) {
+        headerIndices.push(i);
+        if (LUSOR_TOML_TABLE_HEADER_RE.test(line)) lusorHeaders.push(i);
+      }
+    }
+    scanState = advanceTomlScanState(line, scanState);
+  }
+
+  if (lusorHeaders.length === 0) {
+    return {
+      ok: false,
+      error: "Existing mcp_servers.lusor uses an inline or dotted TOML form that cannot be patched losslessly; file left unchanged",
+    };
+  }
+
+  const nextLines = [...lines];
+  for (const startIndex of [...lusorHeaders].sort((a, b) => b - a)) {
+    const nextHeader = headerIndices.find((index) => index > startIndex);
+    const sectionEnd = nextHeader ?? lines.length;
+    const bodyLines = lines.slice(startIndex + 1, sectionEnd);
+    const lastStatement = lastTomlStatementOffset(bodyLines);
+    const removeCount = lastStatement === undefined ? 1 : lastStatement + 2;
+    nextLines.splice(startIndex, removeCount);
+  }
+
+  const candidate = `${nextLines.join(eol).replace(/(?:\r?\n)*$/, "")}${eol}`;
+
+  let reparsed: unknown;
+  try {
+    reparsed = parseToml(candidate);
+  } catch {
+    return {
+      ok: false,
+      error: "Existing mcp_servers table cannot be patched losslessly; file left unchanged",
+    };
+  }
+  if (!isPlainObject(reparsed) || !codexDocsMatchWithoutLusor(reparsed, expectedCodexDocWithoutLusor(parsed))) {
+    return {
+      ok: false,
+      error: "Existing [mcp_servers.lusor] entry cannot be patched losslessly; file left unchanged",
+    };
+  }
+  return { ok: true, content: candidate };
+}
+
+function inspectRemoveTarget(
+  client: ClientId,
+  filePath: string,
+): InitRemoveClientResult | { readonly kind: "missing" } | { readonly kind: "file" } {
+  const label = CLIENT_METADATA[client].label;
+  const target = inspectTargetPath(filePath);
+  if (target.kind === "symlink") {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Refused to overwrite symbolic link for ${label} config`,
+      error: SYMLINK_REFUSAL_ERROR,
+    };
+  }
+  if (target.kind === "other") {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Refused to overwrite non-regular file for ${label} config`,
+      error: target.error,
+    };
+  }
+  if (target.kind === "missing") return { kind: "missing" };
+  return { kind: "file" };
+}
+
+function writeRemoveResult(
+  client: ClientId,
+  filePath: string,
+  content: string,
+  dryRun: boolean,
+): InitRemoveClientResult {
+  const label = CLIENT_METADATA[client].label;
+  if (dryRun) {
+    return {
+      client,
+      path: filePath,
+      status: "would_remove",
+      detail: `Would remove Lusor MCP from ${label} config`,
+    };
+  }
+  try {
+    writeFileAtomic(filePath, content, true);
+  } catch (error) {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Failed to write ${label} config`,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+  return {
+    client,
+    path: filePath,
+    status: "removed",
+    detail: `Removed Lusor MCP from ${label} config`,
+  };
+}
+
+function removeJsonClient(client: Exclude<ClientId, "codex">, filePath: string, dryRun: boolean): InitRemoveClientResult {
+  const label = CLIENT_METADATA[client].label;
+  const inspected = inspectRemoveTarget(client, filePath);
+  if (!("kind" in inspected)) return inspected;
+  if (inspected.kind === "missing") {
+    return {
+      client,
+      path: filePath,
+      status: "not_configured",
+      detail: `${label} is not configured for Lusor`,
+    };
+  }
+
+  let raw: string;
+  try {
+    raw = readFileSync(filePath, "utf8");
+  } catch (error) {
+    const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Could not read ${label} config`,
+      error: code ? `Could not read config file (${code})` : "Could not read config file",
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Refused to overwrite malformed JSON in ${label} config`,
+      error: "Malformed JSON config; file left unchanged",
+    };
+  }
+  if (!isPlainObject(parsed)) {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Refused to overwrite non-object JSON in ${label} config`,
+      error: "Root JSON value must be an object",
+    };
+  }
+
+  if (parsed.mcpServers !== undefined && !isPlainObject(parsed.mcpServers)) {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Refused to overwrite invalid mcpServers field in ${label} config`,
+      error: "mcpServers must be a JSON object",
+    };
+  }
+
+  const existingServers = isPlainObject(parsed.mcpServers) ? parsed.mcpServers : undefined;
+  if (!existingServers || !Object.hasOwn(existingServers, "lusor")) {
+    return {
+      client,
+      path: filePath,
+      status: "not_configured",
+      detail: `${label} is not configured for Lusor`,
+    };
+  }
+
+  const nextRoot: Record<string, unknown> = { ...parsed };
+  const nextServers: Record<string, unknown> = { ...existingServers };
+  delete nextServers.lusor;
+  nextRoot.mcpServers = nextServers;
+  return writeRemoveResult(client, filePath, `${JSON.stringify(nextRoot, null, 2)}\n`, dryRun);
+}
+
+function removeCodexClient(filePath: string, dryRun: boolean): InitRemoveClientResult {
+  const client: ClientId = "codex";
+  const label = CLIENT_METADATA[client].label;
+  const inspected = inspectRemoveTarget(client, filePath);
+  if (!("kind" in inspected)) return inspected;
+  if (inspected.kind === "missing") {
+    return {
+      client,
+      path: filePath,
+      status: "not_configured",
+      detail: `${label} is not configured for Lusor`,
+    };
+  }
+
+  let existingText: string;
+  try {
+    existingText = readFileSync(filePath, "utf8");
+  } catch (error) {
+    const code = error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : undefined;
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Could not read ${label} config`,
+      error: code ? `Could not read config file (${code})` : "Could not read config file",
+    };
+  }
+
+  let rawParsed: unknown;
+  try {
+    rawParsed = parseToml(existingText);
+  } catch {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Refused to overwrite malformed TOML in ${label} config`,
+      error: "Malformed TOML config; file left unchanged",
+    };
+  }
+  if (!isPlainObject(rawParsed)) {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Refused to overwrite invalid ${label} config`,
+      error: "Root TOML document must be a table",
+    };
+  }
+
+  if (rawParsed.mcp_servers !== undefined && !isPlainObject(rawParsed.mcp_servers)) {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Refused to overwrite invalid mcp_servers value in ${label} config`,
+      error: "mcp_servers must be a TOML table",
+    };
+  }
+
+  const existingServers = isPlainObject(rawParsed.mcp_servers) ? rawParsed.mcp_servers : undefined;
+  if (!existingServers || !Object.hasOwn(existingServers, "lusor")) {
+    return {
+      client,
+      path: filePath,
+      status: "not_configured",
+      detail: `${label} is not configured for Lusor`,
+    };
+  }
+
+  const built = buildRemovedCodexToml(existingText, rawParsed);
+  if (!built.ok) {
+    return {
+      client,
+      path: filePath,
+      status: "error",
+      detail: `Could not safely update ${label} config`,
+      error: built.error,
+    };
+  }
+
+  return writeRemoveResult(client, filePath, built.content, dryRun);
+}
+
 function buildNextSteps(
   configured: readonly ClientId[],
   auth: InitAuthMode,
@@ -1007,21 +1412,7 @@ export function runInit(options: InitOptions = {}): InitReport {
   const mcpUrl = resolved.url;
 
   const detected = detectInstalledClients(homeDir, env, platform);
-  let targetClients: readonly ClientId[];
-  let explicitSelection = false;
-
-  if (options.all && options.clients && options.clients.length > 0) {
-    throw new InitRefusal("bad_request", "--all and --client cannot be used together");
-  }
-  if (options.all) {
-    targetClients = ALL_CLIENTS;
-    explicitSelection = true;
-  } else if (options.clients && options.clients.length > 0) {
-    targetClients = Array.from(new Set(options.clients));
-    explicitSelection = true;
-  } else {
-    targetClients = detected;
-  }
+  const { targetClients, explicitSelection } = resolveSelectedClients(options, detected);
 
   const results: InitClientResult[] = targetClients.map((client) => {
     const filePath = clientConfigPath(client, scope, homeDir, cwd);
@@ -1046,6 +1437,41 @@ export function runInit(options: InitOptions = {}): InitReport {
     configured,
     results,
     nextSteps: buildNextSteps(configured, auth, scope, dryRun, explicitSelection),
+  };
+}
+
+export function runInitRemove(options: InitRemoveOptions = {}): InitRemoveReport {
+  const env = options.env ?? process.env;
+  const homeDir = options.homeDir ?? homedir();
+  const cwd = options.cwd ?? process.cwd();
+  const platform = options.platform ?? process.platform;
+  const scope: InitScope = options.scope ?? "user";
+  const dryRun = Boolean(options.dryRun);
+
+  const detected = detectRemoveClients(scope, homeDir, cwd, env, platform);
+  const { targetClients } = resolveSelectedClients(options, detected);
+
+  const results: InitRemoveClientResult[] = targetClients.map((client) => {
+    const filePath = clientConfigPath(client, scope, homeDir, cwd);
+    if (client === "codex") {
+      return removeCodexClient(filePath, dryRun);
+    }
+    return removeJsonClient(client, filePath, dryRun);
+  });
+
+  const removed = results
+    .filter((result) => result.status === "removed" || result.status === "would_remove")
+    .map((result) => result.client);
+  const ok = results.every((result) => result.status !== "error");
+
+  return {
+    ok,
+    action: "remove",
+    dryRun,
+    scope,
+    detected,
+    removed,
+    results,
   };
 }
 
@@ -1098,7 +1524,7 @@ export function runInitCommand(argv: string[], overrides: Partial<InitOptions> =
       if (!(token.name in INIT_FLAGS)) {
         throw new InitRefusal("unsupported_option", `--${token.name} is not an option of lusor init`);
       }
-      if (token.name === "all" || token.name === "dry-run") {
+      if (token.name === "all" || token.name === "dry-run" || token.name === "remove") {
         if (token.value !== undefined) throw new InitRefusal("bad_request", `--${token.name} takes no value`);
         continue;
       }
@@ -1120,7 +1546,15 @@ export function runInitCommand(argv: string[], overrides: Partial<InitOptions> =
       }
     }
 
+    const remove = values.remove === true;
     const authRaw = typeof values.auth === "string" ? values.auth.trim().toLowerCase() : undefined;
+    if (remove && (authRaw !== undefined || seenSingle.has("auth"))) {
+      throw new InitRefusal(
+        "invalid_arguments",
+        "--remove cannot be combined with --auth; authentication does not apply when removing Lusor MCP configuration",
+      );
+    }
+
     let auth: InitAuthMode = overrides.auth ?? "oauth";
     if (authRaw !== undefined) {
       if (authRaw !== "oauth" && authRaw !== "api-key") {
@@ -1141,6 +1575,21 @@ export function runInitCommand(argv: string[], overrides: Partial<InitOptions> =
     const clients = rawClients.length > 0 ? parseClientList(rawClients) : overrides.clients;
     const all = values.all === true || overrides.all === true;
     const dryRun = values["dry-run"] === true || overrides.dryRun === true;
+
+    if (remove) {
+      const report = runInitRemove({
+        all,
+        clients,
+        scope,
+        dryRun,
+        homeDir: overrides.homeDir,
+        cwd: overrides.cwd,
+        env: overrides.env,
+        platform: overrides.platform,
+      });
+      process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+      return report.ok ? 0 : 1;
+    }
 
     const report = runInit({
       ...overrides,

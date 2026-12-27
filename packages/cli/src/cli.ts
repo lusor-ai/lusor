@@ -40,7 +40,7 @@ Usage:
   lusor search "<query>" --cloud --app <tiktok|instagram|youtube> [--device <id>] [--limit <n>]
   lusor browser [--device <id>] [--cloud]
   lusor doctor [--wda-url <url>] [--model <provider/model>] [--cloud]
-  lusor init [--all] [--client <list>] [--auth <oauth|api-key>] [--scope <user|project>] [--dry-run]
+  lusor init [--all] [--client <list>] [--auth <oauth|api-key>] [--scope <user|project>] [--dry-run] [--remove]
   lusor skills <list|install> [--lang <en|ko>] [--group <core|apps|kits|all>] [--skill <name>...]
                [--agent <claude|cursor|codex|pi|agents>] [--scope <user|project>] [--target <dir>] [--source <dir>]
                [--dry-run] [--json]
@@ -117,7 +117,8 @@ a Rex phone pane while the command runs, and commands inside Rex report tab stat
 doctor checks local runtime, Android adb devices, iPhone WebDriverAgent and iproxy, ffmpeg, model
 provider keys, Lusor Cloud API authentication, and MCP client configuration. init configures Lusor
 MCP in Claude Code, Cursor, Codex, and Pi (auto-detected by default, or selected with --all or
---client; use --auth oauth for browser sign-in or --auth api-key for LUSOR_API_KEY env references).
+--client; use --auth oauth for browser sign-in or --auth api-key for LUSOR_API_KEY env references;
+use --remove to delete the Lusor MCP server entry from those configs).
 skills lists and installs Lusor core skills, app skills, and Kits in one language at a time (--lang en
 or --lang ko) so your agent never loads two copies of the same skill.
 

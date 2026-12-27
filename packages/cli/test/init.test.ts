@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseToml } from "smol-toml";
-import { InitRefusal, runInit, runInitCommand } from "../src/init.js";
+import { InitRefusal, runInit, runInitCommand, runInitRemove } from "../src/init.js";
 
 const tempDirs: string[] = [];
 
@@ -826,5 +826,463 @@ describe("runInit", () => {
     }
 
     expect(() => runInit({ all: true, clients: ["pi"], homeDir: home, cwd })).toThrow(InitRefusal);
+  });
+});
+
+describe("runInitRemove", () => {
+  function writeJson(path: string, value: unknown): void {
+    writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+  }
+
+  test("removes lusor from Claude Code, Cursor, Codex, and Pi while preserving siblings and unrelated settings", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+
+    writeJson(join(home, ".claude.json"), {
+      numStartups: 12,
+      theme: "dark",
+      mcpServers: {
+        other: { type: "http", url: "https://other.example/mcp" },
+        lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" },
+      },
+    });
+    mkdirSync(join(home, ".cursor"), { recursive: true });
+    writeJson(join(home, ".cursor", "mcp.json"), {
+      mcpServers: {
+        sibling: { url: "https://sibling.example/mcp" },
+        lusor: { url: "https://mcp.lusor.ai/mcp", timeout: 30 },
+      },
+    });
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    const codexToml = [
+      "# Top comment preserved",
+      'model = "gpt-5"',
+      "",
+      "[mcp_servers.other]",
+      'url = "https://other.example/mcp"',
+      "",
+      "# Section comment before lusor",
+      "[mcp_servers.lusor]",
+      'url = "https://mcp.lusor.ai/mcp"',
+      "enabled = true",
+      "",
+      "[mcp_servers.lusor.http_headers]",
+      'X-Trace = "1"',
+      "",
+      "# Section comment for profiles",
+      "[profiles.fast]",
+      'approval_policy = "never"',
+      "",
+    ].join("\n");
+    writeFileSync(join(home, ".codex", "config.toml"), codexToml);
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    writeJson(join(home, ".pi", "agent", "mcp.json"), {
+      mcpServers: {
+        keep: { url: "https://keep.example/mcp" },
+        lusor: { url: "https://mcp.lusor.ai/mcp", headers: { Authorization: "Bearer ${LUSOR_API_KEY}" } },
+      },
+    });
+
+    const report = runInitRemove({ all: true, homeDir: home, cwd, env: { PATH: "" } });
+    expect(report.ok).toBe(true);
+    expect(report.action).toBe("remove");
+    expect(report.dryRun).toBe(false);
+    expect(report.scope).toBe("user");
+    expect(report.removed).toEqual(["claude-code", "cursor", "codex", "pi"]);
+    expect(report.results.map((r) => r.status)).toEqual(["removed", "removed", "removed", "removed"]);
+
+    expect(JSON.parse(readFileSync(join(home, ".claude.json"), "utf8"))).toEqual({
+      numStartups: 12,
+      theme: "dark",
+      mcpServers: {
+        other: { type: "http", url: "https://other.example/mcp" },
+      },
+    });
+    expect(JSON.parse(readFileSync(join(home, ".cursor", "mcp.json"), "utf8"))).toEqual({
+      mcpServers: {
+        sibling: { url: "https://sibling.example/mcp" },
+      },
+    });
+
+    const nextCodex = readFileSync(join(home, ".codex", "config.toml"), "utf8");
+    expect(nextCodex).toContain("# Top comment preserved");
+    expect(nextCodex).toContain("# Section comment for profiles");
+    expect(nextCodex).not.toContain("[mcp_servers.lusor]");
+    expect(nextCodex).not.toContain("mcp_servers.lusor");
+    expect(parseToml(nextCodex)).toEqual({
+      model: "gpt-5",
+      mcp_servers: {
+        other: { url: "https://other.example/mcp" },
+      },
+      profiles: {
+        fast: { approval_policy: "never" },
+      },
+    });
+
+    expect(JSON.parse(readFileSync(join(home, ".pi", "agent", "mcp.json"), "utf8"))).toEqual({
+      mcpServers: {
+        keep: { url: "https://keep.example/mcp" },
+      },
+    });
+
+    const second = runInitRemove({ all: true, homeDir: home, cwd, env: { PATH: "" } });
+    expect(second.ok).toBe(true);
+    expect(second.removed).toEqual([]);
+    expect(second.results.map((r) => r.status)).toEqual([
+      "not_configured",
+      "not_configured",
+      "not_configured",
+      "not_configured",
+    ]);
+  });
+
+  test("dry-run reports would_remove and leaves files byte-for-byte unchanged", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+
+    const claudeRaw = `${JSON.stringify(
+      {
+        theme: "dark",
+        mcpServers: { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } },
+      },
+      null,
+      2,
+    )}\n`;
+    writeFileSync(join(home, ".claude.json"), claudeRaw);
+    mkdirSync(join(home, ".cursor"), { recursive: true });
+    const cursorRaw = `${JSON.stringify({ mcpServers: { lusor: { url: "https://mcp.lusor.ai/mcp" } } }, null, 2)}\n`;
+    writeFileSync(join(home, ".cursor", "mcp.json"), cursorRaw);
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    const codexRaw = [
+      "# Keep me",
+      "[mcp_servers.lusor]",
+      'url = "https://mcp.lusor.ai/mcp"',
+      "",
+    ].join("\n");
+    writeFileSync(join(home, ".codex", "config.toml"), codexRaw);
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    const piRaw = `${JSON.stringify({ mcpServers: { lusor: { url: "https://mcp.lusor.ai/mcp" } } }, null, 2)}\n`;
+    writeFileSync(join(home, ".pi", "agent", "mcp.json"), piRaw);
+
+    const report = runInitRemove({ all: true, dryRun: true, homeDir: home, cwd, env: { PATH: "" } });
+    expect(report.ok).toBe(true);
+    expect(report.dryRun).toBe(true);
+    expect(report.action).toBe("remove");
+    expect(report.removed).toEqual(["claude-code", "cursor", "codex", "pi"]);
+    expect(report.results.map((r) => r.status)).toEqual([
+      "would_remove",
+      "would_remove",
+      "would_remove",
+      "would_remove",
+    ]);
+
+    expect(readFileSync(join(home, ".claude.json"), "utf8")).toBe(claudeRaw);
+    expect(readFileSync(join(home, ".cursor", "mcp.json"), "utf8")).toBe(cursorRaw);
+    expect(readFileSync(join(home, ".codex", "config.toml"), "utf8")).toBe(codexRaw);
+    expect(readFileSync(join(home, ".pi", "agent", "mcp.json"), "utf8")).toBe(piRaw);
+  });
+
+  test("reports not_configured when config is missing or has no lusor entry and creates no files", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+
+    writeJson(join(home, ".claude.json"), {
+      theme: "dark",
+      mcpServers: { other: { type: "http", url: "https://other.example/mcp" } },
+    });
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    const codexRaw = ['# Unrelated', 'model = "gpt-5"', "", "[profiles.fast]", 'approval_policy = "never"', ""].join("\n");
+    writeFileSync(join(home, ".codex", "config.toml"), codexRaw);
+
+    const report = runInitRemove({ all: true, homeDir: home, cwd, env: { PATH: "" } });
+    expect(report.ok).toBe(true);
+    expect(report.removed).toEqual([]);
+    expect(report.results.map((r) => r.status)).toEqual([
+      "not_configured",
+      "not_configured",
+      "not_configured",
+      "not_configured",
+    ]);
+
+    expect(JSON.parse(readFileSync(join(home, ".claude.json"), "utf8"))).toEqual({
+      theme: "dark",
+      mcpServers: { other: { type: "http", url: "https://other.example/mcp" } },
+    });
+    expect(readFileSync(join(home, ".codex", "config.toml"), "utf8")).toBe(codexRaw);
+    expect(existsSync(join(home, ".cursor", "mcp.json"))).toBe(false);
+    expect(existsSync(join(home, ".pi", "agent", "mcp.json"))).toBe(false);
+    expect(existsSync(join(cwd, ".mcp.json"))).toBe(false);
+  });
+
+  test("honors --scope project and --scope user independently", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+
+    writeJson(join(home, ".claude.json"), {
+      mcpServers: { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } },
+    });
+    writeJson(join(cwd, ".mcp.json"), {
+      mcpServers: {
+        other: { type: "http", url: "https://other.example/mcp" },
+        lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" },
+      },
+    });
+    mkdirSync(join(home, ".cursor"), { recursive: true });
+    writeJson(join(home, ".cursor", "mcp.json"), {
+      mcpServers: { lusor: { url: "https://mcp.lusor.ai/mcp" } },
+    });
+    mkdirSync(join(cwd, ".cursor"), { recursive: true });
+    writeJson(join(cwd, ".cursor", "mcp.json"), {
+      mcpServers: { lusor: { url: "https://mcp.lusor.ai/mcp" } },
+    });
+
+    const projectReport = runInitRemove({
+      clients: ["claude-code", "cursor"],
+      scope: "project",
+      homeDir: home,
+      cwd,
+      env: { PATH: "" },
+    });
+    expect(projectReport.ok).toBe(true);
+    expect(projectReport.scope).toBe("project");
+    expect(projectReport.removed).toEqual(["claude-code", "cursor"]);
+    expect(JSON.parse(readFileSync(join(cwd, ".mcp.json"), "utf8"))).toEqual({
+      mcpServers: { other: { type: "http", url: "https://other.example/mcp" } },
+    });
+    expect(JSON.parse(readFileSync(join(cwd, ".cursor", "mcp.json"), "utf8"))).toEqual({
+      mcpServers: {},
+    });
+    expect(JSON.parse(readFileSync(join(home, ".claude.json"), "utf8")).mcpServers.lusor).toEqual({
+      type: "http",
+      url: "https://mcp.lusor.ai/mcp",
+    });
+    expect(JSON.parse(readFileSync(join(home, ".cursor", "mcp.json"), "utf8")).mcpServers.lusor).toEqual({
+      url: "https://mcp.lusor.ai/mcp",
+    });
+
+    const userReport = runInitRemove({
+      clients: ["claude-code", "cursor"],
+      scope: "user",
+      homeDir: home,
+      cwd,
+      env: { PATH: "" },
+    });
+    expect(userReport.ok).toBe(true);
+    expect(userReport.scope).toBe("user");
+    expect(userReport.removed).toEqual(["claude-code", "cursor"]);
+    expect(JSON.parse(readFileSync(join(home, ".claude.json"), "utf8"))).toEqual({
+      mcpServers: {},
+    });
+    expect(JSON.parse(readFileSync(join(home, ".cursor", "mcp.json"), "utf8"))).toEqual({
+      mcpServers: {},
+    });
+  });
+
+  test("supports --client and --all, and auto-detects project config files that install detection would miss", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+
+    writeJson(join(cwd, ".mcp.json"), {
+      mcpServers: { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } },
+    });
+    mkdirSync(join(cwd, ".pi"), { recursive: true });
+    writeJson(join(cwd, ".pi", "mcp.json"), {
+      mcpServers: { lusor: { url: "https://mcp.lusor.ai/mcp" } },
+    });
+    const autoProject = runInitRemove({ scope: "project", homeDir: home, cwd, env: { PATH: "" } });
+    expect(autoProject.ok).toBe(true);
+    expect(autoProject.detected).toEqual(["claude-code", "pi"]);
+    expect(autoProject.removed).toEqual(["claude-code", "pi"]);
+    expect(existsSync(join(cwd, ".cursor", "mcp.json"))).toBe(false);
+
+    mkdirSync(join(home, ".cursor"), { recursive: true });
+    writeJson(join(home, ".cursor", "mcp.json"), {
+      mcpServers: { lusor: { url: "https://mcp.lusor.ai/mcp" } },
+    });
+
+    const clientOnly = runInitRemove({
+      clients: ["cursor"],
+      homeDir: home,
+      cwd,
+      env: { PATH: "" },
+    });
+    expect(clientOnly.ok).toBe(true);
+    expect(clientOnly.removed).toEqual(["cursor"]);
+    expect(clientOnly.results).toHaveLength(1);
+    expect(clientOnly.results[0]?.client).toBe("cursor");
+    expect(JSON.parse(readFileSync(join(home, ".cursor", "mcp.json"), "utf8"))).toEqual({
+      mcpServers: {},
+    });
+
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    writeFileSync(join(home, ".codex", "config.toml"), ['[mcp_servers.lusor]', 'url = "https://mcp.lusor.ai/mcp"', ""].join("\n"));
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    writeJson(join(home, ".pi", "agent", "mcp.json"), {
+      mcpServers: { lusor: { url: "https://mcp.lusor.ai/mcp" } },
+    });
+    writeJson(join(home, ".claude.json"), {
+      mcpServers: { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } },
+    });
+
+    const allReport = runInitRemove({ all: true, homeDir: home, cwd, env: { PATH: "" } });
+    expect(allReport.ok).toBe(true);
+    expect(allReport.removed).toEqual(["claude-code", "codex", "pi"]);
+    expect(allReport.results.map((r) => r.client)).toEqual(["claude-code", "cursor", "codex", "pi"]);
+    expect(allReport.results.find((r) => r.client === "cursor")?.status).toBe("not_configured");
+  });
+
+  test("refuses --remove combined with --auth with exit code 2", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+    writeJson(join(home, ".claude.json"), {
+      mcpServers: { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } },
+    });
+
+    let captured = "";
+    const origWrite = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      captured += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      expect(
+        runInitCommand(["--remove", "--auth", "oauth", "--client", "claude-code"], {
+          homeDir: home,
+          cwd,
+          env: { PATH: "" },
+        }),
+      ).toBe(2);
+      const parsed = JSON.parse(captured);
+      expect(parsed.success).toBe(false);
+      expect(parsed.error).toContain("invalid_arguments");
+      expect(parsed.error).toContain("--auth");
+    } finally {
+      process.stdout.write = origWrite;
+    }
+
+    expect(JSON.parse(readFileSync(join(home, ".claude.json"), "utf8")).mcpServers.lusor).toEqual({
+      type: "http",
+      url: "https://mcp.lusor.ai/mcp",
+    });
+  });
+
+  test("reports error and exit code 1 for symlinked or malformed config files without mutating them", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+    const dotfilesDir = makeTempDir();
+    const jsonFixture = "malformed-json-remove-fixture";
+    const tomlFixture = "malformed-toml-remove-fixture";
+
+    const realClaude = join(dotfilesDir, "claude.json");
+    writeFileSync(realClaude, JSON.stringify({ mcpServers: { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } } }));
+    symlinkSync(realClaude, join(home, ".claude.json"));
+
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    const badToml = `[mcp_servers.lusor\nvalue = "${tomlFixture}"\nurl = `;
+    writeFileSync(join(home, ".codex", "config.toml"), badToml);
+
+    mkdirSync(join(home, ".cursor"), { recursive: true });
+    const badJson = `{ "token": "${jsonFixture}" `;
+    writeFileSync(join(home, ".cursor", "mcp.json"), badJson);
+
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    writeFileSync(join(home, ".pi", "agent", "mcp.json"), `{ "mcpServers": ${jsonFixture} `);
+
+    let captured = "";
+    const origWrite = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      captured += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      expect(
+        runInitCommand(["--remove", "--all"], {
+          homeDir: home,
+          cwd,
+          env: { PATH: "" },
+        }),
+      ).toBe(1);
+    } finally {
+      process.stdout.write = origWrite;
+    }
+
+    const parsed = JSON.parse(captured);
+    expect(parsed.ok).toBe(false);
+    expect(parsed.action).toBe("remove");
+    expect(parsed.results.map((r: { status: string }) => r.status)).toEqual(["error", "error", "error", "error"]);
+    expect(parsed.results[0]?.error).toBe("Refusing to overwrite symbolic link; edit the target file directly");
+    expect(parsed.results[1]?.error).toBe("Malformed JSON config; file left unchanged");
+    expect(parsed.results[2]?.error).toBe("Malformed TOML config; file left unchanged");
+    expect(parsed.results[3]?.error).toBe("Malformed JSON config; file left unchanged");
+    expect(JSON.stringify(parsed)).not.toContain(jsonFixture);
+    expect(JSON.stringify(parsed)).not.toContain(tomlFixture);
+
+    expect(lstatSync(join(home, ".claude.json")).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(readFileSync(realClaude, "utf8")).mcpServers.lusor).toEqual({
+      type: "http",
+      url: "https://mcp.lusor.ai/mcp",
+    });
+    expect(readFileSync(join(home, ".codex", "config.toml"), "utf8")).toBe(badToml);
+    expect(readFileSync(join(home, ".cursor", "mcp.json"), "utf8")).toBe(badJson);
+  });
+
+  test("refuses non-patchable Codex inline or dotted lusor entries without mutating the file", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+    mkdirSync(join(home, ".codex"), { recursive: true });
+
+    const inlineToml = [
+      "# Important user comment",
+      'mcp_servers.lusor = { url = "https://mcp.lusor.ai/mcp", enabled = true }',
+      "",
+    ].join("\n");
+    writeFileSync(join(home, ".codex", "config.toml"), inlineToml);
+
+    const inlineResult = runInitRemove({
+      clients: ["codex"],
+      homeDir: home,
+      cwd,
+      env: { PATH: "" },
+    });
+    expect(inlineResult.ok).toBe(false);
+    expect(inlineResult.results[0]?.status).toBe("error");
+    expect(readFileSync(join(home, ".codex", "config.toml"), "utf8")).toBe(inlineToml);
+
+    const dottedToml = [
+      "# Keep dotted comment",
+      'mcp_servers.lusor.url = "https://mcp.lusor.ai/mcp"',
+      "",
+    ].join("\n");
+    writeFileSync(join(home, ".codex", "config.toml"), dottedToml);
+
+    const dottedResult = runInitRemove({
+      clients: ["codex"],
+      homeDir: home,
+      cwd,
+      env: { PATH: "" },
+    });
+    expect(dottedResult.ok).toBe(false);
+    expect(dottedResult.results[0]?.status).toBe("error");
+    expect(readFileSync(join(home, ".codex", "config.toml"), "utf8")).toBe(dottedToml);
+  });
+
+  test("does not require LUSOR_MCP_URL when removing", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+    writeJson(join(home, ".claude.json"), {
+      mcpServers: { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } },
+    });
+
+    const report = runInitRemove({
+      clients: ["claude-code"],
+      homeDir: home,
+      cwd,
+      env: { PATH: "", LUSOR_MCP_URL: "http://mcp.insecure.example/mcp" },
+    });
+    expect(report.ok).toBe(true);
+    expect(report.removed).toEqual(["claude-code"]);
+    expect(JSON.parse(readFileSync(join(home, ".claude.json"), "utf8"))).toEqual({
+      mcpServers: {},
+    });
   });
 });

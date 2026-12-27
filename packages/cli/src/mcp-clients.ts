@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { parse as parseToml } from "smol-toml";
 
@@ -159,6 +159,21 @@ export function detectInstalledClients(
     const meta = CLIENT_METADATA[client];
     if (isExecutableOnPath(meta.binary, env, platform)) return true;
     return meta.detectionPaths(homeDir).some((candidate) => existsSync(candidate));
+  });
+}
+
+export function detectClientsWithConfigFiles(
+  scope: InitScope,
+  homeDir: string,
+  cwd: string,
+): ClientId[] {
+  return ALL_CLIENTS.filter((client) => {
+    try {
+      lstatSync(clientConfigPath(client, scope, homeDir, cwd));
+      return true;
+    } catch {
+      return false;
+    }
   });
 }
 

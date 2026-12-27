@@ -293,5 +293,5 @@ export interface DeviceDriver {
   openIntent?(request: OpenIntentRequest, signal?: AbortSignal): Promise<OpenIntentOutcome>;
   pushFile?(request: FilePushRequest, signal?: AbortSignal): Promise<FilePushOutcome>;
   pullFile?(request: FilePullRequest, signal?: AbortSignal): Promise<FilePullOutcome>;
-  openBrowserCdp?(signal?: AbortSignal): Promise<BrowserCdpOutcome>;
+  openBrowserCdp?(signal?: AbortSignal, requestedPort?: number): Promise<BrowserCdpOutcome>;
 }

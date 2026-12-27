@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readClipboard, writeClipboard } from "../src/clipboard.js";
@@ -47,6 +48,76 @@ const send = (verb: string, params: Record<string, unknown>) => driver.dispatch(
 const calls = (): string[][] => readArgvLog(log);
 
 beforeEach(() => rmSync(log, { force: true }));
+
+describe("AdbDriver Chrome CDP forwarding", () => {
+  test("accepts fixed-port forwarding when adb prints no port and removes it on close", async () => {
+    const { server, port } = await listenOnEphemeralPort();
+    try {
+      const stub = makeArgvAdbStub(
+        "adb-fixed-cdp",
+        `if [ "$3" = "forward" ] && [ "$4" = "--no-rebind" ]; then
+  exit 0
+fi
+if [ "$3" = "forward" ] && [ "$4" = "--remove" ]; then
+  exit 0
+fi`,
+      );
+      const outcome = await stub.driver.openBrowserCdp(undefined, port);
+      expect(outcome).toMatchObject({
+        answered: true,
+        handle: { port, endpointUrl: `http://127.0.0.1:${port}` },
+      });
+      if (!outcome.answered) throw new Error("expected CDP endpoint");
+      await outcome.handle.close();
+      expect(stub.readCalls()).toContainEqual([
+        "-s",
+        "emulator-5554",
+        "forward",
+        "--remove",
+        `tcp:${port}`,
+      ]);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
+  test("does not remove an existing fixed forward when no-rebind refuses the occupied port", async () => {
+    const stub = makeArgvAdbStub(
+      "adb-occupied-cdp",
+      `if [ "$3" = "forward" ] && [ "$4" = "--no-rebind" ]; then
+  printf 'cannot rebind existing tunnel\\n' >&2
+  exit 1
+fi`,
+    );
+    const outcome = await stub.driver.openBrowserCdp(undefined, 9222);
+    expect(outcome).toMatchObject({ answered: false, status: 503 });
+    expect(outcome.answered ? "" : outcome.error).toContain("adb forward failed");
+    expect(stub.readCalls()).not.toContainEqual([
+      "-s",
+      "emulator-5554",
+      "forward",
+      "--remove",
+      "tcp:9222",
+    ]);
+  });
+});
+
+async function listenOnEphemeralPort(): Promise<{ server: Server; port: number }> {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ webSocketDebuggerUrl: "ws://localhost:9222/devtools/browser/test" }));
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    server.close();
+    throw new Error("missing local test server address");
+  }
+  return { server, port: address.port };
+}
 
 describe("AdbDriver input", () => {
   test("refuses NUL bytes before running adb", async () => {

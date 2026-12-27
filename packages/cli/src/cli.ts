@@ -38,7 +38,7 @@ Usage:
   lusor interact --id <id> --stop [--artifacts <dir>] [--cloud]
   lusor map <app://address> --cloud [--device <id>] [--search <words>] [--limit <n>]
   lusor search "<query>" --cloud --app <tiktok|instagram|youtube> [--device <id>] [--limit <n>]
-  lusor browser [--device <id>] [--cloud]
+  lusor browser [--device <id>] [--port <n>] [--cloud]
   lusor doctor [--wda-url <url>] [--model <provider/model>] [--cloud]
   lusor init [--all] [--client <list>] [--auth <oauth|api-key>] [--scope <user|project>] [--dry-run]
   lusor skills <list|install> [--lang <en|ko>] [--group <core|apps|kits|all>] [--skill <name>...]
@@ -132,6 +132,7 @@ const FLAGS = {
   version: { type: "boolean", short: "v" },
   device: { type: "string" },
   "wda-url": { type: "string" },
+  port: { type: "string" },
   record: { type: "boolean" },
   watch: { type: "boolean" },
   artifacts: { type: "string" },
@@ -790,7 +791,7 @@ async function main(argv: string[]): Promise<number> {
       const { runInitCommand } = await import("./init.js");
       return await runInitCommand(subArgv);
     }
-    if (!cloud && command !== "browser") {
+    if (!cloud) {
       const watchTokens = tokens.flatMap((token) => (token.kind === "option" && token.name === "watch" ? [token] : []));
       for (const token of watchTokens) {
         if (token.value !== undefined) throw new Refusal("bad_request", "--watch takes no value");

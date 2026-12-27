@@ -999,14 +999,20 @@ export class AdbDriver implements DeviceDriver {
     return { answered: true, reply: { path: path.value, contentBase64: data.toString("base64"), bytes: data.length } };
   }
 
-  async openBrowserCdp(signal?: AbortSignal): Promise<BrowserCdpOutcome> {
+  async openBrowserCdp(signal?: AbortSignal, requestedPort?: number): Promise<BrowserCdpOutcome> {
     let forwarded: AdbResult;
     try {
-      forwarded = await this.adb(["forward", "tcp:0", "localabstract:chrome_devtools_remote"], signal);
+      const args = requestedPort === undefined
+        ? ["forward", "tcp:0", "localabstract:chrome_devtools_remote"]
+        : ["forward", "--no-rebind", `tcp:${requestedPort}`, "localabstract:chrome_devtools_remote"];
+      forwarded = await this.adb(args, signal);
     } catch (err) {
       return { answered: false, status: 503, error: `adb: ${errorText(err)}` };
     }
-    const port = Number(forwarded.stdout.toString("utf8").trim());
+    const printedPort = requestedPort === undefined
+      ? Number(forwarded.stdout.toString("utf8").trim())
+      : requestedPort;
+    const port = printedPort;
     if (forwarded.code !== 0 || !Number.isInteger(port) || port <= 0 || port > 65_535) {
       return { answered: false, status: 503, error: `browser: adb forward failed (${firstLine(forwarded)})` };
     }

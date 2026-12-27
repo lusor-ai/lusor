@@ -30,3 +30,29 @@ describe("lusor browser with a phone adb cannot use", () => {
     expect(browser("unauthorized").error).toContain("(adb state: unauthorized). Accept the debugging authorization prompt");
   });
 });
+
+describe("lusor browser local port validation", () => {
+  test("rejects invalid local forwarding ports before contacting adb", () => {
+    for (const port of ["0", "-1", "65536", "9222.5"]) {
+      const res = Bun.spawnSync(["bun", CLI, "browser", "--port", port], {
+        cwd: dir,
+        env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH ?? ""}` },
+        timeout: 15_000,
+      });
+      const body = JSON.parse(res.stdout.toString()) as { error: string };
+      expect(res.exitCode).toBe(2);
+      expect(body.error).toContain("--port must be an integer from 1 to 65535");
+    }
+  });
+
+  test("rejects --port for Lusor Cloud browser mode", () => {
+    const res = Bun.spawnSync(["bun", CLI, "browser", "--port", "9222", "--cloud"], {
+      cwd: dir,
+      env: { ...process.env },
+      timeout: 15_000,
+    });
+    const body = JSON.parse(res.stdout.toString()) as { error: string };
+    expect(res.exitCode).toBe(2);
+    expect(body.error).toContain("--port is not an option");
+  });
+});

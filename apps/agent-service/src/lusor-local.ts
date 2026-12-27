@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { link, lstat, open, readdir, readFile, unlink, type FileHandle } from "node:fs/promises";
@@ -29,6 +29,7 @@ iPhone over WebDriverAgent.
 
 Usage:
   lusor-local devices [--wda-url <url>]
+  lusor-local browser [--device <serial>] [--port <n>]
   lusor-local run "<task>" [--device <serial>] [--wda-url <url>] [--read tree|hybrid|screen] [--lang en|ko] [--skill <path>]
                   [--record] [--artifacts <dir>] [--model <id>]
   lusor-local scrape <app://address> [--device <serial>] [--wda-url <url>] [--formats markdown,screenshot]
@@ -119,6 +120,7 @@ and --record records its first turn only.`;
 const FLAGS = {
   device: { type: "string" },
   "wda-url": { type: "string" },
+  port: { type: "string" },
   artifacts: { type: "string" },
   model: { type: "string" },
   formats: { type: "string" },
@@ -143,13 +145,14 @@ const FLAGS = {
   help: { type: "boolean", short: "h" },
 } as const;
 
-type Command = "devices" | "run" | "scrape" | "crawl" | "interact";
+type Command = "devices" | "browser" | "run" | "scrape" | "crawl" | "interact";
 type Flag = Exclude<keyof typeof FLAGS, "help">;
 type StringFlag = { [K in Flag]: (typeof FLAGS)[K]["type"] extends "string" ? K : never }[Flag];
 type BooleanFlag = Exclude<Flag, StringFlag>;
 
 const COMMAND_FLAGS: Record<Command, readonly Flag[]> = {
   devices: ["wda-url"],
+  browser: ["device", "wda-url", "port"],
   run: ["device", "wda-url", "artifacts", "model", "read", "lang", "skill", "record"],
   scrape: ["device", "wda-url", "artifacts", "model", "formats", "read", "max-screens", "max-videos", "max-seconds", "prompt", "record"],
   crawl: ["device", "wda-url", "artifacts", "model", "formats", "read", "limit", "max-depth", "max-screens", "max-videos", "max-seconds", "prompt", "record"],
@@ -1384,6 +1387,72 @@ export function interactShape(id: string, turn: InteractTurn, outcome: LocalRunO
   };
 }
 
+async function browser(p: Parsed): Promise<number> {
+  if (p.positionals.length > 0) throw new Refusal("bad_request", "browser takes no arguments");
+  const rawPort = last(p, "port");
+  let requestedPort: number | undefined;
+  if (rawPort !== undefined) {
+    if (!/^\d+$/.test(rawPort.trim()) || !Number.isSafeInteger(Number(rawPort)) || Number(rawPort) < 1 || Number(rawPort) > 65_535) {
+      throw new Refusal("bad_request", "--port must be an integer from 1 to 65535");
+    }
+    requestedPort = Number(rawPort);
+  }
+  const target = await chooseTarget(p);
+  if (target.platform !== "android") {
+    throw new Refusal("unsupported_option", "browser forwards Chrome DevTools for an Android phone; iPhone targets do not provide a Chrome adb socket");
+  }
+  const { AdbDriver } = await import("@lusor/local/drivers/adb");
+  const driver = new AdbDriver(target.serial, "");
+  const outcome = await driver.openBrowserCdp(undefined, requestedPort);
+  if (!outcome.answered) {
+    print({ success: false, error: `browser: ${outcome.error}` });
+    return 1;
+  }
+  print({
+    mode: "local",
+    device: target.serial,
+    endpointUrl: outcome.handle.endpointUrl,
+    wsUrl: outcome.handle.wsUrl,
+    port: outcome.handle.port,
+  });
+  const exitCleanup = () => {
+    spawnSync("adb", ["-s", target.serial, "forward", "--remove", `tcp:${outcome.handle.port}`], {
+      timeout: 5_000,
+      windowsHide: true,
+    });
+  };
+  process.once("exit", exitCleanup);
+  await new Promise<void>((resolve) => {
+    let closing = false;
+    const keepAlive = setInterval(() => {}, 60_000);
+    const close = () => {
+      if (closing) return;
+      closing = true;
+      void outcome.handle.close().then(
+        () => {
+          process.removeListener("SIGINT", close);
+          process.removeListener("SIGTERM", close);
+          process.removeListener("exit", exitCleanup);
+          clearInterval(keepAlive);
+          resolve();
+        },
+        (error: unknown) => {
+          const detail = error instanceof Error ? error.message : String(error);
+          process.exitCode = 1;
+          process.stderr.write(`browser: failed to remove adb forward: ${detail}\n`);
+          process.removeListener("SIGINT", close);
+          process.removeListener("SIGTERM", close);
+          clearInterval(keepAlive);
+          resolve();
+        },
+      );
+    };
+    process.once("SIGINT", close);
+    process.once("SIGTERM", close);
+  });
+  return 0;
+}
+
 async function stopInteract(artifactDir: string, id: string): Promise<number> {
   const saved = await loadInteract(artifactDir, id);
   const now = new Date();
@@ -1495,6 +1564,7 @@ export async function main(argv: string[]): Promise<number> {
       print(await listDevices(parsed));
       return 0;
     }
+    if (parsed.command === "browser") return await browser(parsed);
     if (parsed.command === "interact") return await interact(parsed);
     const local = parsed.command === "run" ? agentRequest(parsed) : parsed.command === "scrape" ? scrapeRequest(parsed) : crawlRequest(parsed);
     return await run(parsed, local);

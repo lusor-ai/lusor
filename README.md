@@ -432,6 +432,9 @@ npx lusor-ai crawl app://tiktok --formats video --limit 5
 
 # Forward Chrome DevTools Protocol on an Android phone for Playwright
 npx lusor-ai browser
+
+# Keep the forward on a fixed local port instead of an ephemeral port
+npx lusor-ai browser --port 9222
 ```
 
 `devices` prints a JSON array of connected phones, and `[]` when none are connected. When `adb` is missing and no iPhone runner responds, it prints a structured error and exits 2. `run`, `scrape`, `crawl`, and `interact` each print one JSON object and exit 0 on completion, 1 on failure, and 2 on refusal before running. Leave out `--device` when one phone is connected. See [`packages/cli/README.md`](packages/cli/README.md) for every flag, video scraping options, local `interact --code` and `--direct` turns, and `lusor rex` live panes on macOS.

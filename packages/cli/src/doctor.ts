@@ -217,6 +217,13 @@ function adbRecoverySteps(devices: readonly AdbDevice[]): string[] {
   return [...new Set(devices.map((device) => adbRecoveryStep(device.state)))];
 }
 
+/** The fatal line of the server log adb prints when its server cannot start, else the first line that is not adb's "* ..." progress. */
+function adbFailureReason(output: string): string {
+  const lines = output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const fatal = lines.map((line) => / F adb\s*: \S+:\d+ (.+)$/.exec(line)?.[1]).find(Boolean);
+  return fatal ?? lines.find((line) => !line.startsWith("* ")) ?? lines[0] ?? "unknown error";
+}
+
 async function checkAdb(execImpl: ExecFn): Promise<DoctorCheck> {
   const result = await execImpl("adb", ["devices", "-l"], ADB_TIMEOUT_MS);
   if (result.notFound) {
@@ -230,13 +237,15 @@ async function checkAdb(execImpl: ExecFn): Promise<DoctorCheck> {
     };
   }
   if (!result.ok) {
-    const firstLine = (result.stderr || result.stdout || "unknown error").trim().split(/\r?\n/)[0] ?? "unknown error";
+    const reason = adbFailureReason(result.stderr || result.stdout);
     return {
       id: "adb",
       label: "Android (adb)",
       status: "warn",
-      detail: `adb devices -l failed: ${firstLine}`,
-      fix: "Start the adb server (adb start-server) and reconnect your Android phone over Wi-Fi, USB, or an Android Emulator.",
+      detail: `adb devices -l failed: ${reason}`,
+      fix: reason.includes("Address already in use")
+        ? "Another program is using the adb server's port (5037 by default). Stop that program, then re-run lusor doctor."
+        : "Start the adb server (adb start-server) and reconnect your Android phone over Wi-Fi, USB, or an Android Emulator.",
       meta: { available: true, authorizedCount: 0, totalCount: 0, devices: [] },
     };
   }

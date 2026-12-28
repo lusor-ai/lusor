@@ -626,6 +626,58 @@ describe("runDoctor", () => {
   });
 });
 
+describe("runDoctor when adb devices fails", () => {
+  async function failedAdbCheck(stderr: string) {
+    const report = await runDoctor({
+      homeDir: makeTempDir(),
+      cwd: makeTempDir(),
+      env: {},
+      whichImpl: () => undefined,
+      execImpl: makeExec({ adb: { ok: false, code: 1, stdout: "", stderr } }),
+      fetchImpl: mockFetch({}),
+    });
+    return report.checks.find((c) => c.id === "adb");
+  }
+  const startFailure = (logLine: string) => [
+    "* daemon not running; starting now at tcp:5037",
+    "ADB server didn't ACK",
+    "Full server startup log: /tmp/adb.1000.log",
+    "Server had pid: 4242",
+    "--- adb starting (pid 4242) ---",
+    "12-28 12:21:18.563  4242  4242 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41",
+    logLine,
+    "",
+    "* failed to start daemon",
+    "adb: failed to check server version: cannot connect to daemon",
+    "",
+  ].join("\n");
+
+  test("names the taken port when the adb server cannot start", async () => {
+    const check = await failedAdbCheck(startFailure(
+      "12-28 12:21:19.064  4242  4242 F adb     : main.cpp:172 could not install *smartsocket* listener: Address already in use",
+    ));
+    expect(check?.status).toBe("warn");
+    expect(check?.detail).toBe("adb devices -l failed: could not install *smartsocket* listener: Address already in use");
+    expect(check?.fix).toBe("Another program is using the adb server's port (5037 by default). Stop that program, then re-run lusor doctor.");
+  });
+
+  test("skips adb's progress lines when the log names no cause", async () => {
+    const check = await failedAdbCheck(startFailure("--- end of log ---"));
+    expect(check?.detail).toBe("adb devices -l failed: ADB server didn't ACK");
+    expect(check?.fix).toContain("adb start-server");
+  });
+
+  test("keeps the first line of any other failure", async () => {
+    const check = await failedAdbCheck("adb: some other failure\nsecond line\n");
+    expect(check?.detail).toBe("adb devices -l failed: adb: some other failure");
+    expect(check?.fix).toContain("adb start-server");
+  });
+
+  test("still reports a failure that prints nothing", async () => {
+    expect((await failedAdbCheck(""))?.detail).toBe("adb devices -l failed: unknown error");
+  });
+});
+
 describe("runDoctor adb recovery", () => {
   async function adbCheck(lines: string[]) {
     const report = await runDoctor({

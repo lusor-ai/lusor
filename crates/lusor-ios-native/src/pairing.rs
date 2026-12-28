@@ -31,7 +31,7 @@ use std::path::Component;
 use idevice::pairing_file::PairingFile;
 use idevice::provider::{IdeviceProvider, UsbmuxdProvider};
 use idevice::usbmuxd::UsbmuxdDevice;
-use idevice::{Idevice, IdeviceError};
+use idevice::{Idevice, IdeviceError, IdeviceService};
 use tracing::instrument::WithSubscriber;
 
 use crate::{Error, LABEL, Result, STEP_TIMEOUT, USBMUXD_TIMEOUT, bounded, lockdown, tx, usbmuxd};
@@ -579,7 +579,9 @@ pub(crate) async fn pair<S: PairingStore>(
             if let Ok(pf) = PairingFile::from_bytes(&bytes) {
                 let ok = bounded("trust", STEP_TIMEOUT, async {
                     let mut ld = lockdown(dev).await?;
-                    Ok(ld.start_session(&pf).await.is_ok())
+                    let ok = ld.start_session(&pf).await.is_ok();
+                    let _ = ld.shutdown().await;
+                    Ok(ok)
                 })
                 .await?;
                 if ok {

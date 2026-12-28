@@ -6,6 +6,7 @@
 //! guaranteed child reaping.
 
 use std::collections::HashSet;
+use std::fmt;
 use std::io::Read;
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
@@ -19,6 +20,8 @@ use thiserror::Error;
 use crate::uiautomator::{parse_uiautomator_hierarchy, ScreenSize};
 
 const DEFAULT_ADB_TIMEOUT: Duration = Duration::from_secs(20);
+const FORM_FACTOR_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+const FORM_FACTOR_PROBE_CMD: &str = r#"echo "ch=$(getprop ro.build.characteristics)"; echo "mf=$(getprop ro.product.manufacturer)"; echo "md=$(getprop ro.product.model)"; pm list features 2>/dev/null"#;
 const MAX_ADB_OUTPUT_BYTES: u64 = 16 * 1024 * 1024;
 const CLEAR_FALLBACK_DEL_COUNT: usize = 200;
 const MAX_URL_CHARS: usize = 4_096;
@@ -45,6 +48,26 @@ const KEYCODE_DPAD_UP: u32 = 19;
 const KEYCODE_DPAD_DOWN: u32 = 20;
 const KEYCODE_DPAD_LEFT: u32 = 21;
 const KEYCODE_DPAD_RIGHT: u32 = 22;
+const KEYCODE_DPAD_CENTER: u32 = 23;
+const KEYCODE_MEDIA_PLAY_PAUSE: u32 = 85;
+const KEYCODE_MEDIA_NEXT: u32 = 87;
+const KEYCODE_MEDIA_PREVIOUS: u32 = 88;
+const KEYCODE_MEDIA_REWIND: u32 = 89;
+const KEYCODE_MEDIA_FAST_FORWARD: u32 = 90;
+const KEYCODE_MEDIA_PLAY: u32 = 126;
+const KEYCODE_MEDIA_PAUSE: u32 = 127;
+const KEYCODE_VOLUME_MUTE: u32 = 164;
+const KEYCODE_INFO: u32 = 165;
+const KEYCODE_CHANNEL_UP: u32 = 166;
+const KEYCODE_CHANNEL_DOWN: u32 = 167;
+const KEYCODE_GUIDE: u32 = 172;
+const KEYCODE_CAPTIONS: u32 = 175;
+const KEYCODE_SLEEP: u32 = 223;
+const KEYCODE_WAKEUP: u32 = 224;
+const KEYCODE_STEM_PRIMARY: u32 = 264;
+const KEYCODE_STEM_1: u32 = 265;
+const KEYCODE_STEM_2: u32 = 266;
+const KEYCODE_STEM_3: u32 = 267;
 const KEYCODE_A: u32 = 29;
 const KEYCODE_V: u32 = 50;
 const KEYCODE_CTRL_LEFT: u32 = 113;
@@ -85,6 +108,120 @@ pub enum AdbError {
     /// Output from `adb` could not be parsed.
     #[error("failed to parse adb output: {0}")]
     Parse(String),
+}
+
+/// Physical or virtual device form factor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FormFactor {
+    /// Smartphone.
+    Phone,
+    /// Tablet (iPad or Android tablet).
+    Tablet,
+    /// Television or set-top box (Android TV, Fire TV, Apple TV).
+    Tv,
+    /// Smartwatch (Wear OS or Apple Watch).
+    Watch,
+    /// Spatial computing headset (Apple Vision Pro).
+    Vision,
+    /// Foldable phone or dual-screen mobile device.
+    Foldable,
+    /// Desktop or laptop device.
+    Desktop,
+}
+
+impl FormFactor {
+    /// Returns the lowercase wire label for this form factor.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Phone => "phone",
+            Self::Tablet => "tablet",
+            Self::Tv => "tv",
+            Self::Watch => "watch",
+            Self::Vision => "vision",
+            Self::Foldable => "foldable",
+            Self::Desktop => "desktop",
+        }
+    }
+}
+
+impl fmt::Display for FormFactor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Operating system variant reported on a device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DeviceOs {
+    /// Standard Android (phone, tablet, foldable, or desktop).
+    #[serde(rename = "android")]
+    Android,
+    /// Android TV / Google TV (`android.software.leanback`).
+    #[serde(rename = "android-tv")]
+    AndroidTv,
+    /// Amazon Fire TV / Fire OS TV (`amazon.hardware.fire_tv`).
+    #[serde(rename = "fire-tv")]
+    FireTv,
+    /// Wear OS smartwatch (`android.hardware.type.watch`).
+    #[serde(rename = "wear-os")]
+    WearOs,
+    /// Apple iOS (iPhone).
+    #[serde(rename = "ios")]
+    Ios,
+    /// Apple iPadOS (iPad).
+    #[serde(rename = "ipados")]
+    IpadOs,
+    /// Apple tvOS (Apple TV).
+    #[serde(rename = "tvos")]
+    TvOs,
+    /// Apple watchOS (Apple Watch).
+    #[serde(rename = "watchos")]
+    WatchOs,
+    /// Apple visionOS (Apple Vision Pro).
+    #[serde(rename = "visionos")]
+    VisionOs,
+}
+
+impl DeviceOs {
+    /// Returns the canonical wire identifier for this OS variant.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Android => "android",
+            Self::AndroidTv => "android-tv",
+            Self::FireTv => "fire-tv",
+            Self::WearOs => "wear-os",
+            Self::Ios => "ios",
+            Self::IpadOs => "ipados",
+            Self::TvOs => "tvos",
+            Self::WatchOs => "watchos",
+            Self::VisionOs => "visionos",
+        }
+    }
+
+    /// Returns a human-readable OS display label (for example `Android TV`, `Fire TV`, `tvOS`).
+    #[must_use]
+    pub const fn display_label(self) -> &'static str {
+        match self {
+            Self::Android => "Android",
+            Self::AndroidTv => "Android TV",
+            Self::FireTv => "Fire TV",
+            Self::WearOs => "Wear OS",
+            Self::Ios => "iOS",
+            Self::IpadOs => "iPadOS",
+            Self::TvOs => "tvOS",
+            Self::WatchOs => "watchOS",
+            Self::VisionOs => "visionOS",
+        }
+    }
+}
+
+impl fmt::Display for DeviceOs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// Transport classification for an attached `adb` device.
@@ -184,6 +321,12 @@ pub struct AdbDevice {
     /// Transport ID if reported by `adb devices -l`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transport_id: Option<String>,
+    /// Detected hardware form factor when probed (`phone`, `tablet`, `tv`, `watch`, `foldable`, `desktop`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+    /// Detected OS variant when probed (`android`, `android-tv`, `fire-tv`, `wear-os`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_os: Option<DeviceOs>,
 }
 
 /// Captured Android UI hierarchy with parsed nodes and formatted element tree.
@@ -249,6 +392,12 @@ pub struct AndroidDeviceProbe {
     /// Device model token if reported by `adb devices -l`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Detected hardware form factor when probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_factor: Option<FormFactor>,
+    /// Detected OS variant when probed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_os: Option<DeviceOs>,
     /// Android version release string (`ro.build.version.release`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android_release: Option<String>,
@@ -489,9 +638,211 @@ pub fn parse_adb_devices(stdout: &str) -> Vec<AdbDevice> {
             product,
             device,
             transport_id,
+            form_factor: None,
+            device_os: None,
         });
     }
     devices
+}
+
+/// Classifies an Android device into a [`FormFactor`] and [`DeviceOs`] from build
+/// characteristics, manufacturer/model properties, and `pm list features` entries.
+#[must_use]
+pub fn classify_android_form_factor(
+    characteristics: &str,
+    manufacturer: &str,
+    model: &str,
+    features: &[&str],
+) -> (FormFactor, DeviceOs) {
+    let has_char = |needle: &str| {
+        characteristics
+            .split(',')
+            .any(|tok| tok.trim().eq_ignore_ascii_case(needle))
+    };
+    let has_feature = |needle: &str| {
+        features.iter().any(|raw| {
+            let trimmed = raw.trim();
+            let feat = trimmed.strip_prefix("feature:").unwrap_or(trimmed);
+            feat.eq_ignore_ascii_case(needle)
+        })
+    };
+
+    if has_feature("android.hardware.type.watch") || has_char("watch") {
+        return (FormFactor::Watch, DeviceOs::WearOs);
+    }
+
+    let mf_lower = manufacturer.trim().to_ascii_lowercase();
+    let model_lower = model.trim().to_ascii_lowercase();
+    let is_amazon = mf_lower.contains("amazon");
+    let has_tv_feature = has_feature("android.software.leanback")
+        || has_feature("android.hardware.type.television")
+        || has_char("tv");
+    let is_fire_tv_model = model_lower.starts_with("aft")
+        || model_lower.contains("fire tv")
+        || model_lower.contains("firetv");
+
+    if has_feature("amazon.hardware.fire_tv") || (is_amazon && (has_tv_feature || is_fire_tv_model))
+    {
+        return (FormFactor::Tv, DeviceOs::FireTv);
+    }
+    if has_tv_feature {
+        return (FormFactor::Tv, DeviceOs::AndroidTv);
+    }
+    if has_feature("android.hardware.type.pc") || has_char("desktop") || has_char("pc") {
+        return (FormFactor::Desktop, DeviceOs::Android);
+    }
+    if has_feature("android.hardware.sensor.hinge_angle") || has_char("foldable") {
+        return (FormFactor::Foldable, DeviceOs::Android);
+    }
+    if has_char("tablet") {
+        return (FormFactor::Tablet, DeviceOs::Android);
+    }
+    (FormFactor::Phone, DeviceOs::Android)
+}
+
+/// Parses stdout from the single bounded Android form-factor discovery shell probe.
+///
+/// Returns `None` when the output contains none of the expected `ch=`/`mf=`/`md=`/`feature:`
+/// markers (for example when the shell command failed or returned unrelated text).
+#[must_use]
+pub fn parse_android_form_factor_probe(stdout: &str) -> Option<(FormFactor, DeviceOs)> {
+    let mut saw_marker = false;
+    let mut characteristics = "";
+    let mut manufacturer = "";
+    let mut model = "";
+    let mut features: Vec<&str> = Vec::new();
+
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if let Some(val) = trimmed.strip_prefix("ch=") {
+            saw_marker = true;
+            characteristics = val.trim();
+        } else if let Some(val) = trimmed.strip_prefix("mf=") {
+            saw_marker = true;
+            manufacturer = val.trim();
+        } else if let Some(val) = trimmed.strip_prefix("md=") {
+            saw_marker = true;
+            model = val.trim();
+        } else if let Some(feat) = trimmed.strip_prefix("feature:") {
+            saw_marker = true;
+            let feat = feat.trim();
+            if !feat.is_empty() {
+                features.push(feat);
+            }
+        }
+    }
+
+    if !saw_marker {
+        return None;
+    }
+    Some(classify_android_form_factor(
+        characteristics,
+        manufacturer,
+        model,
+        &features,
+    ))
+}
+
+fn classify_apple_token(raw: &str, allow_loose_name: bool) -> Option<(FormFactor, DeviceOs)> {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return None;
+    }
+    if lower.starts_with("appletv")
+        || lower.contains("apple tv")
+        || lower.contains("appletv")
+        || lower.starts_with("tvos")
+        || (!allow_loose_name && lower == "tv")
+    {
+        return Some((FormFactor::Tv, DeviceOs::TvOs));
+    }
+    if lower.starts_with("realitydevice")
+        || lower.contains("realitydevice")
+        || lower.starts_with("visionos")
+        || lower.starts_with("xros")
+        || lower.contains("vision pro")
+        || lower.contains("apple vision")
+        || (!allow_loose_name && lower == "vision")
+    {
+        return Some((FormFactor::Vision, DeviceOs::VisionOs));
+    }
+    if lower.starts_with("watch") || lower.contains("apple watch") || lower.starts_with("watchos") {
+        return Some((FormFactor::Watch, DeviceOs::WatchOs));
+    }
+    if lower.starts_with("ipad")
+        || lower.contains("ipad")
+        || lower.starts_with("ipados")
+        || (!allow_loose_name && lower == "tablet")
+    {
+        return Some((FormFactor::Tablet, DeviceOs::IpadOs));
+    }
+    if lower.starts_with("iphone19,4")
+        || lower.contains("iphone19,4")
+        || lower.contains("iphone duo")
+        || (!allow_loose_name && lower == "foldable")
+    {
+        return Some((FormFactor::Foldable, DeviceOs::Ios));
+    }
+    if lower.starts_with("iphone")
+        || lower.contains("iphone")
+        || lower.starts_with("ipod")
+        || lower.starts_with("vphone")
+        || lower.starts_with("vresearch")
+        || (!allow_loose_name && (lower == "ios" || lower == "phone"))
+    {
+        return Some((FormFactor::Phone, DeviceOs::Ios));
+    }
+    None
+}
+
+/// Classifies an Apple physical, simulator, or `vphone` device into [`FormFactor`] and [`DeviceOs`].
+///
+/// Prefers explicit Simulator `runtime` and hardware `model` / `device_type` identifiers
+/// (such as `AppleTV18,1`, `Watch7,18`, `iPad16,3`, `RealityDevice14,1`, `iPhone19,4`) over
+/// user-assigned display `name`.
+#[must_use]
+pub fn classify_apple_device(
+    model: Option<&str>,
+    device_type: Option<&str>,
+    runtime: Option<&str>,
+    name: Option<&str>,
+) -> Option<(FormFactor, DeviceOs)> {
+    if let Some(rt) = runtime.map(str::trim).filter(|s| !s.is_empty()) {
+        let rt_lower = rt.to_ascii_lowercase();
+        if rt_lower.starts_with("tvos") {
+            return Some((FormFactor::Tv, DeviceOs::TvOs));
+        }
+        if rt_lower.starts_with("watchos") {
+            return Some((FormFactor::Watch, DeviceOs::WatchOs));
+        }
+        if rt_lower.starts_with("xros") || rt_lower.starts_with("visionos") {
+            return Some((FormFactor::Vision, DeviceOs::VisionOs));
+        }
+        if rt_lower.starts_with("ipados") {
+            return Some((FormFactor::Tablet, DeviceOs::IpadOs));
+        }
+        if rt_lower.starts_with("ios") {
+            if let Some(classified) = model
+                .and_then(|m| classify_apple_token(m, false))
+                .or_else(|| device_type.and_then(|dt| classify_apple_token(dt, false)))
+                .or_else(|| name.and_then(|n| classify_apple_token(n, true)))
+            {
+                return Some(classified);
+            }
+            return Some((FormFactor::Phone, DeviceOs::Ios));
+        }
+    }
+
+    if let Some(classified) = model.and_then(|m| classify_apple_token(m, false)) {
+        return Some(classified);
+    }
+    if let Some(classified) = device_type.and_then(|dt| classify_apple_token(dt, false)) {
+        return Some(classified);
+    }
+    if let Some(classified) = name.and_then(|n| classify_apple_token(n, true)) {
+        return Some(classified);
+    }
+    None
 }
 
 /// Parses stdout from `adb shell wm size`, preferring `Override size` over `Physical size`.
@@ -578,10 +929,43 @@ pub fn android_keycode_for_name(name: &str) -> Option<u32> {
         "power" => Some(KEYCODE_POWER),
         "volume_up" | "vol_up" | "volume-up" | "vol-up" => Some(KEYCODE_VOLUME_UP),
         "volume_down" | "vol_down" | "volume-down" | "vol-down" => Some(KEYCODE_VOLUME_DOWN),
-        "up" | "arrowup" | "dpad_up" | "dpad-up" => Some(KEYCODE_DPAD_UP),
-        "down" | "arrowdown" | "dpad_down" | "dpad-down" => Some(KEYCODE_DPAD_DOWN),
-        "left" | "arrowleft" | "dpad_left" | "dpad-left" => Some(KEYCODE_DPAD_LEFT),
-        "right" | "arrowright" | "dpad_right" | "dpad-right" => Some(KEYCODE_DPAD_RIGHT),
+        "up" | "arrowup" | "arrow-up" | "arrow_up" | "dpad_up" | "dpad-up" => Some(KEYCODE_DPAD_UP),
+        "down" | "arrowdown" | "arrow-down" | "arrow_down" | "dpad_down" | "dpad-down" => {
+            Some(KEYCODE_DPAD_DOWN)
+        }
+        "left" | "arrowleft" | "arrow-left" | "arrow_left" | "dpad_left" | "dpad-left" => {
+            Some(KEYCODE_DPAD_LEFT)
+        }
+        "right" | "arrowright" | "arrow-right" | "arrow_right" | "dpad_right" | "dpad-right" => {
+            Some(KEYCODE_DPAD_RIGHT)
+        }
+        "dpad_center" | "dpad-center" | "dpadcenter" | "select" | "ok" => Some(KEYCODE_DPAD_CENTER),
+        "play_pause" | "play-pause" | "playpause" | "media_play_pause" | "media-play-pause" => {
+            Some(KEYCODE_MEDIA_PLAY_PAUSE)
+        }
+        "media_play" | "media-play" | "play" => Some(KEYCODE_MEDIA_PLAY),
+        "media_pause" | "media-pause" | "pause" => Some(KEYCODE_MEDIA_PAUSE),
+        "media_next" | "media-next" | "next" => Some(KEYCODE_MEDIA_NEXT),
+        "media_prev" | "media-prev" | "media_previous" | "media-previous" | "prev" | "previous" => {
+            Some(KEYCODE_MEDIA_PREVIOUS)
+        }
+        "rewind" | "media_rewind" | "media-rewind" => Some(KEYCODE_MEDIA_REWIND),
+        "fast_forward" | "fast-forward" | "fastforward" | "ff" | "media_fast_forward"
+        | "media-fast-forward" => Some(KEYCODE_MEDIA_FAST_FORWARD),
+        "channel_up" | "channel-up" | "ch_up" | "ch-up" => Some(KEYCODE_CHANNEL_UP),
+        "channel_down" | "channel-down" | "ch_down" | "ch-down" => Some(KEYCODE_CHANNEL_DOWN),
+        "mute" | "volume_mute" | "volume-mute" => Some(KEYCODE_VOLUME_MUTE),
+        "captions" | "cc" | "subtitles" => Some(KEYCODE_CAPTIONS),
+        "guide" | "tv_guide" | "tv-guide" => Some(KEYCODE_GUIDE),
+        "info" => Some(KEYCODE_INFO),
+        "stem_primary" | "stem-primary" | "crown" | "watch_button" | "watch-button" => {
+            Some(KEYCODE_STEM_PRIMARY)
+        }
+        "stem_1" | "stem-1" => Some(KEYCODE_STEM_1),
+        "stem_2" | "stem-2" => Some(KEYCODE_STEM_2),
+        "stem_3" | "stem-3" => Some(KEYCODE_STEM_3),
+        "sleep" => Some(KEYCODE_SLEEP),
+        "wakeup" | "wake_up" | "wake-up" | "wake" => Some(KEYCODE_WAKEUP),
         "paste" => Some(KEYCODE_PASTE),
         _ => None,
     }
@@ -599,6 +983,27 @@ pub const fn android_keycode_for_press_key(key: PressKey) -> u32 {
         PressKey::ArrowDown => KEYCODE_DPAD_DOWN,
         PressKey::ArrowLeft => KEYCODE_DPAD_LEFT,
         PressKey::ArrowRight => KEYCODE_DPAD_RIGHT,
+        PressKey::DpadCenter => KEYCODE_DPAD_CENTER,
+        PressKey::Menu => KEYCODE_MENU,
+        PressKey::MediaPlayPause => KEYCODE_MEDIA_PLAY_PAUSE,
+        PressKey::MediaPlay => KEYCODE_MEDIA_PLAY,
+        PressKey::MediaPause => KEYCODE_MEDIA_PAUSE,
+        PressKey::MediaNext => KEYCODE_MEDIA_NEXT,
+        PressKey::MediaPrevious => KEYCODE_MEDIA_PREVIOUS,
+        PressKey::MediaRewind => KEYCODE_MEDIA_REWIND,
+        PressKey::MediaFastForward => KEYCODE_MEDIA_FAST_FORWARD,
+        PressKey::ChannelUp => KEYCODE_CHANNEL_UP,
+        PressKey::ChannelDown => KEYCODE_CHANNEL_DOWN,
+        PressKey::VolumeMute => KEYCODE_VOLUME_MUTE,
+        PressKey::Captions => KEYCODE_CAPTIONS,
+        PressKey::Guide => KEYCODE_GUIDE,
+        PressKey::Info => KEYCODE_INFO,
+        PressKey::StemPrimary => KEYCODE_STEM_PRIMARY,
+        PressKey::Stem1 => KEYCODE_STEM_1,
+        PressKey::Stem2 => KEYCODE_STEM_2,
+        PressKey::Stem3 => KEYCODE_STEM_3,
+        PressKey::Sleep => KEYCODE_SLEEP,
+        PressKey::Wakeup => KEYCODE_WAKEUP,
     }
 }
 
@@ -987,6 +1392,49 @@ impl AdbClient {
             });
         }
         Ok(parse_adb_devices(&stdout))
+    }
+
+    /// Probes one authorized Android device's form factor and OS variant via a single bounded
+    /// `adb shell` call (`ro.build.characteristics`, manufacturer/model, and `pm list features`).
+    #[must_use]
+    pub fn probe_form_factor(&self) -> Option<(FormFactor, DeviceOs)> {
+        let probe_timeout = self.timeout.min(FORM_FACTOR_PROBE_TIMEOUT);
+        let output = self
+            .run_raw_with_timeout(
+                &["shell", FORM_FACTOR_PROBE_CMD],
+                "shell form-factor probe",
+                probe_timeout,
+            )
+            .ok()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        parse_android_form_factor_probe(&stdout)
+    }
+
+    /// Lists devices reported by `adb devices -l` and classifies each authorized device's
+    /// [`FormFactor`] and [`DeviceOs`] via one fast bounded shell probe per device.
+    ///
+    /// Intended for device discovery (`phone devices`, `phone doctor`), never for hot
+    /// tap/action paths.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AdbError::NotFound`], [`AdbError::TimedOut`], or [`AdbError::CommandFailed`]
+    /// if `adb devices -l` fails.
+    pub fn list_devices_detailed(&self) -> Result<Vec<AdbDevice>, AdbError> {
+        let mut devices = self.list_devices()?;
+        for dev in &mut devices {
+            if !dev.state.is_authorized() {
+                continue;
+            }
+            let client = Self::new(dev.serial.clone())
+                .with_adb_path(self.adb_path.clone())
+                .with_timeout(self.timeout);
+            if let Some((form_factor, device_os)) = client.probe_form_factor() {
+                dev.form_factor = Some(form_factor);
+                dev.device_os = Some(device_os);
+            }
+        }
+        Ok(devices)
     }
 
     /// Reads the active display size via `adb shell wm size`.
@@ -1635,6 +2083,14 @@ impl AdbClient {
             .with_adb_path(self.adb_path.clone())
             .with_timeout(self.timeout);
 
+        let (form_factor, device_os) = match (dev.form_factor, dev.device_os) {
+            (Some(ff), Some(os)) => (Some(ff), Some(os)),
+            _ => match device_client.probe_form_factor() {
+                Some((ff, os)) => (Some(ff), Some(os)),
+                None => (dev.form_factor, dev.device_os),
+            },
+        };
+
         let android_release = device_client
             .run_raw(
                 &["shell", "getprop", "ro.build.version.release"],
@@ -1687,6 +2143,8 @@ impl AdbClient {
             serial: dev.serial.clone(),
             connection: dev.connection,
             model: dev.model.clone(),
+            form_factor,
+            device_os,
             android_release,
             sdk_level,
             screen,
@@ -1838,6 +2296,12 @@ fn format_probe_outcome(probe: &AndroidDeviceProbe) -> (bool, String, Option<Str
             AdbConnection::Wifi => "wifi",
             AdbConnection::Usb => "usb",
         };
+        let os_tag = match (probe.form_factor, probe.device_os) {
+            (Some(ff), Some(os)) if os != DeviceOs::Android || ff != FormFactor::Phone => {
+                format!(", {} [{}]", os.display_label(), ff.as_str())
+            }
+            _ => String::new(),
+        };
         let release = probe
             .android_release
             .as_deref()
@@ -1846,7 +2310,7 @@ fn format_probe_outcome(probe: &AndroidDeviceProbe) -> (bool, String, Option<Str
             .sdk_level
             .map_or(String::new(), |s| format!(" (API {s})"));
         let summary = format!(
-            "Android ready: {} ({conn}{release}{sdk}), UI tree OK ({} elements in {} ms)",
+            "Android ready: {} ({conn}{os_tag}{release}{sdk}), UI tree OK ({} elements in {} ms)",
             probe.serial, probe.ui_tree_elements, probe.ui_tree_ms
         );
         return (true, summary, None);
@@ -2840,5 +3304,302 @@ exit 0"#,
             lines[1],
             "-s emulator-5554 forward tcp:0 localabstract:chrome_devtools_remote"
         );
+    }
+
+    #[test]
+    fn classifies_android_tv_fire_tv_wear_os_tablet_foldable_desktop_and_phone() {
+        assert_eq!(
+            classify_android_form_factor(
+                "default",
+                "Google",
+                "Pixel 9",
+                &["android.hardware.touchscreen"]
+            ),
+            (FormFactor::Phone, DeviceOs::Android)
+        );
+        assert_eq!(
+            classify_android_form_factor("nosdcard,tablet", "Samsung", "SM-X910", &[]),
+            (FormFactor::Tablet, DeviceOs::Android)
+        );
+        assert_eq!(
+            classify_android_form_factor(
+                "default",
+                "NVIDIA",
+                "SHIELD Android TV",
+                &["feature:android.software.leanback"]
+            ),
+            (FormFactor::Tv, DeviceOs::AndroidTv)
+        );
+        assert_eq!(
+            classify_android_form_factor(
+                "default",
+                "Amazon",
+                "AFTMM",
+                &[
+                    "feature:amazon.hardware.fire_tv",
+                    "feature:android.software.leanback"
+                ]
+            ),
+            (FormFactor::Tv, DeviceOs::FireTv)
+        );
+        assert_eq!(
+            classify_android_form_factor("default", "Amazon", "AFTKA", &[]),
+            (FormFactor::Tv, DeviceOs::FireTv)
+        );
+        assert_eq!(
+            classify_android_form_factor("tablet", "Amazon", "KFMAWI", &[]),
+            (FormFactor::Tablet, DeviceOs::Android)
+        );
+        assert_eq!(
+            classify_android_form_factor(
+                "nosdcard,watch",
+                "Google",
+                "Pixel Watch 3",
+                &["feature:android.hardware.type.watch"]
+            ),
+            (FormFactor::Watch, DeviceOs::WearOs)
+        );
+        assert_eq!(
+            classify_android_form_factor(
+                "default",
+                "Samsung",
+                "SM-F956U",
+                &["feature:android.hardware.sensor.hinge_angle"]
+            ),
+            (FormFactor::Foldable, DeviceOs::Android)
+        );
+        assert_eq!(
+            classify_android_form_factor(
+                "default",
+                "Google",
+                "Chromebook",
+                &["feature:android.hardware.type.pc"]
+            ),
+            (FormFactor::Desktop, DeviceOs::Android)
+        );
+
+        assert_eq!(parse_android_form_factor_probe(""), None);
+        assert_eq!(
+            parse_android_form_factor_probe("error: device offline"),
+            None
+        );
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=default\nmf=Amazon\nmd=AFTMM\nfeature:amazon.hardware.fire_tv\n"
+            ),
+            Some((FormFactor::Tv, DeviceOs::FireTv))
+        );
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=nosdcard\nmf=Google\nmd=Pixel 9\nfeature:android.hardware.touchscreen\n"
+            ),
+            Some((FormFactor::Phone, DeviceOs::Android))
+        );
+    }
+
+    #[test]
+    fn classifies_apple_physical_vphone_and_simulator_devices() {
+        assert_eq!(
+            classify_apple_device(Some("AppleTV18,1"), None, None, Some("Living Room")),
+            Some((FormFactor::Tv, DeviceOs::TvOs))
+        );
+        assert_eq!(
+            classify_apple_device(Some("Watch7,18"), None, None, Some("My Watch")),
+            Some((FormFactor::Watch, DeviceOs::WatchOs))
+        );
+        assert_eq!(
+            classify_apple_device(Some("iPad16,3"), None, None, Some("Work Tablet")),
+            Some((FormFactor::Tablet, DeviceOs::IpadOs))
+        );
+        assert_eq!(
+            classify_apple_device(Some("RealityDevice14,1"), None, None, Some("Vision")),
+            Some((FormFactor::Vision, DeviceOs::VisionOs))
+        );
+        assert_eq!(
+            classify_apple_device(Some("iPhone19,4"), None, None, Some("iPhone Duo")),
+            Some((FormFactor::Foldable, DeviceOs::Ios))
+        );
+        assert_eq!(
+            classify_apple_device(Some("iPhone17,1"), None, None, Some("TV Remote")),
+            Some((FormFactor::Phone, DeviceOs::Ios))
+        );
+        assert_eq!(
+            classify_apple_device(
+                Some("Apple TV 4K (3rd generation)"),
+                None,
+                Some("tvOS 18.2"),
+                Some("Apple TV 4K (3rd generation)")
+            ),
+            Some((FormFactor::Tv, DeviceOs::TvOs))
+        );
+        assert_eq!(
+            classify_apple_device(
+                Some("Apple Watch Ultra 2 (49mm)"),
+                None,
+                Some("watchOS 11.2"),
+                Some("Apple Watch Ultra 2 (49mm)")
+            ),
+            Some((FormFactor::Watch, DeviceOs::WatchOs))
+        );
+        assert_eq!(
+            classify_apple_device(
+                Some("Apple Vision Pro"),
+                None,
+                Some("xrOS 2.2"),
+                Some("Apple Vision Pro")
+            ),
+            Some((FormFactor::Vision, DeviceOs::VisionOs))
+        );
+        assert_eq!(
+            classify_apple_device(
+                Some("iPad Pro 13-inch"),
+                None,
+                Some("iOS 18.2"),
+                Some("iPad Pro 13-inch")
+            ),
+            Some((FormFactor::Tablet, DeviceOs::IpadOs))
+        );
+        assert_eq!(classify_apple_device(None, None, None, None), None);
+    }
+
+    #[test]
+    fn maps_all_tv_remote_and_wear_os_android_keycodes() {
+        let press_expected = [
+            (PressKey::ArrowUp, 19),
+            (PressKey::ArrowDown, 20),
+            (PressKey::ArrowLeft, 21),
+            (PressKey::ArrowRight, 22),
+            (PressKey::DpadCenter, 23),
+            (PressKey::Menu, 82),
+            (PressKey::MediaPlayPause, 85),
+            (PressKey::MediaPlay, 126),
+            (PressKey::MediaPause, 127),
+            (PressKey::MediaNext, 87),
+            (PressKey::MediaPrevious, 88),
+            (PressKey::MediaRewind, 89),
+            (PressKey::MediaFastForward, 90),
+            (PressKey::ChannelUp, 166),
+            (PressKey::ChannelDown, 167),
+            (PressKey::VolumeMute, 164),
+            (PressKey::Captions, 175),
+            (PressKey::Guide, 172),
+            (PressKey::Info, 165),
+            (PressKey::StemPrimary, 264),
+            (PressKey::Stem1, 265),
+            (PressKey::Stem2, 266),
+            (PressKey::Stem3, 267),
+            (PressKey::Sleep, 223),
+            (PressKey::Wakeup, 224),
+        ];
+        for (key, expected_code) in press_expected {
+            assert_eq!(android_keycode_for_press_key(key), expected_code, "{key:?}");
+        }
+
+        let name_expected = [
+            ("dpad_up", 19),
+            ("up", 19),
+            ("dpad_down", 20),
+            ("dpad_left", 21),
+            ("dpad_right", 22),
+            ("dpad_center", 23),
+            ("select", 23),
+            ("ok", 23),
+            ("menu", 82),
+            ("play_pause", 85),
+            ("media_play", 126),
+            ("media_pause", 127),
+            ("media_next", 87),
+            ("media_prev", 88),
+            ("rewind", 89),
+            ("fast_forward", 90),
+            ("channel_up", 166),
+            ("channel_down", 167),
+            ("mute", 164),
+            ("captions", 175),
+            ("guide", 172),
+            ("info", 165),
+            ("stem_primary", 264),
+            ("crown", 264),
+            ("watch_button", 264),
+            ("stem_1", 265),
+            ("stem_2", 266),
+            ("stem_3", 267),
+            ("sleep", 223),
+            ("wakeup", 224),
+        ];
+        for (name, expected_code) in name_expected {
+            assert_eq!(
+                android_keycode_for_name(name),
+                Some(expected_code),
+                "name={name}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_devices_detailed_probes_authorized_devices_once_and_list_devices_does_not() {
+        let _guard = STUB_ADB_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let log = tmp.path().join("calls.log");
+        let stub = write_stub_adb(
+            tmp.path(),
+            &format!(
+                r#"printf '%s\n' "$*" >> "{}"
+if [ "$1" = "devices" ]; then
+  printf 'List of devices attached\n192.168.1.20:5555\tdevice model:SHIELD_Android_TV transport_id:1\n192.168.1.21:5555\tdevice model:AFTMM transport_id:2\nwatch-01\tdevice model:Pixel_Watch_3 transport_id:3\nunauth-01\tunauthorized transport_id:4\n'
+  exit 0
+fi
+if [ "$1" = "-s" ] && [ "$3" = "shell" ]; then
+  case "$2" in
+    192.168.1.20:5555)
+      printf 'ch=default\nmf=NVIDIA\nmd=SHIELD Android TV\nfeature:android.software.leanback\n'
+      ;;
+    192.168.1.21:5555)
+      printf 'ch=default\nmf=Amazon\nmd=AFTMM\nfeature:amazon.hardware.fire_tv\nfeature:android.software.leanback\n'
+      ;;
+    watch-01)
+      printf 'ch=nosdcard,watch\nmf=Google\nmd=Pixel Watch 3\nfeature:android.hardware.type.watch\n'
+      ;;
+  esac
+  exit 0
+fi
+exit 0"#,
+                log.display()
+            ),
+        );
+
+        let client = AdbClient::global().with_adb_path(stub.display().to_string());
+
+        let fast = client.list_devices().expect("fast list");
+        assert_eq!(fast.len(), 4);
+        assert!(fast
+            .iter()
+            .all(|d| d.form_factor.is_none() && d.device_os.is_none()));
+        let fast_calls = std::fs::read_to_string(&log).expect("read log");
+        assert_eq!(fast_calls.lines().count(), 1);
+        std::fs::write(&log, "").expect("clear log");
+
+        let detailed = client.list_devices_detailed().expect("detailed list");
+        assert_eq!(detailed.len(), 4);
+        assert_eq!(detailed[0].form_factor, Some(FormFactor::Tv));
+        assert_eq!(detailed[0].device_os, Some(DeviceOs::AndroidTv));
+        assert_eq!(detailed[1].form_factor, Some(FormFactor::Tv));
+        assert_eq!(detailed[1].device_os, Some(DeviceOs::FireTv));
+        assert_eq!(detailed[2].form_factor, Some(FormFactor::Watch));
+        assert_eq!(detailed[2].device_os, Some(DeviceOs::WearOs));
+        assert_eq!(detailed[3].form_factor, None);
+        assert_eq!(detailed[3].device_os, None);
+
+        let detailed_calls = std::fs::read_to_string(&log).expect("read log");
+        let lines: Vec<&str> = detailed_calls.lines().collect();
+        assert_eq!(
+            lines.len(),
+            4,
+            "expected 1 devices -l + 3 probes: {lines:?}"
+        );
+        assert!(!lines.iter().any(|l| l.contains("unauth-01")));
     }
 }

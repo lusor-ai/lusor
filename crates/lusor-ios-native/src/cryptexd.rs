@@ -1,4 +1,4 @@
-// Derived from idevice 0.1.68 src/services/cryptexd{.rs,/assets.rs,/errors.rs}
+// Derived from idevice 0.1.69 src/services/cryptexd{.rs,/assets.rs,/errors.rs}
 // (MIT, Copyright (c) Jackson Coxson, https://github.com/jkcoxson/idevice).
 // Uses transport-agnostic in-memory Cryptex1 assets so callers can fetch and
 // personalize DDI images without coupling to idevice's own HTTP client.
@@ -269,10 +269,12 @@ impl<R: ReadWrite> CryptexdClient<R> {
             "cryptex1-properties": XPCObject::Dictionary(request.cryptex1_properties.clone()),
             "image-type-index": XPCObject::Int64(request.image_type_index),
             "nonce-persistence": XPCObject::UInt64(request.nonce_persistence),
-            "persistence": XPCObject::UInt64(request.nonce_persistence)
+            "persistence": XPCObject::UInt64(request.persistence)
         })
         .to_dictionary()
-        .unwrap();
+        .ok_or_else(|| {
+            IdeviceError::UnexpectedResponse("cryptexd install argv was not a dictionary".into())
+        })?;
 
         for (transfer_id, (key, payload)) in transfers.iter().enumerate() {
             let mut size = Dictionary::new();

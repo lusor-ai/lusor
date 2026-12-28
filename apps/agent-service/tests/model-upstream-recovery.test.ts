@@ -1,8 +1,14 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
   classifyModelUpstreamFailure,
+  modelUpstreamMessage,
   recoverableModelError,
 } from "../src/extensions/mobile-use/recovery.js";
+import {
+  hasRegisteredModelProvider,
+  modelProvider,
+  registerModelProvider,
+} from "../src/model-provider.js";
 
 describe("classifyModelUpstreamFailure", () => {
   test("classifies nested JSON 402 with higher rate limits prose as model_upstream_billing", () => {
@@ -128,5 +134,61 @@ describe("classifyModelUpstreamFailure", () => {
     expect(recoverableModelError(json500)).toBe(true);
     expect(recoverableModelError("HTTP 500: maximum context length exceeded")).toBe(false);
     expect(recoverableModelError(undefined)).toBe(false);
+  });
+});
+
+describe("modelUpstreamMessage", () => {
+  const originalProvider = hasRegisteredModelProvider() ? modelProvider() : null;
+  const restoreProvider = () => {
+    registerModelProvider(originalProvider ?? (null as never));
+  };
+
+  afterEach(restoreProvider);
+
+  test("returns local BYOK provider-accurate copy when no model provider is registered", () => {
+    registerModelProvider(null as never);
+    expect(hasRegisteredModelProvider()).toBe(false);
+
+    expect(modelUpstreamMessage("model_upstream_rate_limit")).toBe(
+      "Your configured model provider rate-limited this request. Wait a moment and try again, or switch models.",
+    );
+    expect(modelUpstreamMessage("model_upstream_billing")).toBe(
+      "Your configured model provider rejected this request due to billing or quota limits. Check your provider account or switch models.",
+    );
+    expect(modelUpstreamMessage("model_upstream_auth")).toBe(
+      "Your configured model provider rejected the API key. Check your provider credentials and try again.",
+    );
+    expect(modelUpstreamMessage("model_upstream")).toBe(
+      "The model provider returned an error — the session could not continue.",
+    );
+    expect(modelUpstreamMessage(undefined)).toBe(
+      "The model provider returned an error — the session could not continue.",
+    );
+  });
+
+  test("preserves hosted unavailable copy when a model provider is registered", () => {
+    const hostedProvider = { ...modelProvider() };
+    try {
+      registerModelProvider(hostedProvider);
+      expect(hasRegisteredModelProvider()).toBe(true);
+
+      expect(modelUpstreamMessage("model_upstream_rate_limit")).toBe(
+        "Lusor's AI service is temporarily unavailable. Please try again in a few minutes.",
+      );
+      expect(modelUpstreamMessage("model_upstream_billing")).toBe(
+        "Lusor's AI service is temporarily unavailable. Please try again in a few minutes.",
+      );
+      expect(modelUpstreamMessage("model_upstream_auth")).toBe(
+        "The model provider returned an error — the session could not continue.",
+      );
+      expect(modelUpstreamMessage("model_upstream")).toBe(
+        "The model provider returned an error — the session could not continue.",
+      );
+      expect(modelUpstreamMessage(undefined)).toBe(
+        "The model provider returned an error — the session could not continue.",
+      );
+    } finally {
+      restoreProvider();
+    }
   });
 });

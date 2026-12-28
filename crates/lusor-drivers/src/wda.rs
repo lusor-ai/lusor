@@ -512,6 +512,7 @@ pub fn parse_wda_a11y_tree(tree: &str) -> Vec<InteractElement> {
             checked: None,
             selected: parsed.selected.then_some(true),
             disabled: parsed.disabled.then_some(true),
+            focused: parsed.focused.then_some(true),
         });
     }
     out
@@ -538,6 +539,7 @@ struct CompressedTreeTail {
     value: Option<String>,
     selected: bool,
     disabled: bool,
+    focused: bool,
 }
 
 fn strip_quoted_ordered_field<'a>(
@@ -570,8 +572,10 @@ fn parse_compressed_tree_tail(tail: &str) -> CompressedTreeTail {
     let mut out = CompressedTreeTail::default();
 
     if let Some(before) = rest.strip_suffix(", Keyboard Focused") {
+        out.focused = true;
         rest = before;
     } else if let Some(before) = rest.strip_suffix(", Focused") {
+        out.focused = true;
         rest = before;
     }
     if let Some(before) = rest.strip_suffix(", Disabled") {
@@ -955,6 +959,7 @@ Application, label: 'Settings'
         assert_eq!(els[0].frame, [20, 300, 120, 180]);
         assert_eq!(els[0].text.as_deref(), Some("Hour"));
         assert_eq!(els[0].value.as_deref(), Some("10"));
+        assert_eq!(els[0].focused, None);
 
         assert_eq!(els[1].class, "Button");
         assert_eq!(els[1].id.as_deref(), Some("user's_btn"));
@@ -963,11 +968,13 @@ Application, label: 'Settings'
         assert_eq!(els[1].value.as_deref(), Some("It's 1,234"));
         assert_eq!(els[1].selected, Some(true));
         assert_eq!(els[1].disabled, Some(true));
+        assert_eq!(els[1].focused, Some(true));
 
         assert_eq!(els[2].class, "TextField");
         assert_eq!(els[2].text.as_deref(), Some("Search"));
         assert_eq!(els[2].value, None);
         assert_eq!(els[2].selected, None);
+        assert_eq!(els[2].focused, Some(true));
         assert_eq!(els[2].disabled, None);
     }
 

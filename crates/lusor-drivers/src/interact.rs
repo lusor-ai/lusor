@@ -69,6 +69,9 @@ pub struct InteractElement {
     /// Disabled state when reported (used for continuity checks).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
+    /// Focused state when reported (for example Android `focused="true"` or iOS focus trait).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focused: Option<bool>,
 }
 
 impl InteractElement {
@@ -89,6 +92,7 @@ impl InteractElement {
             checked: node.flags.checked,
             selected: node.flags.selected,
             disabled: (!node.flags.enabled).then_some(true),
+            focused: node.flags.focused.then_some(true),
         }
     }
 
@@ -579,10 +583,10 @@ fn opt_str_eq(a: Option<&str>, b: Option<&str>) -> bool {
     a.unwrap_or("") == b.unwrap_or("")
 }
 
-fn is_snapshot_continuous(restored: &SnapshotScreen, live: &RawScreen) -> bool {
+fn is_snapshot_continuous(restored: &SnapshotScreen, live: &RawScreen, target_idx: usize) -> bool {
     let restored_app = restored.app.as_deref().map_or("", trim_js_whitespace);
     let live_app = live.app.as_deref().map_or("", trim_js_whitespace);
-    if restored_app.is_empty() || restored_app != live_app {
+    if restored_app != live_app || (restored_app.is_empty() && restored.elements.is_empty()) {
         return false;
     }
     let (Some(restored_size), Some(live_size)) = (restored.size, live.size) else {
@@ -594,12 +598,17 @@ fn is_snapshot_continuous(restored: &SnapshotScreen, live: &RawScreen) -> bool {
     if restored.elements.len() != live.elements.len() {
         return false;
     }
-    for (a, b) in restored.elements.iter().zip(live.elements.iter()) {
+    for (idx, (a, b)) in restored
+        .elements
+        .iter()
+        .zip(live.elements.iter())
+        .enumerate()
+    {
         if !opt_str_eq(a.text.as_deref(), b.text.as_deref())
             || !opt_str_eq(a.desc.as_deref(), b.desc.as_deref())
             || !opt_str_eq(a.id.as_deref(), b.id.as_deref())
             || a.class != b.class
-            || !opt_str_eq(a.value.as_deref(), b.value.as_deref())
+            || (idx == target_idx && !opt_str_eq(a.value.as_deref(), b.value.as_deref()))
             || a.checked != b.checked
             || a.selected.unwrap_or(false) != b.selected.unwrap_or(false)
             || a.disabled.unwrap_or(false) != b.disabled.unwrap_or(false)
@@ -885,7 +894,7 @@ impl<B: InteractBackend> InteractEngine<B> {
             let continuous = self
                 .active_snapshot
                 .as_ref()
-                .is_some_and(|restored| is_snapshot_continuous(restored, &live));
+                .is_some_and(|restored| is_snapshot_continuous(restored, &live, element_idx));
             if !continuous {
                 let fresh = self.adopt_raw_screen(live).clone();
                 let current_seq = fresh.seq;
@@ -1265,6 +1274,7 @@ mod tests {
             checked: None,
             selected: None,
             disabled: None,
+            focused: None,
         }
     }
 
@@ -1703,5 +1713,177 @@ mod tests {
             .calls
             .iter()
             .all(|call| !matches!(call, Call::SetValue(_, _))));
+    }
+
+    #[test]
+    fn allows_cross_turn_ref_tap_on_home_screen_without_app_and_with_sibling_value_ticks() {
+        let mut clock_t1 = sample_el(
+            "Clock",
+            None,
+            None,
+            "XCUIElementTypeIcon",
+            [40, 100, 60, 60],
+        );
+        clock_t1.value = Some("7:14 PM".to_string());
+        let health = sample_el(
+            "Health",
+            None,
+            None,
+            "XCUIElementTypeIcon",
+            [140, 100, 60, 60],
+        );
+
+        let mut backend_t1 =
+            MockBackend::new(Platform::Ios, vec![clock_t1.clone(), health.clone()]);
+        backend_t1.screen.app = None;
+        let mut turn1 = InteractEngine::new(backend_t1);
+        let saved_snap = turn1.state().expect("turn1 state");
+        assert_eq!(saved_snap.app, None);
+
+        let mut backend_same =
+            MockBackend::new(Platform::Ios, vec![clock_t1.clone(), health.clone()]);
+        backend_same.screen.app = None;
+        let mut turn2_same = InteractEngine::new(backend_same);
+        turn2_same.restore_persisted(saved_snap.seq, Some(saved_snap.clone()));
+        let tapped_same = turn2_same
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect("home screen ref tap succeeds when app is None on both turns");
+        assert_eq!(tapped_same.point, Point { x: 170, y: 130 });
+        assert_eq!(
+            turn2_same.backend().calls,
+            vec![Call::ReadScreen, Call::Tap(Point { x: 170, y: 130 })]
+        );
+
+        let mut clock_t2 = clock_t1;
+        clock_t2.value = Some("7:15 PM".to_string());
+        let mut backend_tick = MockBackend::new(Platform::Ios, vec![clock_t2, health]);
+        backend_tick.screen.app = None;
+        let mut turn2_tick = InteractEngine::new(backend_tick);
+        turn2_tick.restore_persisted(saved_snap.seq, Some(saved_snap));
+        let tapped_tick = turn2_tick
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect("sibling value tick must not invalidate target ref");
+        assert_eq!(tapped_tick.point, Point { x: 170, y: 130 });
+        assert_eq!(
+            turn2_tick.backend().calls,
+            vec![Call::ReadScreen, Call::Tap(Point { x: 170, y: 130 })]
+        );
+    }
+
+    #[test]
+    fn rejects_cross_turn_ref_on_target_value_change_app_change_or_sibling_structural_drift() {
+        let mut clock = sample_el(
+            "Clock",
+            None,
+            None,
+            "XCUIElementTypeIcon",
+            [40, 100, 60, 60],
+        );
+        clock.value = Some("7:14 PM".to_string());
+        let health = sample_el(
+            "Health",
+            None,
+            None,
+            "XCUIElementTypeIcon",
+            [140, 100, 60, 60],
+        );
+
+        let mut backend_t1 = MockBackend::new(Platform::Ios, vec![clock.clone(), health.clone()]);
+        backend_t1.screen.app = None;
+        let mut turn1 = InteractEngine::new(backend_t1);
+        let saved_snap = turn1.state().expect("turn1 state");
+
+        let mut clock_ticked = clock.clone();
+        clock_ticked.value = Some("7:15 PM".to_string());
+        let mut backend_target_val =
+            MockBackend::new(Platform::Ios, vec![clock_ticked, health.clone()]);
+        backend_target_val.screen.app = None;
+        let mut turn2_target_val = InteractEngine::new(backend_target_val);
+        turn2_target_val.restore_persisted(saved_snap.seq, Some(saved_snap.clone()));
+        let err_target_val = turn2_target_val
+            .tap(&Target::Ref {
+                r#ref: "e0".to_string(),
+                seq: Some(1),
+            })
+            .expect_err("target own value change must return StaleRef");
+        assert!(matches!(err_target_val, InteractError::StaleRef(_)));
+        assert_eq!(turn2_target_val.backend().calls, vec![Call::ReadScreen]);
+
+        let mut backend_app = MockBackend::new(Platform::Ios, vec![clock.clone(), health.clone()]);
+        backend_app.screen.app = Some("com.apple.Health".to_string());
+        let mut turn2_app = InteractEngine::new(backend_app);
+        turn2_app.restore_persisted(saved_snap.seq, Some(saved_snap.clone()));
+        let err_app = turn2_app
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect_err("app changing from None to Some must return StaleRef");
+        assert!(matches!(err_app, InteractError::StaleRef(_)));
+        assert_eq!(turn2_app.backend().calls, vec![Call::ReadScreen]);
+
+        let mut clock_renamed = clock.clone();
+        clock_renamed.text = Some("Calendar".to_string());
+        let mut backend_text = MockBackend::new(Platform::Ios, vec![clock_renamed, health.clone()]);
+        backend_text.screen.app = None;
+        let mut turn2_text = InteractEngine::new(backend_text);
+        turn2_text.restore_persisted(saved_snap.seq, Some(saved_snap.clone()));
+        let err_text = turn2_text
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect_err("sibling text drift must return StaleRef");
+        assert!(matches!(err_text, InteractError::StaleRef(_)));
+        assert_eq!(turn2_text.backend().calls, vec![Call::ReadScreen]);
+
+        let mut clock_moved = clock.clone();
+        clock_moved.frame = [40, 120, 60, 60];
+        let mut backend_frame = MockBackend::new(Platform::Ios, vec![clock_moved, health.clone()]);
+        backend_frame.screen.app = None;
+        let mut turn2_frame = InteractEngine::new(backend_frame);
+        turn2_frame.restore_persisted(saved_snap.seq, Some(saved_snap.clone()));
+        let err_frame = turn2_frame
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect_err("sibling frame drift must return StaleRef");
+        assert!(matches!(err_frame, InteractError::StaleRef(_)));
+        assert_eq!(turn2_frame.backend().calls, vec![Call::ReadScreen]);
+
+        let mut backend_count = MockBackend::new(Platform::Ios, vec![clock]);
+        backend_count.screen.app = None;
+        let mut turn2_count = InteractEngine::new(backend_count);
+        turn2_count.restore_persisted(saved_snap.seq, Some(saved_snap));
+        let err_count = turn2_count
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect_err("element count drift must return StaleRef");
+        assert!(matches!(err_count, InteractError::StaleRef(_)));
+        assert_eq!(turn2_count.backend().calls, vec![Call::ReadScreen]);
+
+        let empty_snap = SnapshotScreen {
+            seq: 1,
+            size: Some(ScreenSize::new(1080, 2400)),
+            app: None,
+            elements: Vec::new(),
+            formatted: None,
+        };
+        let empty_live = RawScreen {
+            size: Some(ScreenSize::new(1080, 2400)),
+            app: None,
+            elements: Vec::new(),
+            formatted: None,
+        };
+        assert!(!is_snapshot_continuous(&empty_snap, &empty_live, 0));
     }
 }

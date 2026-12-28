@@ -4,7 +4,17 @@ description: "New features and changes in the Lusor app, the API, Lusor Phones a
 rss: true
 ---
 
-<Update label="December 26, 2026" description="December 26" tags={["Integrations", "CLI", "API", "Cloud Phones"]} rss={{ title: "December 26, 2026", description: "@lusor/agent-device 0.1.0 is live on npm. Callstack agent-device users can now drive Lusor Cloud Android and iOS devices and paired workspace phones over /v1/interact direct sessions with Live View replay links.", date: "2026-12-26" }}>
+<Update label="December 26, 2026" description="December 26" tags={["Integrations", "CLI", "MCP", "API", "Cloud Phones"]} rss={{ title: "December 26, 2026", description: "phone-cli v0.4.0 ships all 19 flat CLI commands, 15 MCP tools in tools/list (16 accepted names with phone_cdp alias), 4 embedded skill files, phone read, phone browser, phone map, phone walk, phone live, phone record, and phone watch; and @lusor/agent-device 0.1.0 is live on npm for Callstack agent-device.", date: "2026-12-26" }}>
+## `phone-cli` `v0.4.0`
+
+**`phone-cli` `v0.4.0` (MIT) is live on npm and [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) with all 19 flat CLI commands, `--format <compact|markdown|json>` (alias `md`), 4 embedded skill files, and 15 MCP tools returned by `tools/list` (16 accepted names including the backward-compatible `phone_cdp` alias).**
+
+- **Markdown reads and unified browser inspection.** `phone read [-i]` formats active iOS and Android screens as clean Markdown by default, while `phone browser` (keeping `phone cdp` as an alias) adds `phone browser call` for raw JSON-RPC and a loopback iOS 27+ Safari and WebView WebKit Inspector WebSocket bridge (`--protocol <webkit|cdp>`, `--cdp-compat`).
+- **App maps, zero-key walking, and local Live View.** `phone map <show|route|validate|sanitize|record>` (plus inline-only `phone_map_show`, `phone_map_route`, and `phone_map_validate` MCP tools), zero-LLM-key local BFS exploration with `phone walk`, and local loopback browser Live View with `phone live`.
+- **Session recording and offline analysis.** `phone record` saves timestamped `steps.json`, PNG keyframes, optional `recording.mp4`, `audio.wav`, `--sanitize`, and `replay.sh`, and `phone watch` analyzes recordings or videos offline for scene changes and stall or cycle loops in pure Rust with optional local `tesseract` OCR, local Whisper transcription, and opt-in BYOK vision OCR.
+- **Bundled skills.** `phone skill show` prints the selected `SKILL.md`, and `phone skill install` embeds and installs all 4 skill files (`SKILL.md`, `onboarding.md`, `install.md`, and `setup-prompt.md`) together. See the [phone-cli guide](/core/phone-cli) and [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md).
+- **Hosted remote MCP (`https://mcp.phone-cli.dev/mcp`).** Connect ChatGPT, Codex, Perplexity, Claude Remote Connectors, Cursor, and other Streamable HTTP MCP clients over OAuth 2.1 (DCR + PKCE S256) with zero local CLI install, exposing 10 deterministic `phone_*` tools (`phone_devices`, `phone_doctor`, `phone_snapshot`, `phone_screenshot`, `phone_tap`, `phone_type`, `phone_swipe`, `phone_scroll`, `phone_press`, `phone_open`) over authenticated Lusor workspace devices with hosted AI vision fallback (operated by Lusor, Inc.) when a screen lacks a native accessibility tree.
+
 ## Callstack `agent-device` provider plugin (`@lusor/agent-device` 0.1.0)
 
 **`@lusor/agent-device` (`0.1.0`, MIT) is live on npm for Callstack `agent-device` (`apiVersion: 3`).**

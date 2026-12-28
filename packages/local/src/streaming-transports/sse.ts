@@ -6,7 +6,8 @@ export function createSseTransport(config: SseTransportConfig): Transport {
   let server: Server | null = null;
 
   function parseBind(bind: string): { host: string; port: number } {
-    const parts = bind.split(":");
+    const ipv6 = /^\[([^\]]+)\]:(.*)$/.exec(bind.trim());
+    const parts = ipv6 ? [ipv6[1], ipv6[2]] : bind.split(":");
 
     let portStr: string;
     let host: string;

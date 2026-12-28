@@ -54,5 +54,5 @@ Third-party code with its own licence:
   (https://github.com/jkcoxson/jktcp), Copyright (c) 2026 Jackson Coxson,
   under the MIT License; see crates/lusor-ios-native/vendor/jktcp/LICENSE.
 - crates/lusor-ios-native/src/cryptexd.rs and crates/lusor-ios-native/src/tss.rs:
-  derived from idevice v0.1.68 (https://github.com/jkcoxson/idevice),
+  derived from idevice v0.1.69 (https://github.com/jkcoxson/idevice),
   Copyright (c) Jackson Coxson, under the MIT License.

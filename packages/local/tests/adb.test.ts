@@ -19,11 +19,12 @@ const readArgvLog = (logPath: string): string[][] =>
 function argvLogScript(scriptBody = ""): string {
   const lines = [
     "#!/bin/sh",
-    'while ! mkdir "$0.lock" 2>/dev/null; do :; done',
-    `trap 'rmdir "$0.lock" 2>/dev/null || true' EXIT INT TERM`,
-    `for a in "$@"; do printf '%s\\n' "$a" >> "$0.log"; done`,
-    `printf '%s\\n' "--" >> "$0.log"`,
-    'rmdir "$0.lock" 2>/dev/null || true',
+    'while ! ( set -C; exec > "$0.lock" ) 2>/dev/null; do :; done',
+    `trap 'trap - EXIT INT TERM; rm -f "$0.lock"; exit 130' INT`,
+    `trap 'trap - EXIT INT TERM; rm -f "$0.lock"; exit 143' TERM`,
+    `trap 'rm -f "$0.lock"' EXIT`,
+    `{ for a in "$@"; do printf '%s\\n' "$a"; done; printf '%s\\n' "--"; } >> "$0.log"`,
+    'rm -f "$0.lock"',
     "trap - EXIT INT TERM",
   ];
   if (scriptBody) lines.push(scriptBody);
@@ -313,6 +314,49 @@ describe("AdbDriver input", () => {
     expect(bad).toMatchObject({ answered: true, reply: { ok: false, error: expect.stringContaining("open_intent:") } });
     expect(seen).toHaveLength(1);
     expect(calls()).toEqual([]);
+  });
+});
+
+describe("AdbDriver shell command failures", () => {
+  const INJECT_EVENTS = "java.lang.SecurityException: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.";
+  const failing = (name: string, lines: string[], code = 255) => makeArgvAdbStub(name,
+    `cat >&2 <<'EOF'\n${lines.join("\n")}\nEOF\nexit ${code}`).driver;
+  const errorOf = async (adb: AdbDriver, verb: string, params: Record<string, unknown>): Promise<string> => {
+    const out = await adb.dispatch({ verb, params });
+    if (!out.answered || out.reply.ok) throw new Error(`expected ${verb} to fail`);
+    return out.reply.error ?? "";
+  };
+
+  test.each([
+    ["text", "type", { text: "hi" }],
+    ["tap", "tap", { x: 1, y: 2 }],
+  ])("names the missing permission when Android refuses input %s", async (command, verb, params) => {
+    const adb = failing(`adb-inject-${command}`, [
+      "",
+      `Exception occurred while executing '${command}':`,
+      INJECT_EVENTS,
+      "\tat com.android.server.input.InputManagerService.injectInputEventToTarget(InputManagerService.java:922)",
+    ]);
+    const error = await errorOf(adb, verb, params);
+    expect(error).toContain(`Exception occurred while executing '${command}': ${INJECT_EVENTS}`);
+    expect(error).toContain("USB debugging (Security settings)");
+    expect(error).not.toContain("InputManagerService.java");
+  });
+
+  test("gives the reason for any other exception, without the permission hint", async () => {
+    const reason = "java.lang.NullPointerException: Attempt to get length of null array";
+    const adb = failing("adb-npe", ["", "Exception occurred while executing 'text':", reason, "\tat com.android.server.input.InputShellCommand.sendText(InputShellCommand.java:319)"]);
+    expect(await errorOf(adb, "type", { text: "hi" })).toBe(`Exception occurred while executing 'text': ${reason}`);
+  });
+
+  test("keeps the header when no reason follows it", async () => {
+    const adb = failing("adb-header-only", ["Exception occurred while executing 'text':"]);
+    expect(await errorOf(adb, "type", { text: "hi" })).toBe("Exception occurred while executing 'text':");
+  });
+
+  test("keeps only the first line of other failures", async () => {
+    const adb = failing("adb-offline", ["adb: device offline", "second line"], 1);
+    expect(await errorOf(adb, "type", { text: "hi" })).toBe("adb: device offline");
   });
 });
 
@@ -1138,5 +1182,58 @@ describe("AdbDriver Unicode/Hangul typing and ClipHelper fallback", () => {
       reply: { ok: true },
     });
     expect(readCalls()).toEqual([["-s", "emulator-5554", "shell", "input", "keyevent", "279"]]);
+  });
+});
+
+describe("AdbDriver capture of a screen that does not go idle", () => {
+  const IDLE = "ERROR: could not get idle state.";
+  const capture = (name: string, fallback: string, signal?: AbortSignal) => makeArgvAdbStub(name,
+    `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then echo "${IDLE}"\n`
+    + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ]; then ${fallback}\n`
+    + `elif [ "$3" = "exec-out" ] && [ "$4" = "cat" ]; then echo "cat: no such file"; exit 1\n`
+    + "fi").driver.capture({ captureType: "test", sessionId: "test" }, signal);
+
+  test("names the cause when the second dump runs out of time", async () => {
+    const out = await capture("adb-not-idle-timeout", "exec sleep 5", AbortSignal.timeout(500));
+    expect(out).toMatchObject({ answered: false, status: 503, error: expect.stringContaining("could not get idle state") });
+  });
+
+  test("names the cause when the second dump fails too", async () => {
+    const out = await capture("adb-not-idle-twice", `echo "${IDLE}"`);
+    expect(out).toMatchObject({ answered: false, status: 503, error: expect.stringContaining("could not get idle state") });
+  });
+});
+
+describe("argvLogScript", () => {
+  test("serializes concurrent stub invocations without interleaving records or leaving a lock file", async () => {
+    const bin = join(dir, "adb-concurrent-log");
+    const logPath = `${bin}.log`;
+    writeFileSync(bin, argvLogScript(), { mode: 0o755 });
+
+    const count = 20;
+    const expected = Array.from({ length: count }, (_, i) => [
+      "-s",
+      "emulator-5554",
+      "shell",
+      `cmd-${i}`,
+      `arg-${i}`,
+    ]);
+
+    const exits = await Promise.all(
+      expected.map(async (args) => {
+        const proc = Bun.spawn([bin, ...args], { stdout: "ignore", stderr: "ignore" });
+        return proc.exited;
+      }),
+    );
+
+    expect(exits).toEqual(Array<number>(count).fill(0));
+    expect(existsSync(`${bin}.lock`)).toBe(false);
+
+    const recorded = readArgvLog(logPath);
+    expect(recorded).toHaveLength(count);
+    const sortKey = (args: string[]) => args.join("\0");
+    expect([...recorded].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))).toEqual(
+      [...expected].sort((a, b) => sortKey(a).localeCompare(sortKey(b))),
+    );
   });
 });

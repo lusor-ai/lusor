@@ -2185,6 +2185,7 @@ mod tests {
                         checked: None,
                         selected: None,
                         disabled: None,
+                        focused: None,
                     },
                     InteractElement {
                         r#ref: None,
@@ -2198,6 +2199,7 @@ mod tests {
                         checked: None,
                         selected: None,
                         disabled: None,
+                        focused: None,
                     },
                 ],
                 formatted: None,

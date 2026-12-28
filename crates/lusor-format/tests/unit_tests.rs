@@ -377,3 +377,24 @@ fn app_id_for_uses_exact_ecmascript_trim_set() {
         Some("com.google.ios.youtube")
     );
 }
+
+#[test]
+fn all_press_keys_roundtrip_and_preserve_core_press_keys() {
+    use lusor_format::ALL_PRESS_KEYS;
+
+    assert_eq!(PRESS_KEYS.len(), 9);
+    assert_eq!(ALL_PRESS_KEYS.len(), 30);
+    assert_eq!(&ALL_PRESS_KEYS[..9], &PRESS_KEYS);
+
+    for key in ALL_PRESS_KEYS {
+        let s = key.to_string();
+        assert_eq!(key.as_ref(), s.as_str());
+        assert_eq!(PressKey::from_str(&s).expect("parse extended key"), key);
+        let json = serde_json::to_string(&key).expect("serialize extended key");
+        assert_eq!(json, format!("\"{s}\""));
+        assert_eq!(
+            serde_json::from_str::<PressKey>(&json).expect("deserialize extended key"),
+            key
+        );
+    }
+}

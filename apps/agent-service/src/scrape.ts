@@ -5,6 +5,7 @@ import {
 } from "./extensions/device-tools.js";
 import { isScreenNavBackText, screenNavBack } from "./screen-reader.js";
 import { ReadEvidence, numbersRead, schemaEnumValues } from "@lusor/local/row-grounding";
+import { ShownNumbers } from "@lusor/local/shown-numbers";
 import { locate, type JudgeAsk, type Located } from "@lusor/local/interact-core";
 import { TAB_BAR_SHARE, tabLabels } from "@lusor/local/tab-bar";
 import { appIdFor } from "@lusor/format";
@@ -524,19 +525,23 @@ function elementLine(e: ScrapeElement): string {
 
 const ROW_NAME: readonly ScrapeElement["type"][] = ["text", "row", "switch"];
 
-const iconGlyph = (e: ScrapeElement, name: ScrapeElement): boolean =>
+const shortMark = (e: ScrapeElement, name: ScrapeElement): boolean =>
   e.type === "text" && e.label.trim().length <= 4 && !/\p{L}/u.test(e.label) && e.frame[0] + e.frame[2] <= name.frame[0];
+
+/** A short number is content, not an icon: a price ("$5"), a rating ("4.5"), a rank or a score. */
+const hasDigit = (e: ScrapeElement): boolean => /\p{N}/u.test(e.label);
 
 function bandLines(band: readonly ScrapeElement[], width: number): string[] {
   const row = [...band].sort((l, r) => l.frame[0] - r.frame[0]);
   const lead = row.filter((e) => e.frame[0] < width * ROW_LABEL_SHARE);
   const name = lead.at(-1);
-  if (!name || !ROW_NAME.includes(name.type) || lead.some((e) => e !== name && !iconGlyph(e, name))) {
+  if (!name || !ROW_NAME.includes(name.type) || lead.some((e) => e !== name && !shortMark(e, name))) {
     return band.map(elementLine);
   }
   const value = [elementValue(name), ...row.filter((e) => !lead.includes(e)).map((e) => [e.label.trim(), elementValue(e)]
     .filter(Boolean).join(" "))].filter(Boolean).join(" ");
-  return [`- **${name.label.trim()}**${value ? `: ${value}` : ""}`];
+  const label = lead.filter((e) => e === name || hasDigit(e)).map((e) => e.label.trim()).join(" ");
+  return [`- **${label}**${value ? `: ${value}` : ""}`];
 }
 
 function androidRows(els: readonly ScrapeElement[]): ScrapeElement[] {
@@ -600,7 +605,7 @@ function screenBands(
         !(title && normalizeName(words(e)) === normalizeName(title)) &&
         !fields.some((field) => field === e || fieldMagnifier(field, e)),
     );
-  const rowIcon = (e: ScrapeElement) => e.type === "text" && e.label.trim().length <= 2 && kept.some((row) => {
+  const rowIcon = (e: ScrapeElement) => e.type === "text" && e.label.trim().length <= 2 && !hasDigit(e) && kept.some((row) => {
     const gap = row.frame[0] - (e.frame[0] + e.frame[2]);
     return row !== e && row.label.trim().length > 2 &&
       (holds(row.frame, centreOf(e.frame)) || (sameBand(row, e) && gap >= 0 && gap <= 2 * row.frame[3]));
@@ -2026,6 +2031,8 @@ export function jsonCalls(schema: Record<string, unknown>, markdown: string): Sc
   return calls;
 }
 
+interface PageEvidence { ev: ReadEvidence; numbers: ShownNumbers }
+
 const NUMBER_ALONE = /^[+(]?\d[\d,._\s()/+-]*$/u;
 
 /** Verify JSON values against the screen, checking each array item's values against its own row. Unverified paths index the returned document, not the original page rows. */
@@ -2035,17 +2042,18 @@ export function verifiedJson(
   readText: string,
 ): { json: Record<string, unknown>; unverified: string[] } {
   const declared = schemaEnumValues(schema);
-  const evidence = (text: string) => {
+  const evidence = (text: string): PageEvidence => {
     const ev = new ReadEvidence();
     ev.note(text);
     if (declared.length > 0) ev.note(declared.join(" "));
-    return ev;
+    return { ev, numbers: new ShownNumbers([text, ...declared].join("\n")) };
   };
   const rows = pageRows(readText).map(evidence);
-  const checked = (value: unknown, ev: ReadEvidence): { value: unknown; read: boolean } => {
+  const checked = (value: unknown, { ev, numbers }: PageEvidence): { value: unknown; read: boolean } => {
     if (value === null || value === undefined || typeof value === "boolean") return { value: value ?? null, read: true };
-    const written =
-      typeof value === "string" ? value : typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+    // INVARIANT: compare numbers by value because "299" is a substring of "1,299" while "1299" is not in "1,299.00".
+    if (typeof value === "number") return numbers.has(value) ? { value, read: true } : { value: null, read: false };
+    const written = typeof value === "string" ? value : "";
     const read =
       written.trim() !== "" &&
       (ev.hasText(written) ||
@@ -2054,7 +2062,7 @@ export function verifiedJson(
     return read ? { value, read } : { value: null, read };
   };
   const unverified: string[] = [];
-  const build = (shape: JsonShape, slot: string, at: string, ev: ReadEvidence): { value: unknown; found: boolean; any: boolean; asks: boolean } => {
+  const build = (shape: JsonShape, slot: string, at: string, ev: PageEvidence): { value: unknown; found: boolean; any: boolean; asks: boolean } => {
     if (shape.kind === "value") {
       const answer = json[slot] ?? null;
       const result = checked(answer, ev);

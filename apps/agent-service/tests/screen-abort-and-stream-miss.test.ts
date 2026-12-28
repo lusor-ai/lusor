@@ -5,6 +5,7 @@ import type {
   DeviceDriver,
   FrameOutcome,
   ScreenshotOutcome,
+  StreamFrameRequest,
   VerbOutcome,
 } from "@lusor/local/device-driver";
 import type { StructuredNode } from "@lusor/format";
@@ -126,7 +127,7 @@ interface SessionHarnessOptions {
   stopSignal?: AbortSignal;
   dispatch?: (req: { verb: string; params: Record<string, unknown> }, signal?: AbortSignal) => Promise<VerbOutcome>;
   capture?: (signal?: AbortSignal) => Promise<CaptureOutcome>;
-  streamFrame?: (signal?: AbortSignal) => Promise<FrameOutcome>;
+  streamFrame?: (signal?: AbortSignal, request?: StreamFrameRequest) => Promise<FrameOutcome>;
 }
 
 async function setupMobileSession(opts: SessionHarnessOptions) {
@@ -223,9 +224,9 @@ async function setupMobileSession(opts: SessionHarnessOptions) {
     async latestScreenshot(): Promise<FrameOutcome> {
       return { answered: false, status: 404, body: "none" };
     },
-    async streamFrame(_request, signal): Promise<FrameOutcome> {
+    async streamFrame(request, signal): Promise<FrameOutcome> {
       streamFrameCalls++;
-      return streamHandler(signal);
+      return streamHandler(signal, request);
     },
     async deviceDetails() {
       return null;
@@ -759,5 +760,292 @@ describe("aborted never_started treeAnswers probe stream-miss accounting", () =>
     const doneRes = await doneTool.execute("done-after-downgrade", DONE_ARGS, undefined, undefined, IMAGE_CTX);
     expect(harness.counts().streamFrameCalls).toBe(0);
     expect(doneRes.details).toMatchObject({ accepted: true });
+  });
+});
+
+describe("never_started streamFrame re-probe before stopping or downgrading", () => {
+  test("iOS hybrid 404 no_stream + failed treeAnswers adopts live frame from re-probe without stopping", async () => {
+    const settleArgs: Array<boolean | undefined> = [];
+    let call = 0;
+    const harness = await setupMobileSession({
+      platform: "ios",
+      readMode: "hybrid",
+      sessionId: "sess-ios-reprobe-live-no-tree",
+      dispatch: async (req) => {
+        if (req.verb === "get_ui_state") {
+          return { answered: false, status: 504, error: "timeout" };
+        }
+        return { answered: true, reply: { ok: true } };
+      },
+      streamFrame: async (_signal, request) => {
+        call++;
+        settleArgs.push(request?.settle);
+        if (call === 1) {
+          return {
+            answered: false,
+            status: 404,
+            body: "no_stream",
+            reason: "never_started",
+            miss: "no_stream",
+          };
+        }
+        return {
+          answered: true,
+          reply: { data: STREAM_PNG, mimeType: "image/png", takenAtMs: Date.now() },
+        };
+      },
+    });
+
+    const screenshotTool = harness.tools.get("screenshot")!;
+    const doneTool = harness.tools.get("done")!;
+
+    const shotRes = await screenshotTool.execute("shot-reprobe-live", { progress: PROGRESS }, undefined, undefined, IMAGE_CTX);
+    expect(harness.counts().streamFrameCalls).toBe(2);
+    expect(settleArgs).toEqual([true, false]);
+    expect(shotRes.details).toMatchObject({ ok: true, has_image: true });
+    expect(shotRes.content).toContainEqual({
+      type: "image",
+      data: Buffer.from(STREAM_PNG).toString("base64"),
+      mimeType: "image/png",
+    });
+    expect(harness.setActiveCalls).toHaveLength(0);
+    expect(harness.getActiveTools()).toContain("phone_screenshot");
+
+    harness.resetCounts();
+    const doneRes = await doneTool.execute("done-after-reprobe", DONE_ARGS, undefined, undefined, IMAGE_CTX);
+    expect(harness.counts().streamFrameCalls).toBe(0);
+    expect(doneRes.details).toMatchObject({ accepted: true });
+  });
+
+  test("iOS hybrid 404 no_stream + succeeding treeAnswers adopts live frame from re-probe without tree downgrade", async () => {
+    let treeDone = false;
+    const harness = await setupMobileSession({
+      platform: "ios",
+      readMode: "hybrid",
+      sessionId: "sess-ios-reprobe-live-with-tree",
+      dispatch: async (req) => {
+        if (req.verb === "get_ui_state") {
+          treeDone = true;
+          return {
+            answered: true,
+            reply: {
+              ok: true,
+              capture: {
+                a11y_tree: IOS_TREE,
+                device_context: { screen_bounds: SIZE },
+                phone_state: { packageName: "com.apple.Preferences" },
+              },
+            },
+          };
+        }
+        return { answered: true, reply: { ok: true } };
+      },
+      streamFrame: async () => {
+        if (!treeDone) {
+          return {
+            answered: false,
+            status: 404,
+            body: "no_stream",
+            reason: "never_started",
+            miss: "no_stream",
+          };
+        }
+        return {
+          answered: true,
+          reply: { data: STREAM_PNG, mimeType: "image/png", takenAtMs: Date.now() },
+        };
+      },
+    });
+
+    const screenshotTool = harness.tools.get("screenshot")!;
+
+    const shotRes = await screenshotTool.execute("shot-reprobe-tree", { progress: PROGRESS }, undefined, undefined, IMAGE_CTX);
+    expect(harness.counts().streamFrameCalls).toBeGreaterThanOrEqual(2);
+    expect(harness.counts().getUiStateCalls).toBe(1);
+    expect(shotRes.details).toMatchObject({ ok: true, has_image: true });
+    expect(harness.setActiveCalls).toHaveLength(0);
+    expect(harness.getActiveTools()).toContain("phone_screenshot");
+
+    harness.resetCounts();
+    const nextShot = await screenshotTool.execute("shot-after-reprobe", { progress: PROGRESS }, undefined, undefined, IMAGE_CTX);
+    expect(harness.counts().streamFrameCalls).toBe(1);
+    expect(nextShot.details).toMatchObject({ ok: true, has_image: true });
+  });
+
+  test("iOS hybrid 404 no_stream + failed treeAnswers with 409 decoding re-probe retries instead of firing ios_never_started", async () => {
+    let call = 0;
+    const harness = await setupMobileSession({
+      platform: "ios",
+      readMode: "hybrid",
+      sessionId: "sess-ios-reprobe-decoding",
+      dispatch: async (req) => {
+        if (req.verb === "get_ui_state") {
+          return { answered: false, status: 504, error: "timeout" };
+        }
+        return { answered: true, reply: { ok: true } };
+      },
+      streamFrame: async () => {
+        call++;
+        if (call === 1) {
+          return {
+            answered: false,
+            status: 404,
+            body: "no_stream",
+            reason: "never_started",
+            miss: "no_stream",
+          };
+        }
+        if (call === 2) {
+          return {
+            answered: false,
+            status: 409,
+            body: "decoding",
+            reason: "unsettled",
+            miss: "decoding",
+          };
+        }
+        return {
+          answered: true,
+          reply: { data: STREAM_PNG, mimeType: "image/png", takenAtMs: Date.now() },
+        };
+      },
+    });
+
+    const screenshotTool = harness.tools.get("screenshot")!;
+    const doneTool = harness.tools.get("done")!;
+
+    const shotRes = await screenshotTool.execute("shot-reprobe-decoding", { progress: PROGRESS }, undefined, undefined, IMAGE_CTX);
+    expect(harness.counts().streamFrameCalls).toBe(3);
+    expect(shotRes.details).toMatchObject({ ok: true, has_image: true });
+    expect(harness.setActiveCalls).toHaveLength(0);
+    expect(harness.getActiveTools()).toContain("phone_screenshot");
+
+    harness.resetCounts();
+    const doneRes = await doneTool.execute("done-after-decoding", DONE_ARGS, undefined, undefined, IMAGE_CTX);
+    expect(harness.counts().streamFrameCalls).toBe(0);
+    expect(doneRes.details).toMatchObject({ accepted: true });
+  });
+
+  test("409 stream_refused skips re-probe and downgrades or stops on 1 streamFrame call", async () => {
+    const refused: FrameOutcome = {
+      answered: false,
+      status: 409,
+      body: "stream_refused",
+      reason: "never_started",
+      miss: "stream_refused",
+    };
+
+    const androidWithTree = await setupMobileSession({
+      platform: "android",
+      readMode: "hybrid",
+      sessionId: "sess-android-refused-tree",
+      streamFrame: async () => refused,
+    });
+    await androidWithTree.tools.get("screenshot")!.execute("shot-android-refused-tree", { progress: PROGRESS }, undefined, undefined, IMAGE_CTX);
+    expect(androidWithTree.counts().streamFrameCalls).toBe(1);
+    expect(androidWithTree.setActiveCalls).toHaveLength(1);
+    expect(androidWithTree.getActiveTools()).not.toContain("phone_screenshot");
+
+    const iosWithoutTree = await setupMobileSession({
+      platform: "ios",
+      readMode: "hybrid",
+      sessionId: "sess-ios-refused-stop",
+      dispatch: async (req) => {
+        if (req.verb === "get_ui_state") {
+          return { answered: false, status: 504, error: "timeout" };
+        }
+        return { answered: true, reply: { ok: true } };
+      },
+      streamFrame: async () => refused,
+    });
+    await iosWithoutTree.tools.get("screenshot")!.execute("shot-refused-stop", { progress: PROGRESS }, undefined, undefined, IMAGE_CTX);
+    expect(iosWithoutTree.counts().streamFrameCalls).toBe(1);
+    expect(iosWithoutTree.setActiveCalls).toHaveLength(0);
+
+    iosWithoutTree.resetCounts();
+    const doneRes = await iosWithoutTree.tools.get("done")!.execute("done-refused-stop", DONE_ARGS, undefined, undefined, IMAGE_CTX);
+    expect(iosWithoutTree.counts().streamFrameCalls).toBe(0);
+    expect(doneRes.details).toMatchObject({ ok: false, reason: "stream_unavailable" });
+    expect((doneRes.content[0] as { text?: string })?.text).toContain("iPhone's screen stream");
+  });
+
+  test("repeated 404 no_stream with failed treeAnswers triggers IOS_NO_STREAM_STOP and aborted re-probe preserves stream-miss accounting", async () => {
+    const repeated = await setupMobileSession({
+      platform: "ios",
+      readMode: "hybrid",
+      sessionId: "sess-ios-repeated-no-stream",
+      dispatch: async (req) => {
+        if (req.verb === "get_ui_state") {
+          return { answered: false, status: 504, error: "timeout" };
+        }
+        return { answered: true, reply: { ok: true } };
+      },
+    });
+
+    await repeated.tools.get("screenshot")!.execute("shot-repeated", { progress: PROGRESS }, undefined, undefined, IMAGE_CTX);
+    expect(repeated.counts().streamFrameCalls).toBe(2);
+    expect(repeated.setActiveCalls).toHaveLength(0);
+
+    repeated.resetCounts();
+    const repeatedDone = await repeated.tools.get("done")!.execute("done-repeated", DONE_ARGS, undefined, undefined, IMAGE_CTX);
+    expect(repeated.counts().streamFrameCalls).toBe(0);
+    expect(repeatedDone.details).toMatchObject({ ok: false, reason: "stream_unavailable" });
+    expect((repeatedDone.content[0] as { text?: string })?.text).toContain("iPhone's screen stream");
+
+    let reprobeStarted!: () => void;
+    const reprobeStartedPromise = new Promise<void>((resolve) => {
+      reprobeStarted = resolve;
+    });
+    let call = 0;
+    const abortedReprobe = await setupMobileSession({
+      platform: "ios",
+      readMode: "hybrid",
+      sessionId: "sess-ios-aborted-reprobe",
+      dispatch: async (req) => {
+        if (req.verb === "get_ui_state") {
+          return { answered: false, status: 504, error: "timeout" };
+        }
+        return { answered: true, reply: { ok: true } };
+      },
+      streamFrame: async (signal) => {
+        call++;
+        if (call === 1) {
+          return {
+            answered: false,
+            status: 404,
+            body: "no_stream",
+            reason: "never_started",
+            miss: "no_stream",
+          };
+        }
+        if (call === 2) {
+          reprobeStarted();
+          await waitAbortable(5_000, signal);
+          throw new DOMException("Aborted", "AbortError");
+        }
+        return {
+          answered: false,
+          status: 404,
+          body: "no_stream",
+          reason: "never_started",
+          miss: "no_stream",
+        };
+      },
+    });
+
+    const ac = new AbortController();
+    const shotPromise = abortedReprobe.tools.get("screenshot")!.execute("shot-abort-reprobe", { progress: PROGRESS }, ac.signal, undefined, IMAGE_CTX);
+    await reprobeStartedPromise;
+    ac.abort();
+    await shotPromise;
+
+    expect(abortedReprobe.counts().streamFrameCalls).toBe(2);
+    expect(abortedReprobe.setActiveCalls).toHaveLength(0);
+    expect(abortedReprobe.getActiveTools()).toContain("phone_screenshot");
+
+    abortedReprobe.resetCounts();
+    const abortedDone = await abortedReprobe.tools.get("done")!.execute("done-after-aborted-reprobe", DONE_ARGS, undefined, undefined, IMAGE_CTX);
+    expect(abortedReprobe.counts().streamFrameCalls).toBeGreaterThanOrEqual(1);
+    expect(abortedDone.details).toMatchObject({ ok: false, reason: "stream_unavailable" });
   });
 });

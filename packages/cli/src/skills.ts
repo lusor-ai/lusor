@@ -557,16 +557,17 @@ function isAllZeroBlock(buf: Uint8Array, offset: number): boolean {
 }
 
 function parsePaxRecords(payload: Uint8Array): Map<string, string> {
-  const text = Buffer.from(payload).toString("utf8");
+  // A record's length counts bytes, not characters, so records are cut before they are decoded.
+  const bytes = Buffer.from(payload);
   const records = new Map<string, string>();
   let cursor = 0;
-  while (cursor < text.length) {
-    const space = text.indexOf(" ", cursor);
+  while (cursor < bytes.length) {
+    const space = bytes.indexOf(" ", cursor);
     if (space < 0) break;
-    const len = Number.parseInt(text.slice(cursor, space), 10);
+    const len = Number.parseInt(bytes.toString("utf8", cursor, space), 10);
     if (!Number.isFinite(len) || len <= 0) break;
     const recordEnd = cursor + len;
-    const body = text.slice(space + 1, recordEnd).replace(/\n$/, "");
+    const body = bytes.toString("utf8", space + 1, recordEnd).replace(/\n$/, "");
     const eq = body.indexOf("=");
     if (eq > 0) {
       records.set(body.slice(0, eq), body.slice(eq + 1));

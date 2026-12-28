@@ -236,7 +236,7 @@ function buildTarGz(items: readonly RawTarItem[]): Uint8Array<ArrayBuffer> {
     const contentBytes = Buffer.from(item.content ?? "", "utf8");
     const typeflag = item.typeflag ?? "0";
     const mode = item.mode ?? (typeflag === "5" ? 0o755 : 0o644);
-    const size = typeflag === "0" ? contentBytes.length : 0;
+    const size = typeflag === "0" || typeflag === "x" ? contentBytes.length : 0;
 
     Buffer.from(item.name, "utf8").copy(header, 0, 0, 100);
     Buffer.from(`${mode.toString(8).padStart(7, "0")}\0`, "ascii").copy(header, 100);
@@ -266,6 +266,13 @@ function buildTarGz(items: readonly RawTarItem[]): Uint8Array<ArrayBuffer> {
   const copy = new Uint8Array(new ArrayBuffer(gz.byteLength));
   copy.set(gz);
   return copy;
+}
+
+function paxRecord(key: string, value: string): string {
+  const body = ` ${key}=${value}\n`;
+  let length = Buffer.byteLength(body);
+  while (Buffer.byteLength(`${length}${body}`) !== length) length = Buffer.byteLength(`${length}${body}`);
+  return `${length}${body}`;
 }
 
 describe("lusor --lang flag and env restoration", () => {
@@ -712,6 +719,22 @@ describe("lusor skills list and install", () => {
       const badTar = buildTarGz(items);
       expect(() => extractTarGzSafely(badTar, out)).toThrow(SkillsRefusal);
     }
+  });
+
+  test("reads pax record lengths as bytes, so a non-ASCII path keeps its own name", () => {
+    const out = makeTempDir("lusor-skills-pax-");
+    const path = "skills-main/노트/SKILL.md";
+    extractTarGzSafely(
+      buildTarGz([
+        { name: "PaxHeader", typeflag: "x", content: paxRecord("path", path) + paxRecord("mtime", "1700000000.5") },
+        { name: "short-name", content: "body" },
+        { name: "PaxHeader", typeflag: "x", content: paxRecord("comment", "한국어") + paxRecord("path", "skills-main/after.md") },
+        { name: "short-name", content: "after" },
+      ]),
+      out,
+    );
+    expect(readFileSync(join(out, path), "utf8")).toBe("body");
+    expect(readFileSync(join(out, "skills-main/after.md"), "utf8")).toBe("after");
   });
 
   test("refuses ancestor symlinks in --target and --agent paths with zero writes outside", async () => {

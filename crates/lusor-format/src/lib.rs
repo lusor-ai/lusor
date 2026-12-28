@@ -14,7 +14,7 @@ pub use app_names::{
 };
 pub use filter::{filter_by_type, is_actionable, is_editable, is_interactive, EDITABLE_CLASS};
 pub use format::{format_elements, js_round_midpoint, STATE_MARKERS_SOURCE};
-pub use keys::{ParsePressKeyError, PressKey, PRESS_KEYS};
+pub use keys::{ParsePressKeyError, PressKey, ALL_PRESS_KEYS, PRESS_KEYS};
 pub use sanitize::sanitize_for_prompt;
 pub use types::{
     Bounds, DeviceClock, FormatOptions, FormatResult, InteractiveElement, NodeFlags, NodeRange,

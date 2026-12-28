@@ -18,7 +18,7 @@ import { A11Y_ENGINE_MOVE_HINT, DEVICE_SCRIPT_STOPPING, type DeviceElement } fro
 import { runInteractCode, type InteractCodeResult, type InteractCodeRun, type RunnerTimeMs } from "../../interact-code.js";
 import {
   DirectActionError, pauseDirect, runInteractDirect, type DirectAction, type DirectActionData,
-  type DirectActionIo, type DirectSelector, type DirectStateElement,
+  type DirectActionIo, type DirectActionType, type DirectSelector, type DirectStateElement,
 } from "../../interact-direct.js";
 import { openAddress, parseAddress, resolveAppId, type PageAddress, type PageMove } from "../../scrape.js";
 import { storeScrapePictures } from "../../scrape-pictures.js";
@@ -38,16 +38,142 @@ import type { OpenIntentOutcome, OpenIntentRequest } from "@lusor/local/device-d
 import { TREE_READS_NO_PICTURE } from "@lusor/local/read-gate";
 import { interactRunners, directRunners, addressOpeners, notePendingFailure } from "./registry.js";
 import { APP_ID_RE } from "./capture.js";
+import { capEventStringFields } from "./events.js";
 import type { MobileSession } from "./session.js";
 
 export function createInteract(mobile: MobileSession) {
   const {
-    pi, console, config, egress, extractState, settleMechanical, clipboardText, setClipboardText,
-    listNotifications, addressIo, onJudgeUsage, appMap, egressText, interactCodeRun, driver,
-    markDeviceMutation, notePostSettleAction, awaitReplayCapturesBeforeMutation, noteDeviceAnswer,
-    knowApp, addTaskApp, readMode, screenshotsBlocked, screenshotExposureError, a11yEngine,
-    a11yKeyRefusal, byokScreen, interactDirectRun, interactUrlRun,
+    pi, console, config, egress, egressDeep, writeEvent, toolCallCounts, extractState, settleMechanical,
+    clipboardText, setClipboardText, listNotifications, addressIo, onJudgeUsage, appMap, egressText,
+    interactCodeRun, driver, markDeviceMutation, notePostSettleAction, awaitReplayCapturesBeforeMutation,
+    noteDeviceAnswer, knowApp, addTaskApp, readMode, screenshotsBlocked, screenshotExposureError,
+    a11yEngine, a11yKeyRefusal, byokScreen, interactDirectRun, interactUrlRun,
   } = mobile;
+
+  const DIRECT_ACTION_TOOL = {
+    state: "phone_snapshot",
+    screenshot: "phone_screenshot",
+    tap: "phone_tap",
+    fill: "phone_type",
+    type: "phone_type",
+    swipe: "phone_swipe",
+    key: "phone_press",
+    clear: "phone_clear",
+    back: "phone_back",
+    home: "phone_home",
+    recent: "phone_recent",
+    openApp: "phone_open",
+    openUrl: "phone_open",
+    stopApp: "phone_stop",
+    wait: "phone_wait",
+    setClipboard: "phone_clipboard_set",
+  } satisfies Record<DirectActionType, string>;
+
+  const base64DecodedBytes = (raw: unknown): number | undefined => {
+    if (typeof raw !== "string") return undefined;
+    const compact = raw.replace(/\s+/g, "");
+    if (compact.length === 0) return 0;
+    const pad = compact.endsWith("==") ? 2 : compact.endsWith("=") ? 1 : 0;
+    return Math.max(0, Math.floor((compact.length * 3) / 4) - pad);
+  };
+
+  const intentEventArgs = (raw: unknown): Record<string, unknown> => {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+    const r = raw as Record<string, unknown>;
+    const extrasKeys = typeof r.extras === "object" && r.extras !== null && !Array.isArray(r.extras)
+      ? Object.keys(r.extras)
+      : undefined;
+    return {
+      ...(typeof r.url === "string" ? { url: r.url } : {}),
+      ...(typeof r.app === "string" ? { app: r.app } : {}),
+      ...(typeof r.action === "string" ? { action: r.action } : {}),
+      ...(extrasKeys && extrasKeys.length > 0 ? { extrasKeys } : {}),
+    };
+  };
+
+  const intentSummary = (raw: unknown): string => {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "opened intent";
+    const r = raw as Record<string, unknown>;
+    if (typeof r.app === "string" && r.app) return `opened ${r.app}`;
+    if (typeof r.url === "string" && r.url) return `opened ${r.url}`;
+    if (typeof r.action === "string" && r.action) return `opened ${r.action}`;
+    return "opened intent";
+  };
+
+  const emitActionEvents = async <T>(
+    spec: {
+      callId: string;
+      parentCallId?: string;
+      tool: string;
+      args: Record<string, unknown>;
+      iteration: number;
+      stepIndex?: number;
+      summarize: (value: T) => string;
+    },
+    work: () => Promise<T>,
+  ): Promise<T> => {
+    const actionStartedAt = Date.now();
+    mobile.startedToolCallsCount++;
+    const startedCount = mobile.startedToolCallsCount;
+    const stepIndex = spec.stepIndex ?? startedCount;
+    const scrubbedArgs = capEventStringFields(egressDeep(spec.args, { egress_error: true }));
+    void writeEvent(
+      "action_started",
+      {
+        call_id: spec.callId,
+        ...(spec.parentCallId ? { parent_call_id: spec.parentCallId } : {}),
+        tool: spec.tool,
+        args: scrubbedArgs,
+        iteration: spec.iteration,
+        tool_calls_count: startedCount,
+        model: null,
+      },
+      { stepIndex },
+    );
+    try {
+      const value = await work();
+      mobile.toolCallsCount++;
+      toolCallCounts[spec.tool] = (toolCallCounts[spec.tool] ?? 0) + 1;
+      void writeEvent(
+        "action_completed",
+        {
+          call_id: spec.callId,
+          ...(spec.parentCallId ? { parent_call_id: spec.parentCallId } : {}),
+          tool: spec.tool,
+          args: scrubbedArgs,
+          result: egress.project(spec.summarize(value)),
+          is_error: false,
+          duration_ms: Date.now() - actionStartedAt,
+          iteration: spec.iteration,
+          tool_calls_count: mobile.toolCallsCount,
+          model: null,
+        },
+        { stepIndex },
+      );
+      return value;
+    } catch (error) {
+      mobile.toolCallsCount++;
+      toolCallCounts[spec.tool] = (toolCallCounts[spec.tool] ?? 0) + 1;
+      const rawMessage = error instanceof Error ? error.message : String(error);
+      void writeEvent(
+        "action_completed",
+        {
+          call_id: spec.callId,
+          ...(spec.parentCallId ? { parent_call_id: spec.parentCallId } : {}),
+          tool: spec.tool,
+          args: scrubbedArgs,
+          result: egress.project(rawMessage),
+          is_error: true,
+          duration_ms: Date.now() - actionStartedAt,
+          iteration: spec.iteration,
+          tool_calls_count: mobile.toolCallsCount,
+          model: null,
+        },
+        { stepIndex },
+      );
+      throw error;
+    }
+  };
 
   const SNAPSHOT_FILE = "interact-snapshot.json";
   const SNAPSHOT_FALLBACK_DIR = ".lusor-interact-snapshots";
@@ -1141,48 +1267,166 @@ export function createInteract(mobile: MobileSession) {
     let persisted: SnapshotStorageResult = { ok: true };
     let scrubbedValue: unknown;
     let scrubFailed = false;
+    let helperIndex = 0;
     try {
       try {
         result = await runInteractCode(code, async (name, args, sig) => {
           staleRecovery.current = null;
           runs.clearStaleRecovery?.(callId);
           if (name === "phone_open" && args.intent !== undefined) {
-            try {
-              await openIntentTyped(args.intent as OpenIntentRequest, sig);
-            } finally {
-              mobile.interactEngine.concealRefs();
-              runs.invalidateRead?.(callId);
-            }
+            await emitActionEvents(
+              {
+                callId: `${callId}_${helperIndex++}`,
+                parentCallId: callId,
+                tool: "phone_open",
+                args: intentEventArgs(args.intent),
+                iteration: mobile.iterations,
+                stepIndex: mobile.iterations,
+                summarize: (opened) =>
+                  opened.activity ? `opened ${opened.activity}` : intentSummary(args.intent),
+              },
+              async () => {
+                try {
+                  return await openIntentTyped(args.intent as OpenIntentRequest, sig);
+                } finally {
+                  mobile.interactEngine.concealRefs();
+                  runs.invalidateRead?.(callId);
+                }
+              },
+            );
             return null;
           }
-          if (name === "phone_clipboard_get") return { text: await clipboardText(sig) };
+          if (name === "phone_clipboard_get") {
+            return emitActionEvents(
+              {
+                callId: `${callId}_${helperIndex++}`,
+                parentCallId: callId,
+                tool: "phone_clipboard_get",
+                args: {},
+                iteration: mobile.iterations,
+                stepIndex: mobile.iterations,
+                summarize: (res) => `read clipboard (${Buffer.byteLength(res.text, "utf8")} bytes)`,
+              },
+              async () => ({ text: await clipboardText(sig) }),
+            );
+          }
           if (name === "phone_clipboard_set") {
-            await setClipboardText(args.text, sig);
+            await emitActionEvents(
+              {
+                callId: `${callId}_${helperIndex++}`,
+                parentCallId: callId,
+                tool: "phone_clipboard_set",
+                args: typeof args.text === "string" ? { bytes: Buffer.byteLength(args.text, "utf8") } : {},
+                iteration: mobile.iterations,
+                stepIndex: mobile.iterations,
+                summarize: (bytes) => `set clipboard (${bytes} bytes)`,
+              },
+              () => setClipboardText(args.text, sig),
+            );
             return { ok: true };
           }
           if (name === "phone_notifications_list") {
-            const list = await listNotifications({ app: args.app, replyableOnly: args.replyableOnly }, sig);
-            return { notifications: list.notifications, ...(list.truncated ? { truncated: true } : {}) };
+            return emitActionEvents(
+              {
+                callId: `${callId}_${helperIndex++}`,
+                parentCallId: callId,
+                tool: "phone_notifications_list",
+                args: {
+                  ...(args.app !== undefined ? { app: args.app } : {}),
+                  ...(args.replyableOnly !== undefined ? { replyableOnly: args.replyableOnly } : {}),
+                },
+                iteration: mobile.iterations,
+                stepIndex: mobile.iterations,
+                summarize: (res) =>
+                  `listed ${res.notifications.length} notification${res.notifications.length === 1 ? "" : "s"}${res.truncated ? " (truncated)" : ""}`,
+              },
+              async () => {
+                const list = await listNotifications({ app: args.app, replyableOnly: args.replyableOnly }, sig);
+                return { notifications: list.notifications, ...(list.truncated ? { truncated: true } : {}) };
+              },
+            );
           }
-          if (name === "phone_files_push" || name === "phone_files_pull") return phoneFiles(name, args, sig);
+          if (name === "phone_files_push") {
+            const bytes = base64DecodedBytes(args.contentBase64);
+            return emitActionEvents(
+              {
+                callId: `${callId}_${helperIndex++}`,
+                parentCallId: callId,
+                tool: "phone_files_push",
+                args: {
+                  ...(typeof args.path === "string" ? { path: args.path } : {}),
+                  ...(bytes !== undefined ? { bytes } : {}),
+                },
+                iteration: mobile.iterations,
+                stepIndex: mobile.iterations,
+                summarize: (reply) => `pushed ${reply.path} (${reply.bytes} bytes)`,
+              },
+              () => phoneFiles("phone_files_push", args, sig),
+            );
+          }
+          if (name === "phone_files_pull") {
+            return emitActionEvents(
+              {
+                callId: `${callId}_${helperIndex++}`,
+                parentCallId: callId,
+                tool: "phone_files_pull",
+                args: typeof args.path === "string" ? { path: args.path } : {},
+                iteration: mobile.iterations,
+                stepIndex: mobile.iterations,
+                summarize: (reply) => `pulled ${reply.path} (${reply.bytes} bytes)`,
+              },
+              () => phoneFiles("phone_files_pull", args, sig),
+            );
+          }
           if (name === "phone_open") {
-            if (!mobile.pictureReader && !mobile.opensOnTree) throw new Error(`phone.open: ${mobile.NO_SCREEN_READER}`);
-            const address: PageAddress = typeof args.web === "string"
-              ? { web: args.web, app: String(args.app) }
-              : { app: String(args.app), path: args.path as string[] };
-            const untimed = <T>(_key: string, work: () => Promise<T>) => work();
-            try {
-              const appId = resolveAppId(address.app, config.platform);
-              const io = addressIo(mobile.pictureReader, untimed, sig, onJudgeUsage, appId, [], { noSettle: true });
-              await openAddress(address, { ...io, reached: walkMap(appMap, appId, io.platform, (t) => egress.project(t)).reached }, [], sig, undefined,
-                { freshLaunch: args.freshLaunch === true, fastTop: true });
-            } catch (error) {
-              const text = egressText(error instanceof Error ? error.message : String(error)) ?? "the address was not reached";
-              throw new Error(toolRefusal(error, text) ?? `phone.open: ${text}`);
-            } finally {
-              mobile.interactEngine.concealRefs();
-              runs.invalidateRead?.(callId);
-            }
+            const openArgs: Record<string, unknown> = {
+              ...(typeof args.app === "string" ? { app: args.app } : {}),
+              ...(typeof args.web === "string"
+                ? { web: args.web }
+                : Array.isArray(args.path)
+                  ? { path: args.path }
+                  : {}),
+              ...(args.freshLaunch === true ? { freshLaunch: true } : {}),
+            };
+            await emitActionEvents(
+              {
+                callId: `${callId}_${helperIndex++}`,
+                parentCallId: callId,
+                tool: "phone_open",
+                args: openArgs,
+                iteration: mobile.iterations,
+                stepIndex: mobile.iterations,
+                summarize: () => {
+                  if (typeof args.web === "string" && args.web) return `opened ${args.web}`;
+                  if (typeof args.app === "string" && args.app) {
+                    const suffix = Array.isArray(args.path) && args.path.length > 0
+                      ? `/${args.path.map(String).join("/")}`
+                      : "";
+                    return `opened ${args.app}${suffix}`;
+                  }
+                  return "opened app";
+                },
+              },
+              async () => {
+                if (!mobile.pictureReader && !mobile.opensOnTree) throw new Error(`phone.open: ${mobile.NO_SCREEN_READER}`);
+                const address: PageAddress = typeof args.web === "string"
+                  ? { web: args.web, app: String(args.app) }
+                  : { app: String(args.app), path: args.path as string[] };
+                const untimed = <T>(_key: string, work: () => Promise<T>) => work();
+                try {
+                  const appId = resolveAppId(address.app, config.platform);
+                  const io = addressIo(mobile.pictureReader, untimed, sig, onJudgeUsage, appId, [], { noSettle: true });
+                  await openAddress(address, { ...io, reached: walkMap(appMap, appId, io.platform, (t) => egress.project(t)).reached }, [], sig, undefined,
+                    { freshLaunch: args.freshLaunch === true, fastTop: true });
+                } catch (error) {
+                  const text = egressText(error instanceof Error ? error.message : String(error)) ?? "the address was not reached";
+                  throw new Error(toolRefusal(error, text) ?? `phone.open: ${text}`);
+                } finally {
+                  mobile.interactEngine.concealRefs();
+                  runs.invalidateRead?.(callId);
+                }
+              },
+            );
             return null;
           }
           if (name === "phone_screenshot") {
@@ -1330,7 +1574,13 @@ export function createInteract(mobile: MobileSession) {
   }
   if (interactCodeRun && config.session_id) interactRunners.set(config.session_id, runInteract);
 
-  async function phoneFiles(name: "phone_files_push" | "phone_files_pull", args: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+  async function phoneFiles(name: "phone_files_push", args: Record<string, unknown>, signal: AbortSignal): Promise<{ path: string; bytes: number }>;
+  async function phoneFiles(name: "phone_files_pull", args: Record<string, unknown>, signal: AbortSignal): Promise<{ path: string; contentBase64: string; bytes: number }>;
+  async function phoneFiles(
+    name: "phone_files_push" | "phone_files_pull",
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+  ): Promise<{ path: string; bytes: number } | { path: string; contentBase64: string; bytes: number }> {
     const call = name === "phone_files_push" ? "phone.files.push" : "phone.files.pull";
     if (config.platform !== "android") throw new Error(`not_supported: ${call} is Android only`);
     const path = validateDeviceFilePath(args.path);
@@ -1474,7 +1724,126 @@ export function createInteract(mobile: MobileSession) {
       inlineChars += dataUrl.length;
       return { ...described, screenshot: dataUrl };
     };
-    return async (a, signal) => {
+    const directActionEventArgs = (a: DirectAction): Record<string, unknown> => {
+      switch (a.type) {
+        case "tap":
+          if ("ref" in a) {
+            return { ref: a.ref, ...(a.seq !== undefined ? { seq: a.seq } : {}), ...stealthOf(a) };
+          }
+          if ("text" in a) {
+            return { text: a.text, ...(a.index !== undefined ? { index: a.index } : {}), ...stealthOf(a) };
+          }
+          if ("desc" in a) {
+            return { desc: a.desc, ...(a.index !== undefined ? { index: a.index } : {}), ...stealthOf(a) };
+          }
+          if ("res" in a) {
+            return { res: a.res, ...(a.index !== undefined ? { index: a.index } : {}), ...stealthOf(a) };
+          }
+          return { x: a.x, y: a.y, ...stealthOf(a) };
+        case "fill":
+          return {
+            ...("ref" in a
+              ? { ref: a.ref, ...(a.seq !== undefined ? { seq: a.seq } : {}) }
+              : { selector: a.selector }),
+            ...(a.clear !== undefined ? { clear: a.clear } : {}),
+            ...stealthOf(a),
+            length: a.text.length,
+          };
+        case "type":
+          return {
+            ...(a.clear !== undefined ? { clear: a.clear } : {}),
+            ...stealthOf(a),
+            length: a.text.length,
+          };
+        case "swipe":
+          return {
+            startX: a.startX,
+            startY: a.startY,
+            endX: a.endX,
+            endY: a.endY,
+            ...(a.durationMs !== undefined ? { durationMs: a.durationMs } : {}),
+            ...stealthOf(a),
+          };
+        case "key":
+          return "keyCode" in a ? { keyCode: a.keyCode } : { key: a.key };
+        case "clear":
+        case "back":
+        case "home":
+        case "recent":
+        case "screenshot":
+        case "state":
+          return {};
+        case "openApp":
+          return { app: a.app, ...(a.activity !== undefined ? { activity: a.activity } : {}) };
+        case "stopApp":
+          return { app: a.app };
+        case "wait":
+          return { ms: a.ms };
+        case "setClipboard":
+          return { bytes: Buffer.byteLength(a.text, "utf8") };
+        case "openUrl":
+          return intentEventArgs(a);
+        default: {
+          const _exhaustive: never = a;
+          return _exhaustive;
+        }
+      }
+    };
+    const directActionEventResult = (a: DirectAction, data: DirectActionData): string => {
+      switch (a.type) {
+        case "state":
+          return typeof data.seq === "number" && typeof data.elementCount === "number"
+            ? `seq ${data.seq}, ${data.elementCount} elements`
+            : "read screen";
+        case "screenshot":
+          return typeof data.width === "number" && typeof data.height === "number"
+            ? `captured screenshot (${data.width}x${data.height})`
+            : "captured screenshot";
+        case "tap":
+          if (typeof data.ref === "string" && typeof data.x === "number" && typeof data.y === "number") {
+            return `tapped ${data.ref} (${Math.round(data.x)}, ${Math.round(data.y)})`;
+          }
+          if (typeof data.x === "number" && typeof data.y === "number") {
+            return `tapped (${Math.round(data.x)}, ${Math.round(data.y)})`;
+          }
+          return "tapped";
+        case "fill":
+          return typeof data.ref === "string" ? `typed into ${data.ref}` : "typed text";
+        case "type":
+          return "typed text";
+        case "swipe":
+          return `swiped (${Math.round(a.startX)}, ${Math.round(a.startY)}) to (${Math.round(a.endX)}, ${Math.round(a.endY)})`;
+        case "key":
+          return "keyCode" in a ? `pressed keyCode ${a.keyCode}` : `pressed ${a.key}`;
+        case "clear":
+          return "cleared text";
+        case "back":
+          return "pressed back";
+        case "home":
+          return "pressed home";
+        case "recent":
+          return "opened recent apps";
+        case "openApp":
+          return `opened ${a.app}`;
+        case "stopApp":
+          return `stopped ${a.app}`;
+        case "wait":
+          return `waited ${a.ms}ms`;
+        case "setClipboard":
+          return `set clipboard (${typeof data.bytes === "number" ? data.bytes : Buffer.byteLength(a.text, "utf8")} bytes)`;
+        case "openUrl":
+          return typeof data.activity === "string" && data.activity
+            ? `opened ${data.activity}`
+            : intentSummary(a);
+        default: {
+          const _exhaustive: never = a;
+          return _exhaustive;
+        }
+      }
+    };
+    const turnId = randomBytes(4).toString("hex");
+    let actionIndex = 0;
+    const executeDirectAction = async (a: DirectAction, signal?: AbortSignal): Promise<DirectActionData> => {
       switch (a.type) {
         case "tap": {
           if ("ref" in a) {
@@ -1679,6 +2048,19 @@ export function createInteract(mobile: MobileSession) {
           return formatDirectState(screen);
         }
       }
+    };
+    return (a, signal) => {
+      const idx = actionIndex++;
+      return emitActionEvents(
+        {
+          callId: `direct_${turnId}_${idx}`,
+          tool: DIRECT_ACTION_TOOL[a.type],
+          args: directActionEventArgs(a),
+          iteration: idx + 1,
+          summarize: (data) => directActionEventResult(a, data),
+        },
+        () => executeDirectAction(a, signal),
+      );
     };
   }
 

@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-/// Keyboard key accepted by press actions.
+/// Keyboard, TV remote, and watch key accepted by press actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PressKey {
     /// Return / Enter key.
@@ -16,19 +16,61 @@ pub enum PressKey {
     Tab,
     /// Escape key.
     Escape,
-    /// Up arrow key.
+    /// Up arrow / D-pad up key.
     ArrowUp,
-    /// Down arrow key.
+    /// Down arrow / D-pad down key.
     ArrowDown,
-    /// Left arrow key.
+    /// Left arrow / D-pad left key.
     ArrowLeft,
-    /// Right arrow key.
+    /// Right arrow / D-pad right key.
     ArrowRight,
     /// Mobile keyboard search or go key.
     Search,
+    /// D-pad center / Select / OK key.
+    DpadCenter,
+    /// TV or system menu key.
+    Menu,
+    /// Media play/pause toggle key.
+    MediaPlayPause,
+    /// Media play key.
+    MediaPlay,
+    /// Media pause key.
+    MediaPause,
+    /// Media next track key.
+    MediaNext,
+    /// Media previous track key.
+    MediaPrevious,
+    /// Media rewind key.
+    MediaRewind,
+    /// Media fast-forward key.
+    MediaFastForward,
+    /// TV channel up key.
+    ChannelUp,
+    /// TV channel down key.
+    ChannelDown,
+    /// Audio mute toggle key.
+    VolumeMute,
+    /// TV closed-captions toggle key.
+    Captions,
+    /// TV program guide key.
+    Guide,
+    /// TV info / properties key.
+    Info,
+    /// Watch primary stem / Digital Crown press.
+    StemPrimary,
+    /// Watch auxiliary button 1 (side button).
+    Stem1,
+    /// Watch auxiliary button 2.
+    Stem2,
+    /// Watch auxiliary button 3.
+    Stem3,
+    /// Device sleep key.
+    Sleep,
+    /// Device wakeup key.
+    Wakeup,
 }
 
-/// Ordered list of all accepted [`PressKey`] values, matching `@lusor/format`'s `PRESS_KEYS`.
+/// Ordered list of core keyboard [`PressKey`] values, matching `@lusor/format`'s `PRESS_KEYS`.
 pub const PRESS_KEYS: [PressKey; 9] = [
     PressKey::Enter,
     PressKey::Backspace,
@@ -39,6 +81,40 @@ pub const PRESS_KEYS: [PressKey; 9] = [
     PressKey::ArrowLeft,
     PressKey::ArrowRight,
     PressKey::Search,
+];
+
+/// Ordered list of all [`PressKey`] values including TV remote and Wear OS / Watch keys.
+pub const ALL_PRESS_KEYS: [PressKey; 30] = [
+    PressKey::Enter,
+    PressKey::Backspace,
+    PressKey::Tab,
+    PressKey::Escape,
+    PressKey::ArrowUp,
+    PressKey::ArrowDown,
+    PressKey::ArrowLeft,
+    PressKey::ArrowRight,
+    PressKey::Search,
+    PressKey::DpadCenter,
+    PressKey::Menu,
+    PressKey::MediaPlayPause,
+    PressKey::MediaPlay,
+    PressKey::MediaPause,
+    PressKey::MediaNext,
+    PressKey::MediaPrevious,
+    PressKey::MediaRewind,
+    PressKey::MediaFastForward,
+    PressKey::ChannelUp,
+    PressKey::ChannelDown,
+    PressKey::VolumeMute,
+    PressKey::Captions,
+    PressKey::Guide,
+    PressKey::Info,
+    PressKey::StemPrimary,
+    PressKey::Stem1,
+    PressKey::Stem2,
+    PressKey::Stem3,
+    PressKey::Sleep,
+    PressKey::Wakeup,
 ];
 
 /// Error returned when parsing an unrecognized [`PressKey`] string.
@@ -69,6 +145,27 @@ impl PressKey {
             Self::ArrowLeft => "ArrowLeft",
             Self::ArrowRight => "ArrowRight",
             Self::Search => "Search",
+            Self::DpadCenter => "DpadCenter",
+            Self::Menu => "Menu",
+            Self::MediaPlayPause => "MediaPlayPause",
+            Self::MediaPlay => "MediaPlay",
+            Self::MediaPause => "MediaPause",
+            Self::MediaNext => "MediaNext",
+            Self::MediaPrevious => "MediaPrevious",
+            Self::MediaRewind => "MediaRewind",
+            Self::MediaFastForward => "MediaFastForward",
+            Self::ChannelUp => "ChannelUp",
+            Self::ChannelDown => "ChannelDown",
+            Self::VolumeMute => "VolumeMute",
+            Self::Captions => "Captions",
+            Self::Guide => "Guide",
+            Self::Info => "Info",
+            Self::StemPrimary => "StemPrimary",
+            Self::Stem1 => "Stem1",
+            Self::Stem2 => "Stem2",
+            Self::Stem3 => "Stem3",
+            Self::Sleep => "Sleep",
+            Self::Wakeup => "Wakeup",
         }
     }
 }
@@ -99,6 +196,27 @@ impl FromStr for PressKey {
             "ArrowLeft" => Ok(Self::ArrowLeft),
             "ArrowRight" => Ok(Self::ArrowRight),
             "Search" => Ok(Self::Search),
+            "DpadCenter" => Ok(Self::DpadCenter),
+            "Menu" => Ok(Self::Menu),
+            "MediaPlayPause" => Ok(Self::MediaPlayPause),
+            "MediaPlay" => Ok(Self::MediaPlay),
+            "MediaPause" => Ok(Self::MediaPause),
+            "MediaNext" => Ok(Self::MediaNext),
+            "MediaPrevious" => Ok(Self::MediaPrevious),
+            "MediaRewind" => Ok(Self::MediaRewind),
+            "MediaFastForward" => Ok(Self::MediaFastForward),
+            "ChannelUp" => Ok(Self::ChannelUp),
+            "ChannelDown" => Ok(Self::ChannelDown),
+            "VolumeMute" => Ok(Self::VolumeMute),
+            "Captions" => Ok(Self::Captions),
+            "Guide" => Ok(Self::Guide),
+            "Info" => Ok(Self::Info),
+            "StemPrimary" => Ok(Self::StemPrimary),
+            "Stem1" => Ok(Self::Stem1),
+            "Stem2" => Ok(Self::Stem2),
+            "Stem3" => Ok(Self::Stem3),
+            "Sleep" => Ok(Self::Sleep),
+            "Wakeup" => Ok(Self::Wakeup),
             _ => Err(ParsePressKeyError {
                 invalid: s.to_string(),
             }),

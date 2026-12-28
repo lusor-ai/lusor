@@ -303,21 +303,49 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
     const askAgain = !signal.aborted && seq === mobile.deviceMutationSeq && !screenshotsBlocked();
     const unsettled = opts.settle === true && !r.answered && r.reason === "unsettled" && askAgain;
     if (unsettled) r = await ask(false, 2_000);
+    let reprobed = false;
     if (!r.answered) {
       console.warn(`[stream-frame] ${JSON.stringify({ session_id: config.session_id, status: r.status, reason: egress.scrub(r.body).slice(0, 120) })}`);
-      const { reason } = r;
-      const miss = r.miss ?? `http_${r.status}`;
+      let { reason } = r;
+      let miss = r.miss ?? `http_${r.status}`;
       if (signal.aborted) return { miss, reason };
       if (!opts.nonTerminal) {
         if (reason === "expired" || (reason === "dropped" && config.own_android)) streamPicturesGone(miss);
         else if (reason === "never_started" && (config.own_android || config.platform === "ios")) {
+          const explicitRefusal = r.status === 409 || miss === "stream_refused";
           const treeServes = !mechanicalRun && readMode === "hybrid" && await treeAnswers(signal);
           if (signal.aborted) return { miss, reason, probeAborted: true };
-          if (treeServes) streamPicturesGone(miss);
-          else if (config.platform === "ios" && readMode !== "tree") stopForStream(IOS_NO_STREAM_STOP);
+          if (screenshotsBlocked() || mobile.streamStop || mobile.picturesGone || treeReads()) return { miss, reason };
+          if (!explicitRefusal) {
+            let recheck: Awaited<ReturnType<typeof ask>>;
+            try {
+              recheck = await ask(opts.settle === "required", STREAM_CAPTURE_TIMEOUT_MS);
+            } catch {
+              if (signal.aborted) return { miss, reason, probeAborted: true };
+              return { miss: "error", reason: "unavailable" };
+            }
+            if (recheck.answered) {
+              r = recheck;
+              reprobed = true;
+            } else {
+              console.warn(`[stream-frame] ${JSON.stringify({ session_id: config.session_id, status: recheck.status, reason: egress.scrub(recheck.body).slice(0, 120), recheck: true })}`);
+              if (signal.aborted) return { miss, reason, probeAborted: true };
+              reason = recheck.reason;
+              miss = recheck.miss ?? `http_${recheck.status}`;
+              if (screenshotsBlocked() || mobile.streamStop || mobile.picturesGone || treeReads()) return { miss, reason };
+            }
+          }
+          if (!r.answered) {
+            if (reason === "never_started") {
+              if (treeServes) streamPicturesGone(miss);
+              else if (config.platform === "ios" && readMode !== "tree") stopForStream(IOS_NO_STREAM_STOP);
+            } else if (reason === "expired" || (reason === "dropped" && config.own_android)) {
+              streamPicturesGone(miss);
+            }
+          }
         }
       }
-      return { miss, reason };
+      if (!r.answered) return { miss, reason };
     }
     const { data, mimeType, takenAtMs, originMs, displaySize } = r.reply;
     if (!data.length || takenAtMs === undefined || (originMs ?? takenAtMs) <= sinceMs || takenAtMs <= (opts.newerThanMs ?? 0)
@@ -325,10 +353,10 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
     const age = Math.max(0, Date.now() - takenAtMs);
     const repeat = originMs !== undefined && originMs < takenAtMs;
     console.info(`[stream-frame] ${JSON.stringify({ session_id: config.session_id, source: "stream", frame_age_ms: age, ...(repeat ? { repeat_of_ms: takenAtMs - originMs } : {}),
-      ...(opts.settle === "transition" ? { transition: r.reply.transition ?? true } : {}),
-      ...(unsettled ? { unsettled_fallback: true } : {}), wall_ms: Date.now() - started })}`);
+      ...(opts.settle === "transition" && !reprobed ? { transition: r.reply.transition ?? true } : {}),
+      ...(unsettled ? { unsettled_fallback: true } : {}), ...(reprobed ? { recheck: true } : {}), wall_ms: Date.now() - started })}`);
     return { data: Buffer.from(data).toString("base64"), mimeType, takenAtMs, ...(repeat ? { originMs } : {}), at: performance.now() - age, frameAgeMs: age, displaySize,
-      ...((opts.settle === true || opts.settle === "required") && !unsettled ? { settled: true as const } : {}) };
+      ...(opts.settle === "required" || (opts.settle === true && !unsettled && !reprobed) ? { settled: true as const } : {}) };
   }
   const frameTakenAt = new WeakMap<JevImage, number>();
   const frameAfter = async (placed: JevImage, signal?: AbortSignal): Promise<JevImage | null> => {

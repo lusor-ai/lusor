@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from typing import Any, NoReturn, Self
@@ -6,6 +7,8 @@ from typing import Any, NoReturn, Self
 import httpx2
 
 from ._errors import LusorError, LusorTimeoutError
+
+_LINE_END = re.compile(r"\r\n|\n|\r")
 
 
 @dataclass(frozen=True)
@@ -34,7 +37,7 @@ class EventStream:
         if self._response is None:
             return
         try:
-            yield from _events(self._response.iter_lines())
+            yield from _events(_lines(self._response.iter_text()))
         except httpx2.TimeoutException as error:
             failure: LusorError = LusorTimeoutError(
                 f"The event stream timed out: {error}"
@@ -63,6 +66,27 @@ class EventStream:
 
     def __exit__(self, *exc: object) -> None:
         self.close()
+
+
+def _lines(chunks: Iterable[str]) -> Iterator[str]:
+    """The stream's lines, ended only by LF, CRLF or CR. httpx2's `iter_lines` also ends a line at characters such as
+    U+2028, which JSON may hold unescaped."""
+    pending: list[str] = []
+    after_cr = False
+    for chunk in chunks:
+        if not chunk:
+            continue
+        if after_cr and chunk[0] == "\n":
+            chunk = chunk[1:]
+        after_cr = chunk.endswith("\r")
+        first, *rest = _LINE_END.split(chunk)
+        pending.append(first)
+        if rest:
+            yield "".join(pending)
+            yield from rest[:-1]
+            pending = [rest[-1]]
+    if last := "".join(pending):
+        yield last
 
 
 def _events(lines: Iterable[str]) -> Iterator[ServerSentEvent]:

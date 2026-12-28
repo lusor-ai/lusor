@@ -73,6 +73,8 @@ pub use webinspector::{
 };
 
 const LABEL: &str = "lusor-ios-native";
+const USBMUX_FORWARD_LABEL: &str = "lusor-phone-cli";
+const USBMUX_FORWARD_MAX_CONNECTIONS: usize = 128;
 /// Per-step connect timeout.
 const STEP_TIMEOUT: Duration = Duration::from_secs(60);
 /// Developer Disk Image install timeout.
@@ -104,6 +106,9 @@ const WAKE_ATTEMPT_MIN_REMAINING: Duration = Duration::from_secs(2);
 const WAKE_SLEEP: Duration = Duration::from_millis(700);
 /// usbmuxd is a local daemon: a list or pair-record call that takes this long is wedged.
 pub(crate) const USBMUXD_TIMEOUT: Duration = Duration::from_secs(10);
+const WIRELESS_LOCKDOWN_DOMAIN: &str = "com.apple.mobile.wireless_lockdown";
+const WIFI_ENABLE_TIMEOUT: Duration = Duration::from_secs(10);
+const DEVICE_SUMMARY_TIMEOUT: Duration = Duration::from_secs(3);
 
 type Conn = (AdapterHandle, RsdHandshake);
 
@@ -264,6 +269,474 @@ pub async fn list_usb_phones() -> Result<Vec<UsbPhone>> {
             device_id: d.device_id,
         })
         .collect())
+}
+
+/// Fast bounded lockdown metadata for one `usbmuxd`-discovered iOS device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceSummary {
+    /// Device UDID reported by `usbmuxd`.
+    pub udid: String,
+    /// Ephemeral `usbmuxd` device ID.
+    pub device_id: u32,
+    /// Transport reported by `usbmuxd` (`usb`, `network`, or `unknown`).
+    pub connection: DeviceConnection,
+    /// User-assigned `DeviceName` from lockdown when readable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Hardware `ProductType` from lockdown (for example `iPhone16,2`) when readable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// `ProductVersion` from lockdown (for example `27.2.1`) when readable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ios_version: Option<String>,
+    /// Whether `ios_version` is iOS 27 or later.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ios_supported: Option<bool>,
+    /// Whether this computer holds a pairing record accepted by the device.
+    pub paired: bool,
+    /// `DeveloperModeStatus` reported by lockdown when paired.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub developer_mode: Option<bool>,
+}
+
+fn dedup_raw_devices(devices: Vec<UsbmuxdDevice>) -> Vec<UsbmuxdDevice> {
+    let mut deduped: Vec<UsbmuxdDevice> = Vec::with_capacity(devices.len());
+    for dev in devices {
+        if let Some(existing) = deduped.iter_mut().find(|d| same_udid(&d.udid, &dev.udid)) {
+            if matches!(dev.connection_type, Connection::Usb)
+                && !matches!(existing.connection_type, Connection::Usb)
+            {
+                *existing = dev;
+            }
+        } else {
+            deduped.push(dev);
+        }
+    }
+    deduped
+}
+
+async fn summarize_device(dev: UsbmuxdDevice) -> DeviceSummary {
+    let connection = DeviceConnection::from(&dev.connection_type);
+    let fallback = DeviceSummary {
+        udid: dev.udid.clone(),
+        device_id: dev.device_id,
+        connection: connection.clone(),
+        name: None,
+        model: None,
+        ios_version: None,
+        ios_supported: None,
+        paired: false,
+        developer_mode: None,
+    };
+
+    let probed = bounded(
+        "device summary",
+        DEVICE_SUMMARY_TIMEOUT,
+        quiet(async {
+            let mut ld = lockdown(&dev).await?;
+            let raw = ld.get_value(None, None).await.ok();
+            let ios_version = raw
+                .as_ref()
+                .map(|v| plist_str(v, "ProductVersion"))
+                .filter(|s| !s.is_empty());
+            let model = raw
+                .as_ref()
+                .map(|v| plist_str(v, "ProductType"))
+                .filter(|s| !s.is_empty());
+            let mut name = raw
+                .as_ref()
+                .map(|v| plist_str(v, "DeviceName"))
+                .filter(|s| !s.is_empty());
+            let ios_supported = ios_version.as_deref().map(|v| ios_major(v) >= 27);
+
+            let mut paired = false;
+            let mut developer_mode = None;
+            let store = DefaultPairingStore::from_env();
+            if let Ok(Some(bytes)) = store.get(&dev.udid).await
+                && let Ok(pf) = PairingFile::from_bytes(&bytes)
+                && ld.start_session(&pf).await.is_ok()
+            {
+                paired = true;
+                if let Ok(v) = ld.get_value(Some("DeviceName"), None).await
+                    && let Some(s) = v.as_string().map(str::trim).filter(|s| !s.is_empty())
+                {
+                    name = Some(s.to_string());
+                }
+                developer_mode = ld
+                    .get_value(
+                        Some("DeveloperModeStatus"),
+                        Some("com.apple.security.mac.amfi"),
+                    )
+                    .await
+                    .ok()
+                    .and_then(|v| v.as_boolean());
+            }
+            let _ = ld.shutdown().await;
+
+            Ok(DeviceSummary {
+                udid: dev.udid.clone(),
+                device_id: dev.device_id,
+                connection,
+                name,
+                model,
+                ios_version,
+                ios_supported,
+                paired,
+                developer_mode,
+            })
+        }),
+    )
+    .await;
+
+    probed.unwrap_or(fallback)
+}
+
+/// Lists deduplicated `usbmuxd` iOS devices (preferring USB over network) enriched
+/// with bounded lockdown metadata (`DeviceName`, `ProductType`, `ProductVersion`,
+/// pairing status, and `DeveloperModeStatus`) without opening a CoreDevice tunnel
+/// or triggering a Trust prompt.
+pub async fn list_device_summaries() -> Result<Vec<DeviceSummary>> {
+    let deduped = dedup_raw_devices(list_raw_devices().await?);
+    let mut join_set: tokio::task::JoinSet<(usize, DeviceSummary)> = tokio::task::JoinSet::new();
+    let count = deduped.len();
+    for (idx, dev) in deduped.into_iter().enumerate() {
+        join_set.spawn(async move { (idx, summarize_device(dev).await) });
+    }
+
+    let mut ordered: Vec<Option<DeviceSummary>> = vec![None; count];
+    while let Some(joined) = join_set.join_next().await {
+        if let Ok((idx, summary)) = joined
+            && idx < ordered.len()
+        {
+            ordered[idx] = Some(summary);
+        }
+    }
+    Ok(ordered.into_iter().flatten().collect())
+}
+
+/// Result of enabling Wi-Fi lockdown connections on a USB-attached iPhone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WifiEnableReport {
+    /// Device UDID reported by `usbmuxd`.
+    pub udid: String,
+    /// Whether `EnableWifiConnections` is enabled in `com.apple.mobile.wireless_lockdown`.
+    pub wifi_connections: bool,
+    /// Whether `EnableWifiDebugging` is enabled in `com.apple.mobile.wireless_lockdown`.
+    pub wifi_debugging: bool,
+    /// `true` when `EnableWifiConnections` was already enabled before this call.
+    pub already_enabled: bool,
+    /// Optional non-fatal note (for example when `EnableWifiDebugging` could not be written).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+fn pick_usb_device(devices: Vec<UsbmuxdDevice>, udid: &str) -> Result<UsbmuxdDevice> {
+    let mut seen_non_usb = false;
+    for dev in devices {
+        if !same_udid(&dev.udid, udid) {
+            continue;
+        }
+        if matches!(dev.connection_type, Connection::Usb) {
+            return Ok(dev);
+        }
+        seen_non_usb = true;
+    }
+    if seen_non_usb {
+        Err(Error::new(
+            "usb_required",
+            format!(
+                "iPhone {udid} is not attached over USB; connect it over USB once to enable Wi-Fi lockdown"
+            ),
+        ))
+    } else {
+        Err(Error::new(
+            "no_device",
+            format!("no USB-attached iPhone with UDID {udid} found via usbmuxd"),
+        ))
+    }
+}
+
+/// Enables wireless lockdown connections (`EnableWifiConnections = true`, plus best-effort
+/// `EnableWifiDebugging = true`) in `com.apple.mobile.wireless_lockdown` on a paired,
+/// USB-attached iPhone so unplugging USB keeps the iPhone reachable over Wi-Fi without
+/// Finder or Xcode.
+///
+/// # Errors
+///
+/// Returns an [`Error`] with code:
+/// - `bad_request` if `udid` is empty
+/// - `usb_required` if the device is only reachable over Wi-Fi
+/// - `no_device` if no matching USB device is found in `usbmuxd`
+/// - `untrusted` or `pairing` if no valid pairing record is accepted by the device
+/// - `timeout` or `transport` if the bounded 10-second lockdown session fails
+pub async fn enable_wifi_connections(udid: &str) -> Result<WifiEnableReport> {
+    let udid = udid.trim();
+    if udid.is_empty() {
+        return Err(Error::new(
+            "bad_request",
+            "enable_wifi_connections requires a non-empty device UDID",
+        ));
+    }
+
+    let raw = list_raw_devices().await?;
+    let dev = pick_usb_device(raw, udid)?;
+    let Some(bytes) = DefaultPairingStore::from_env().get(&dev.udid).await? else {
+        return Err(Error::new(
+            "untrusted",
+            "this computer is not paired with the iPhone yet; unlock it and tap Trust first",
+        ));
+    };
+    let pf = PairingFile::from_bytes(&bytes)
+        .map_err(|_| Error::new("pairing", "the stored pairing record did not parse"))?;
+
+    bounded(
+        "enable wifi connections",
+        WIFI_ENABLE_TIMEOUT,
+        quiet(async {
+            let mut ld = lockdown(&dev).await?;
+            match ld.start_session(&pf).await {
+                Ok(_) => {}
+                Err(idevice::IdeviceError::InvalidHostID) => {
+                    return Err(Error::new(
+                        "untrusted",
+                        "the iPhone rejected this computer's pairing record; unlock it and tap Trust again",
+                    ));
+                }
+                Err(err) => return Err(tx("start_session")(err)),
+            }
+
+            let already_enabled = ld
+                .get_value(
+                    Some("EnableWifiConnections"),
+                    Some(WIRELESS_LOCKDOWN_DOMAIN),
+                )
+                .await
+                .ok()
+                .and_then(|v| v.as_boolean())
+                .unwrap_or(false);
+
+            let already_debugging = ld
+                .get_value(Some("EnableWifiDebugging"), Some(WIRELESS_LOCKDOWN_DOMAIN))
+                .await
+                .ok()
+                .and_then(|v| v.as_boolean())
+                .unwrap_or(false);
+
+            if !already_enabled {
+                ld.set_value(
+                    "EnableWifiConnections",
+                    plist::Value::Boolean(true),
+                    Some(WIRELESS_LOCKDOWN_DOMAIN),
+                )
+                .await
+                .map_err(tx("set EnableWifiConnections"))?;
+            }
+
+            let (wifi_debugging, warning) = if already_debugging {
+                (true, None)
+            } else {
+                match ld
+                    .set_value(
+                        "EnableWifiDebugging",
+                        plist::Value::Boolean(true),
+                        Some(WIRELESS_LOCKDOWN_DOMAIN),
+                    )
+                    .await
+                {
+                    Ok(()) => (true, None),
+                    Err(err) => (
+                        false,
+                        Some(format!(
+                            "EnableWifiDebugging was not set (device may be locked or restricted): {err}"
+                        )),
+                    ),
+                }
+            };
+
+            let _ = ld.shutdown().await;
+
+            Ok(WifiEnableReport {
+                udid: dev.udid.clone(),
+                wifi_connections: true,
+                wifi_debugging,
+                already_enabled,
+                warning,
+            })
+        }),
+    )
+    .await
+}
+
+/// Handle to a running loopback-only (`127.0.0.1`) `usbmuxd` TCP port forwarder.
+///
+/// Dropping this handle aborts the listener task and every active forwarded
+/// connection. Call [`Self::shutdown`] to stop the listener and await task
+/// termination explicitly.
+pub struct UsbmuxForwardHandle {
+    local_addr: std::net::SocketAddr,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for UsbmuxForwardHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UsbmuxForwardHandle")
+            .field("local_addr", &self.local_addr)
+            .field("active", &self.task.is_some())
+            .finish()
+    }
+}
+
+impl UsbmuxForwardHandle {
+    /// Returns the bound loopback socket address (`127.0.0.1:<port>`).
+    #[must_use]
+    pub fn local_addr(&self) -> std::net::SocketAddr {
+        self.local_addr
+    }
+
+    /// Stops the loopback listener and aborts every active forwarded connection.
+    pub async fn shutdown(mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+            let _ = task.await;
+        }
+    }
+}
+
+impl Drop for UsbmuxForwardHandle {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+    }
+}
+
+fn pick_forward_device(devices: Vec<UsbmuxdDevice>, udid: &str) -> Option<UsbmuxdDevice> {
+    devices
+        .into_iter()
+        .filter(|d| same_udid(&d.udid, udid))
+        .min_by_key(|d| !matches!(d.connection_type, Connection::Usb))
+}
+
+async fn connect_usbmux_port(udid: &str, remote_port: u16) -> Result<Box<dyn ReadWrite>> {
+    bounded("usbmuxd forward connect", USBMUXD_TIMEOUT, async {
+        let mut mux = usbmuxd().await?;
+        let devices = mux.get_devices().await.map_err(tx("usbmuxd list"))?;
+        let device = pick_forward_device(devices, udid).ok_or_else(|| {
+            Error::new(
+                "no_device",
+                format!("no iOS device with UDID {udid} found via usbmuxd"),
+            )
+        })?;
+        let connect_mux = usbmuxd().await?;
+        let idev = connect_mux
+            .connect_to_device(device.device_id, remote_port, USBMUX_FORWARD_LABEL)
+            .await
+            .map_err(tx("usbmuxd connect"))?;
+        idev.get_socket()
+            .ok_or_else(|| Error::new("transport", "usbmuxd returned no socket"))
+    })
+    .await
+}
+
+/// Starts an in-process loopback-only (`127.0.0.1:<local_port>`) TCP forwarder
+/// to `remote_port` on the iOS device identified by `udid` through `usbmuxd`.
+///
+/// Passing `local_port = 0` binds an ephemeral loopback port inspectable via
+/// [`UsbmuxForwardHandle::local_addr`]. Each accepted connection resolves `udid`
+/// freshly via `usbmuxd` (preferring USB over network attachment), connects to
+/// `remote_port`, and copies bytes bidirectionally.
+///
+/// # Errors
+///
+/// Returns an [`Error`] with code:
+/// - `bad_request` if `udid` is empty or `remote_port` is `0`
+/// - `bind_failed` if `127.0.0.1:<local_port>` cannot be bound
+pub async fn start_usbmux_forward(
+    udid: &str,
+    local_port: u16,
+    remote_port: u16,
+) -> Result<UsbmuxForwardHandle> {
+    let udid = udid.trim();
+    if udid.is_empty() {
+        return Err(Error::new(
+            "bad_request",
+            "usbmuxd forward requires a non-empty device UDID",
+        ));
+    }
+    if remote_port == 0 {
+        return Err(Error::new(
+            "bad_request",
+            "usbmuxd forward requires a non-zero remote port",
+        ));
+    }
+
+    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, local_port))
+        .await
+        .map_err(|err| {
+            Error::new(
+                "bind_failed",
+                format!("cannot bind 127.0.0.1:{local_port}: {err}"),
+            )
+        })?;
+    let local_addr = listener.local_addr().map_err(|err| {
+        Error::new(
+            "bind_failed",
+            format!("failed to read loopback listener address: {err}"),
+        )
+    })?;
+
+    let target_udid = udid.to_string();
+    let task = tokio::spawn(async move {
+        let mut connections: tokio::task::JoinSet<()> = tokio::task::JoinSet::new();
+        loop {
+            tokio::select! {
+                accepted = listener.accept() => match accepted {
+                    Ok((mut client, _)) => {
+                        if connections.len() >= USBMUX_FORWARD_MAX_CONNECTIONS {
+                            log::warn!(
+                                "usbmuxd forward on {local_addr} reached {USBMUX_FORWARD_MAX_CONNECTIONS} active connections; dropping incoming connection"
+                            );
+                            drop(client);
+                            continue;
+                        }
+                        let udid = target_udid.clone();
+                        connections.spawn(async move {
+                            let _ = client.set_nodelay(true);
+                            match connect_usbmux_port(&udid, remote_port).await {
+                                Ok(mut phone) => {
+                                    if let Err(err) =
+                                        tokio::io::copy_bidirectional(&mut client, &mut phone).await
+                                    {
+                                        log::debug!(
+                                            "usbmuxd forward {local_addr} -> {remote_port} ended: {err}"
+                                        );
+                                    }
+                                    let _ = tokio::io::AsyncWriteExt::shutdown(&mut phone).await;
+                                }
+                                Err(err) => {
+                                    log::debug!(
+                                        "usbmuxd forward connect to {udid}:{remote_port} failed: {err}"
+                                    );
+                                }
+                            }
+                        });
+                    }
+                    Err(err) => {
+                        log::warn!("usbmuxd forward accept on {local_addr} failed: {err}");
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                    }
+                },
+                Some(_) = connections.join_next(), if !connections.is_empty() => {}
+            }
+        }
+    });
+
+    Ok(UsbmuxForwardHandle {
+        local_addr,
+        task: Some(task),
+    })
 }
 
 pub(crate) async fn usbmuxd() -> Result<UsbmuxdConnection> {
@@ -549,6 +1022,7 @@ pub async fn probe(udid: Option<&str>) -> Result<LockdownProbe> {
 pub(crate) async fn read_probe(dev: &UsbmuxdDevice) -> Result<LockdownProbe> {
     let mut ld = lockdown(dev).await?;
     let v = ld.get_value(None, None).await.map_err(tx("get_value"))?;
+    let _ = ld.shutdown().await;
     Ok(LockdownProbe {
         udid: dev.udid.clone(),
         ios_version: plist_str(&v, "ProductVersion"),
@@ -577,6 +1051,7 @@ pub async fn passcode_protected(udid: &str) -> Result<Option<bool>> {
                 .get_value(Some("PasswordProtected"), None)
                 .await
                 .map_err(tx("get_value PasswordProtected"))?;
+            let _ = ld.shutdown().await;
             Ok(v.as_boolean())
         }),
     )
@@ -647,6 +1122,7 @@ pub(crate) async fn trusted_read_device<S: PairingStore>(
                 .await
                 .ok()
                 .and_then(|v| v.as_boolean());
+            let _ = ld.shutdown().await;
             Ok(Some(TrustedRead {
                 name,
                 developer_mode,
@@ -694,6 +1170,7 @@ pub async fn developer_mode(udid: &str, action: DeveloperModeAction) -> Result<(
                 DeveloperModeAction::Enable => amfi.enable_developer_mode().await,
                 DeveloperModeAction::Accept => amfi.accept_developer_mode().await,
             };
+            let _ = amfi.shutdown().await;
             sent.map_err(|e| {
                 let text = format!("{e:?}");
                 if text.to_ascii_lowercase().contains("passcode") {
@@ -796,7 +1273,9 @@ async fn connect_network<S: PairingStore>(
         let mut ld = LockdownClient::connect_rsd(tcp, hs)
             .await
             .map_err(tx("lockdown over RSD"))?;
-        lockdown_info(&mut ld).await
+        let info = lockdown_info(&mut ld).await;
+        let _ = ld.shutdown().await;
+        info
     })
     .await?;
     if ios_major(&phone.ios_version) < 27 {
@@ -1042,7 +1521,9 @@ pub(crate) fn plist_str(v: &plist::Value, key: &str) -> String {
 async fn session_info(dev: &UsbmuxdDevice, pf: &PairingFile) -> Result<PhoneInfo> {
     let mut ld = lockdown(dev).await?;
     ld.start_session(pf).await.map_err(tx("start_session"))?;
-    lockdown_info(&mut ld).await
+    let info = lockdown_info(&mut ld).await;
+    let _ = ld.shutdown().await;
+    info
 }
 
 /// Identity, Developer Mode and screen size from a lockdown that answers
@@ -1147,6 +1628,7 @@ async fn rebuild(udid: &str, pf: &PairingFile) -> Result<(Conn, String)> {
             let mut c = quiet(async {
                 let mut ld = lockdown(&dev).await?;
                 ld.start_session(pf).await.map_err(tx("start_session"))?;
+                let _ = ld.shutdown().await;
                 tunnel(&dev, pf).await
             })
             .await?;
@@ -2607,5 +3089,205 @@ mod tests {
             assert!(pairing::get_non_unix(&store, "SYMLINK-WIN").is_err());
             assert!(pairing::put_non_unix(&store, "SYMLINK-WIN", b"x").is_err());
         }
+    }
+
+    #[test]
+    fn pick_forward_device_prefers_usb_and_normalizes_udid() {
+        let net = UsbmuxdDevice {
+            connection_type: Connection::Network(std::net::IpAddr::V4(std::net::Ipv4Addr::new(
+                192, 168, 1, 10,
+            ))),
+            udid: "00008110-001A2B3C".to_string(),
+            device_id: 11,
+        };
+        let usb = UsbmuxdDevice {
+            connection_type: Connection::Usb,
+            udid: "00008110001a2b3c".to_string(),
+            device_id: 22,
+        };
+        let other = UsbmuxdDevice {
+            connection_type: Connection::Usb,
+            udid: "00008120-00998877".to_string(),
+            device_id: 33,
+        };
+
+        let picked = pick_forward_device(
+            vec![net.clone(), other.clone(), usb.clone()],
+            "00008110-001a2b3c",
+        )
+        .expect("should match UDID");
+        assert_eq!(picked.device_id, 22);
+        assert!(matches!(picked.connection_type, Connection::Usb));
+
+        let net_only = pick_forward_device(vec![net, other], "00008110001A2B3C")
+            .expect("should fall back to network match");
+        assert_eq!(net_only.device_id, 11);
+
+        assert!(pick_forward_device(Vec::new(), "00008110-001A2B3C").is_none());
+    }
+
+    #[tokio::test]
+    async fn usbmux_forward_binds_loopback_validates_and_shuts_down() {
+        let empty = start_usbmux_forward("  ", 0, 8100).await.unwrap_err();
+        assert_eq!(empty.code, "bad_request");
+
+        let zero_remote = start_usbmux_forward("00008110-001A2B3C", 0, 0)
+            .await
+            .unwrap_err();
+        assert_eq!(zero_remote.code, "bad_request");
+
+        let handle = start_usbmux_forward("00008110-001A2B3C", 0, 8100)
+            .await
+            .expect("ephemeral loopback forwarder should bind");
+        let addr = handle.local_addr();
+        assert_eq!(
+            addr.ip(),
+            std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)
+        );
+        assert!(addr.port() > 0);
+
+        let dup = start_usbmux_forward("00008110-001A2B3C", addr.port(), 8100)
+            .await
+            .unwrap_err();
+        assert_eq!(dup.code, "bind_failed");
+
+        handle.shutdown().await;
+
+        let rebound = tokio::net::TcpListener::bind(addr)
+            .await
+            .expect("port should be released after shutdown");
+        drop(rebound);
+    }
+
+    #[test]
+    fn pick_usb_device_requires_usb_attachment() {
+        let net = UsbmuxdDevice {
+            connection_type: Connection::Network(std::net::IpAddr::V4(std::net::Ipv4Addr::new(
+                192, 168, 1, 10,
+            ))),
+            udid: "00008110-001A2B3C".to_string(),
+            device_id: 1,
+        };
+        let usb = UsbmuxdDevice {
+            connection_type: Connection::Usb,
+            udid: "00008110001a2b3c".to_string(),
+            device_id: 2,
+        };
+
+        let picked = pick_usb_device(vec![net.clone(), usb], "00008110-001a2b3c")
+            .expect("USB entry should be selected");
+        assert_eq!(picked.device_id, 2);
+
+        let err = pick_usb_device(vec![net], "00008110001A2B3C").unwrap_err();
+        assert_eq!(err.code, "usb_required");
+
+        let missing = pick_usb_device(Vec::new(), "00008110-001A2B3C").unwrap_err();
+        assert_eq!(missing.code, "no_device");
+    }
+
+    #[tokio::test]
+    async fn enable_wifi_connections_rejects_empty_udid() {
+        let err = enable_wifi_connections("   ").await.unwrap_err();
+        assert_eq!(err.code, "bad_request");
+    }
+
+    #[test]
+    fn wifi_enable_report_serializes_camel_case_and_omits_none_warning() {
+        let report = WifiEnableReport {
+            udid: "00008110-001A2B3C".to_string(),
+            wifi_connections: true,
+            wifi_debugging: true,
+            already_enabled: false,
+            warning: None,
+        };
+        let val = serde_json::to_value(&report).unwrap();
+        assert_eq!(val["udid"], "00008110-001A2B3C");
+        assert_eq!(val["wifiConnections"], true);
+        assert_eq!(val["wifiDebugging"], true);
+        assert_eq!(val["alreadyEnabled"], false);
+        assert!(val.get("warning").is_none());
+
+        let with_warn = WifiEnableReport {
+            warning: Some("locked".to_string()),
+            ..report
+        };
+        let warn_val = serde_json::to_value(&with_warn).unwrap();
+        assert_eq!(warn_val["warning"], "locked");
+    }
+
+    #[test]
+    fn dedup_raw_devices_prefers_usb_over_network() {
+        let net = UsbmuxdDevice {
+            connection_type: Connection::Network(std::net::IpAddr::V4(std::net::Ipv4Addr::new(
+                10, 0, 0, 5,
+            ))),
+            udid: "00008110-001A2B3C".to_string(),
+            device_id: 1,
+        };
+        let usb = UsbmuxdDevice {
+            connection_type: Connection::Usb,
+            udid: "00008110001a2b3c".to_string(),
+            device_id: 2,
+        };
+        let deduped = dedup_raw_devices(vec![net, usb]);
+        assert_eq!(deduped.len(), 1);
+        assert_eq!(deduped[0].device_id, 2);
+        assert!(matches!(deduped[0].connection_type, Connection::Usb));
+    }
+
+    #[test]
+    fn pairing_file_accepts_missing_wifi_mac_address() {
+        let plist_bytes = br#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>DeviceCertificate</key><data>ZGV2aWNl</data>
+    <key>HostPrivateKey</key><data>aG9zdGtleQ==</data>
+    <key>HostCertificate</key><data>aG9zdGNlcnQ=</data>
+    <key>RootPrivateKey</key><data>cm9vdGtleQ==</data>
+    <key>RootCertificate</key><data>cm9vdGNlcnQ=</data>
+    <key>SystemBUID</key><string>TEST-SYSTEM-BUID</string>
+    <key>HostID</key><string>TEST-HOST-ID</string>
+</dict>
+</plist>"#;
+        let pf = PairingFile::from_bytes(plist_bytes)
+            .expect("pairing file without WiFiMACAddress should parse");
+        assert_eq!(pf.wifi_mac_address, None);
+    }
+
+    #[test]
+    fn tss_add_ap_tags_includes_os_environment_and_manifest_properties() {
+        let mut info = plist::Dictionary::new();
+        info.insert(
+            "RequestManifestProperties".into(),
+            plist::Value::Array(vec![
+                plist::Value::String("CustomManifestKey".into()),
+                plist::Value::String("InfoOnlyKey".into()),
+            ]),
+        );
+        info.insert(
+            "InfoOnlyKey".into(),
+            plist::Value::String("from-info".into()),
+        );
+
+        let mut identity = plist::Dictionary::new();
+        identity.insert(
+            "Ap,OSEnvironment".into(),
+            plist::Value::String("prod".into()),
+        );
+        identity.insert(
+            "CustomManifestKey".into(),
+            plist::Value::String("from-identity".into()),
+        );
+        identity.insert("Info".into(), plist::Value::Dictionary(info));
+
+        let mut req = tss::TSSRequest::new();
+        req.add_ap_tags(&identity);
+        let xml = String::from_utf8(req.to_xml()).expect("valid utf8 plist");
+        assert!(xml.contains("Ap,OSEnvironment"));
+        assert!(xml.contains("CustomManifestKey"));
+        assert!(xml.contains("from-identity"));
+        assert!(xml.contains("InfoOnlyKey"));
+        assert!(xml.contains("from-info"));
     }
 }

@@ -58,6 +58,16 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
       ((n.flags?.clickable || n.flags?.long_clickable) && nodes.slice(k + 1, last[k]).some(hasLabel)));
   };
   const area = (b: Rect) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
+  // A fully overlaid panel can still have large gaps between its controls.
+  // Only match distinct, actionable Android leaf buttons at identical bounds.
+  const buttonSlot = (k: number, panel: Rect) => {
+    const n = nodes[k]!;
+    if (n.class_name !== "android.widget.Button" || !n.flags?.enabled || !n.flags.clickable ||
+        !n.resource_id || !hasLabel(n) || last[k] !== k + 1 || n.visibility_pct !== 100) return;
+    const b = n.bounds;
+    if (!b || empty(b) || !encloses(panel, b)) return;
+    return `${b.left},${b.top},${b.right},${b.bottom}`;
+  };
   const rootOf = (k: number) => { while (parent[k]! >= 0) k = parent[k]!; return k; };
   const children = new Map<number, number[]>();
   nodes.forEach((_, k) => {
@@ -72,13 +82,28 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
       if (empty(rc) || area(rc) < HIDDEN_LAYER * area(clip(nodes[rootOf(c)]!.bounds))) continue;
       if (!nodes.slice(c, last[c]).some(drawn)) continue;
       const covers: Rect[] = [];
+      let buttons: Map<string, string | null> | undefined;
       for (const s of kids) {
         if (s === c || paintedAbove(nodes[s], nodes[c]) !== true || !nodes[s]!.bounds || !overlaps(clip(nodes[s]!.bounds), rc)) continue;
+        const overlaid = encloses(clip(nodes[s]!.bounds), rc);
         for (let k = s; k < last[s]!; k++) {
           const n = nodes[k]!;
           if (!n.bounds || !(n.visibility_pct > 0) || !shows(k)) continue;
           const b = clip(n.bounds);
           if (!empty(b) && overlaps(b, rc) && !encloses(b, rc)) covers.push(b);
+          const slot = overlaid && buttonSlot(k, rc);
+          if (slot) {
+            buttons ??= new Map();
+            // Multiple candidates in the same slot are ambiguous.
+            buttons.set(slot, buttons.has(slot) ? null : n.resource_id!);
+          }
+        }
+      }
+      if (buttons) {
+        for (let k = c; k < last[c]!; k++) {
+          const slot = buttonSlot(k, rc);
+          const above = slot && buttons.get(slot);
+          if (above && above !== nodes[k]!.resource_id) hidden.add(k);
         }
       }
       if (!covers.length || coveredShare(rc, covers) < HIDDEN_COVER) continue;

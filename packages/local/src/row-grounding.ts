@@ -9,7 +9,8 @@ const MAX_GROUPS_ONE = 2000;
 
 type Row = Record<string, unknown>;
 
-const NUMBER = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\d.])(?:\+?\d{1,3}[\s-]?)?\(\d{1,4}\)[\s.-]?\d[\d ./-]*\d|\+?\d[\d ./-]*\d/g;
+/** Digits grouped in threes (129,999), or the Indian way with twos before the last three (1,29,999). */
+const NUMBER = /(?<!\d)\d{1,2}(?:,\d{2})+,\d{3}(?!\d|,\d)(?:\.\d+)?|\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\d.])(?:\+?\d{1,3}[\s-]?)?\(\d{1,4}\)[\s.-]?\d[\d ./-]*\d|\+?\d[\d ./-]*\d/g;
 const DATE_OR_TIME = new RegExp([
   "\\b\\d{4}-\\d{1,2}-\\d{1,2}(?:[T ]\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})?)?\\b",
   "\\b\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4}\\b",

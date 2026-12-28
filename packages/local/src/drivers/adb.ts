@@ -34,6 +34,7 @@ type ClipHelperSetMode = "inline" | "file" | "secret-file";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const CAPTURE_TIMEOUT_MS = 20_000;
+const NOT_IDLE = "could not get idle state";
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const FILE_TIMEOUT_MS = 120_000;
 const CDP_VERSION_TIMEOUT_MS = 5_000;
@@ -260,6 +261,16 @@ function firstLine(r: AdbResult): string {
   return `${r.stdout.toString("utf8")}\n${r.stderr}`.split("\n").find((l) => l.trim() !== "")?.trim() || `exit ${r.code}`;
 }
 
+/** The first line, plus the next one when the first is only the header Android prints above an exception. */
+function shellFailure(printed: string): string {
+  const [first = "", reason] = printed.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!reason || !/^Exception occurred while executing '.*':$/.test(first)) return first;
+  const hint = reason.includes("INJECT_EVENTS")
+    ? " The phone is blocking simulated input from adb. On Xiaomi phones, check that \"USB debugging (Security settings)\" is on in Developer options."
+    : "";
+  return `${first} ${reason}${hint}`;
+}
+
 function clipboardUnsupported(r: AdbResult): string | undefined {
   const err = r.stderr.trim();
   const out = r.stdout.toString("utf8").trim();
@@ -311,7 +322,7 @@ export class AdbDriver implements DeviceDriver {
     const r = await this.adb(["shell", ...args], signal, timeoutMs);
     const printed = `${r.stdout.toString("utf8")}\n${r.stderr}`.trim();
     if (r.code !== 0 || /\b(?:Exception|Error)\b|monkey aborted/.test(printed)) {
-      return { ok: false, error: printed.split("\n").find((l) => l.trim() !== "")?.trim() || `exit ${r.code}` };
+      return { ok: false, error: shellFailure(printed) || `exit ${r.code}` };
     }
     return { ok: true };
   }
@@ -605,14 +616,22 @@ export class AdbDriver implements DeviceDriver {
   }
 
   private async dumpXml(signal?: AbortSignal): Promise<string> {
-    const direct = (await this.adb(["exec-out", "uiautomator", "dump", "/dev/tty"], signal, CAPTURE_TIMEOUT_MS)).stdout.toString("utf8");
+    const first = await this.adb(["exec-out", "uiautomator", "dump", "/dev/tty"], signal, CAPTURE_TIMEOUT_MS);
+    const direct = first.stdout.toString("utf8");
     const end = direct.lastIndexOf("</hierarchy>");
     if (end >= 0) return direct.slice(direct.indexOf("<"), end + "</hierarchy>".length);
+    const notIdle = `${direct}\n${first.stderr}`.includes(NOT_IDLE);
     const dumpPath = `${pinnedFileConfinement.runtimeRoot}lusor-ui-${randomUUID()}.xml`;
     try {
       const dumped = await this.shellStep(["uiautomator", "dump", dumpPath], signal, CAPTURE_TIMEOUT_MS);
       if (!dumped.ok) throw new Error(`uiautomator dump: ${dumped.error}`);
-      return (await this.adb(["exec-out", "cat", dumpPath], signal)).stdout.toString("utf8");
+      const xml = (await this.adb(["exec-out", "cat", dumpPath], signal)).stdout.toString("utf8");
+      if (notIdle && !xml.includes("<hierarchy")) throw new Error("no tree");
+      return xml;
+    } catch (err) {
+      // The second dump often runs out of time here, and its own error would hide why the first one failed.
+      if (notIdle) throw new Error(`the screen did not go idle, so its UI tree could not be read; it may be animating (uiautomator: ${NOT_IDLE})`);
+      throw err;
     } finally {
       await this.shellStep(["rm", "-f", dumpPath]).catch(() => undefined);
     }

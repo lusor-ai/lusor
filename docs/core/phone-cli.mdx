@@ -3,7 +3,7 @@ title: "phone-cli"
 description: "Control real iOS 27+ iPhones, Android phones, emulators, and Lusor Cloud Phones from your terminal or agent with flat CLI commands and stdio MCP."
 ---
 
-`phone-cli` (binary `phone`, alias `phone-cli`, source at [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)) gives coding agents a single command-line tool and stdio MCP server for real iPhones, Android phones, emulators, and optional cloud phones. Local mode runs directly on your machine with no Lusor account, no model API key, and no telemetry. See the [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md) for the full upstream guide and release details.
+`phone-cli` (binary `phone`, alias `phone-cli`, source at [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)) gives coding agents a single command-line tool, a local stdio MCP server, and a hosted remote Streamable HTTP MCP endpoint (`https://mcp.phone-cli.dev/mcp`) for real iPhones, Android phones, emulators, and optional cloud phones. Local mode runs directly on your machine with no Lusor account, no model API key, and no telemetry. See the [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md) for the full upstream guide and release details.
 
 ```bash
 npm install -g phone-cli
@@ -12,25 +12,34 @@ phone doctor
 phone snapshot
 ```
 
-You can also run without installing globally via `npx phone-cli devices`. Global installation registers both the `phone` binary and the `phone-cli` alias.
+You can also run without installing globally via `npx -y phone-cli devices`. Global installation registers both the `phone` binary and the `phone-cli` alias.
 
-In `v0.1.0`, prebuilt npm release binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`). Windows and Linux (`arm64`) currently require building from source with Rust (`cargo build --release` from [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)) until prebuilt release assets are published.
+In `v0.4.0`, prebuilt npm release binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`). Windows and Linux (`arm64`) require building from source with Rust (`cd crates && cargo build --release -p phone-cli` from [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)).
+
+## Included in v0.4.0
+
+`phone-cli` `v0.4.0` ships all 19 flat CLI commands, `--format <compact|markdown|json>` (alias `md`), 4 embedded skill files (`SKILL.md`, `onboarding.md`, `install.md`, and `setup-prompt.md`), and 15 MCP tools returned by `tools/list` (16 accepted names including the backward-compatible `phone_cdp` alias):
+
+- **Core control and screen reading.** `devices`, `doctor`, `snapshot`/`tree`, `read [-i]` (Markdown output by default), `tap`, `type`, `swipe`, `scroll`, `press`, `open`, and `screenshot`.
+- **Browser and WebView inspection.** `phone browser` (keeping `phone cdp` as an alias), `phone browser call` for raw JSON-RPC, and a loopback iOS 27+ Safari and WebView WebKit Inspector WebSocket bridge (`phone browser ws` with `--protocol <webkit|cdp>` and `--cdp-compat`).
+- **App maps, walking, and Live View.** `phone map <show|route|validate|sanitize|record>`, zero-LLM-key local BFS exploration with `phone walk`, and local loopback browser Live View with `phone live`.
+- **Session recording and offline analysis.** `phone record` (timestamped `steps.json`, PNG keyframes, optional `recording.mp4`, `audio.wav`, `--sanitize`, and `replay.sh`) and `phone watch` (pure-Rust scene-change and stall or cycle loop detection, optional local `tesseract` OCR, optional local Whisper transcription, and opt-in BYOK vision OCR).
 
 ## Supported platforms
 
-`phone-cli` combines native iOS 27 accessibility tree and HID input, Android `adb` control across USB, Wi-Fi, and emulators, generational `{ ref, seq }` snapshot refs, built-in agent skills and MCP, and an optional `--cloud` flag in one CLI.
+`phone-cli` combines native iOS 27+ accessibility tree and HID input, Android `adb` control across USB, Wi-Fi, and emulators, generational `{ ref, seq }` snapshot refs, built-in agent skills and MCP, and an optional `--cloud` flag in one CLI.
 
-| Target | Connection and OS | Screen reading and input | Browser CDP | Account and cost |
+| Target | Connection and OS | Screen reading and input | Browser inspection | Account and cost |
 | --- | --- | --- | --- | --- |
-| Real iPhone (iOS 27+) | USB, Wi-Fi, or Tailscale built directly into the single `phone` binary. Prebuilt `v0.1.0` npm binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`); build from source with Rust on Windows and Linux (`arm64`). No Xcode, WebDriverAgent, Apple Developer signing, or separate `phone-ios` binary required. | Reads the iOS accessibility tree directly with native HID touch and keyboard input, without capturing a Mac iPhone Mirroring window or relying on Vision OCR (unlike screen-mirroring tools for personal iPhone control). | Safari CDP | Free locally, no account, no model API key, no telemetry. |
-| Real Android and emulators | USB `adb`, Wireless Debugging or `adb connect` over Wi-Fi, and Android Emulators. Prebuilt `v0.1.0` npm binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`); build from source with Rust on Windows and Linux (`arm64`). | Reads the Android UI accessibility tree with `{ ref, seq }` refs, plus ASCII and Unicode typing. | Chrome CDP | Free locally, no account, no model API key, no telemetry. |
-| Optional `--cloud` | Same flat control commands against hosted Lusor Cloud iPhones and Cloud Androids using `LUSOR_API_KEY`. | Same control commands, `{ ref, seq }` refs, and `phone mcp` tools for unattended or parallel runs. | `phone --cloud --device <id> cdp ws` returns the Cloud Android CDP WebSocket URL (`tabs`, `eval`, and `url` are local-only). | Optional Lusor Cloud account and credits when you pass `--cloud`. |
+| Real iPhone (iOS 27+) | USB, Wi-Fi, or Tailscale built directly into the single `phone` binary. Prebuilt `v0.4.0` npm binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`); build from source with Rust on Windows and Linux (`arm64`). No Xcode, WebDriverAgent, Apple Developer signing, or separate `phone-ios` binary required. | Reads the iOS accessibility tree directly with native HID touch and keyboard input, without capturing a Mac iPhone Mirroring window or relying on Vision OCR (unlike screen-mirroring tools for personal iPhone control). | Safari and WebView WebKit Inspector with optional `--cdp-compat` bridge. | Free locally, no account, no model API key, no telemetry. |
+| Real Android and emulators | USB `adb`, Wireless Debugging or `adb connect` over Wi-Fi, and Android Emulators. Prebuilt `v0.4.0` npm binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`); build from source with Rust on Windows and Linux (`arm64`). | Reads the Android UI accessibility tree with `{ ref, seq }` refs, plus ASCII and Unicode typing. | Chrome and WebView CDP, including `phone browser call`. | Free locally, no account, no model API key, no telemetry. |
+| Optional `--cloud` | Same flat control commands against hosted Lusor Cloud iPhones and Cloud Androids using `LUSOR_API_KEY`. | Same control commands, `{ ref, seq }` refs, and `phone mcp` tools for unattended or parallel runs. | `phone --cloud --device <id> browser ws` (or `cdp ws`) returns the Cloud Android CDP WebSocket URL (`tabs`, `eval`, `url`, and `call` are local-only). | Optional Lusor Cloud account and credits when you pass `--cloud`. |
 
-Native iOS 27+ accessibility tree and HID input are built directly into the single `phone` binary (no Xcode, no WebDriverAgent, and no separate `phone-ios` binary required). `PHONE_IOS_DRIVER_BIN` remains an optional override, and `--wda-url <url>` remains available for older iOS runners or iOS Simulator. For multi-page `scrape`, `crawl`, and built-in agent loops, see the [Local CLI (`npx lusor-ai`)](/core/local-cli).
+Native iOS 27+ accessibility tree and HID input are built directly into the single `phone` binary (no Xcode, no WebDriverAgent, and no separate `phone-ios` binary required). `PHONE_IOS_DRIVER_BIN` remains an optional override, and `--wda-url <url>` remains available for older iOS runners over an isolated tunnel or `iproxy`, or for iOS Simulator. For multi-page `scrape`, `crawl`, and built-in agent loops, see the [Local CLI (`npx lusor-ai`)](/core/local-cli).
 
 ## Safe first run and actions
 
-Every command emits compact, token-efficient text by default. Pass `--json` when a script needs strict JSON output.
+Most commands emit compact, token-efficient text by default (`phone read` defaults to Markdown output instead). Pass `--format <compact|markdown|json>` (alias `md`) or `--json` when a script needs Markdown or strict JSON output.
 
 Start with read-only checks to verify your local driver and read the current screen:
 
@@ -38,6 +47,7 @@ Start with read-only checks to verify your local driver and read the current scr
 phone doctor
 phone devices
 phone snapshot
+phone read -i
 ```
 
 Inspect the refs returned by `phone snapshot` before tapping or typing. Refs such as `e4` and `e2` below are illustrative examples from your own snapshot output; always run a fresh `phone snapshot` after an action before referencing new elements:
@@ -59,9 +69,9 @@ phone scroll down --amount 0.6
 phone swipe up
 phone press home
 
-# Save a screenshot and inspect browser tabs over CDP
+# Save a screenshot and inspect browser tabs
 phone screenshot ./screen.png
-phone cdp tabs
+phone browser tabs
 ```
 
 ## Generational refs and `StaleRefError`
@@ -83,11 +93,10 @@ Paste this prompt into Claude Code, Codex, Cursor, OpenClaw, Hermes, or Pi:
 Install phone-cli (`npm install -g phone-cli`), register the skill for this client (`phone skill install --agent <claude|codex|cursor|openclaw|hermes|pi> --scope user`, or `phone skill install --target <client-skills-dir>` for another client skill path), run `phone doctor`, and walk me through connecting my iPhone or Android phone using https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/onboarding.md and https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/install.md.
 ```
 
-You can also view or install the skill directly for a specific agent. When `--agent` is omitted, `phone skill install` writes `.agents/skills/phone/SKILL.md` by default; pass `--target <dir>` to write to a custom directory:
+You can also view or install the skill directly for a specific agent. `phone skill show` prints the selected `SKILL.md` content only, while `phone skill install` embeds and installs all 4 bundled files together (`SKILL.md`, `onboarding.md`, `install.md`, and `setup-prompt.md`). For Claude Code, always pass `--agent claude` (omitting `--agent` writes `.agents/skills/phone/SKILL.md`, which Claude Code does not discover automatically). Pass `--target <dir>` to write to a custom directory:
 
 ```bash
 phone skill show
-phone skill install
 phone skill install --agent claude --scope user
 phone skill install --agent codex --scope user
 phone skill install --agent cursor --scope project
@@ -97,9 +106,16 @@ phone skill install --agent pi --scope user
 phone skill install --target ./custom-skills-dir
 ```
 
-## Local and cloud MCP (`phone mcp`)
+## Local stdio MCP and hosted remote MCP
 
-`phone mcp` starts a stdio JSON-RPC 2.0 MCP server that exposes 11 tools to any MCP-compatible coding agent: `phone_devices`, `phone_doctor`, `phone_snapshot`, `phone_tap`, `phone_type`, `phone_swipe`, `phone_scroll`, `phone_press`, `phone_open`, `phone_screenshot`, and `phone_cdp`. Add it to your client's MCP configuration for local phones:
+### Local stdio MCP (`phone mcp`)
+
+`phone mcp` starts a local stdio JSON-RPC 2.0 MCP server exposing 15 tools in `tools/list` and accepting 16 tool names (including the backward-compatible `phone_cdp` alias for `phone_browser`). In default local mode, it reads local device accessibility trees with zero cloud calls:
+
+- **Core control, screen reading, and browser (12 tools in `tools/list`, 13 accepted names).** `phone_devices`, `phone_doctor`, `phone_snapshot`, `phone_read`, `phone_tap`, `phone_type`, `phone_swipe`, `phone_scroll`, `phone_press`, `phone_open`, `phone_screenshot`, and `phone_browser` (plus `phone_cdp` alias).
+- **Read-only inline app maps (3 tools in `tools/list`).** `phone_map_show`, `phone_map_route`, and `phone_map_validate`. These three `phone_map_*` tools accept inline `map` JSON objects only and reject host file `path` arguments for safety; use local CLI `phone map` to read files on disk.
+
+Add it to your client's MCP configuration for local phones:
 
 ```json
 {
@@ -112,36 +128,70 @@ phone skill install --target ./custom-skills-dir
 }
 ```
 
-To drive Lusor Cloud iPhones and Cloud Androids through the same `phone_*` tools, pass `["-y", "phone-cli", "mcp", "--cloud"]` and set `LUSOR_API_KEY` in the server environment.
+To drive Lusor Cloud iPhones and Cloud Androids over stdio through the same `phone_*` tools, pass `["-y", "phone-cli", "mcp", "--cloud"]` and set `LUSOR_API_KEY` in the server environment.
+
+### Hosted remote MCP (`https://mcp.phone-cli.dev/mcp`)
+
+Connect remote MCP clients with zero local CLI install using the live hosted Streamable HTTP endpoint at `https://mcp.phone-cli.dev/mcp`. It supports OAuth 2.1 with Dynamic Client Registration (DCR) and PKCE S256 for ChatGPT, Codex, Perplexity, Claude Remote Connectors, Cursor, and other Streamable HTTP MCP clients.
+
+Hosted remote MCP exposes 10 deterministic `phone_*` tools over authenticated Lusor workspace devices:
+
+- `phone_devices`, `phone_doctor` (read-only workspace device discovery and connection readiness checks)
+- `phone_snapshot`, `phone_screenshot` (screen inspection; `phone_snapshot` stamps `seq` and `e0..eN` refs with a parked `session_id` for follow-up ref actions)
+- `phone_tap`, `phone_type`, `phone_swipe`, `phone_scroll`, `phone_press`, `phone_open` (step-by-step actions with `stale_ref` recovery)
+
+When a screen lacks a native accessibility tree, Lusor's hosted AI vision service (operated by Lusor, Inc.) parses the screenshot into labeled UI elements.
+
+```json
+{
+  "mcpServers": {
+    "phone-cli": {
+      "type": "http",
+      "url": "https://mcp.phone-cli.dev/mcp"
+    }
+  }
+}
+```
+
+In ChatGPT, Perplexity, Claude Remote Connectors, or Codex, add `https://mcp.phone-cli.dev/mcp` as a remote MCP server URL and sign in through OAuth 2.1. Headless clients can also authenticate with `Authorization: Bearer <LUSOR_API_KEY>`.
 
 ## Global flags
 
 | Flag | Description |
 | --- | --- |
 | `--device <id>`, `-d <id>` | Target a specific device ID or serial when multiple phones are attached. |
-| `--platform <ios\|android>` | Restrict device selection to `ios` or `android`. |
-| `--wda-url <url>` | Connect to an isolated WebDriverAgent runner URL instead of native iOS 27. |
+| `--platform <ios\|android>` | Restrict device selection to `ios` (also accepts `iphone`) or `android`. |
+| `--wda-url <url>` | Connect to an isolated WebDriverAgent runner URL (tunnel, USB `iproxy`, or iOS Simulator) instead of native iOS 27+. |
 | `--cloud` | Run commands against Lusor Cloud phones using `LUSOR_API_KEY`. |
 | `--session <name>`, `--id <name>` | Override the default per-device session stored in `~/.phone-cli/sessions/`. |
+| `--format <compact\|markdown\|json>` | Select output format (`compact`, `markdown`, `md`, or `json`; `phone map show` also accepts `mermaid`). |
 | `--json` | Emit strict JSON output instead of compact text. |
 
 ## Command reference
+
+All 19 flat CLI commands ship in `v0.4.0`:
 
 | Command | Usage | Description |
 | --- | --- | --- |
 | `devices` | `phone devices` | List connected local iOS and Android devices, or workspace phones with `--cloud`. |
 | `doctor` | `phone doctor [ios\|android\|cloud]` | Verify local driver health, transport readiness, or cloud credentials. |
 | `snapshot` | `phone snapshot [-i]` (alias `phone tree`) | Read the active accessibility tree and stamp `seq` plus `e0..eN` refs. Pass `-i` for interactive elements only. |
+| `read` | `phone read [-i]` | Read the active screen as clean Markdown by default (override with `--format compact` or `--json`). |
 | `tap` | `phone tap <ref> [--seq <n>]` / `phone tap <x> <y>` / `phone tap --text\|--desc\|--res <val> [--index <n>]` | Tap a snapshot ref with optional `seq` guard, exact coordinates, or a live 0-based selector. |
 | `type` | `phone type <text> [--ref <eN> [--seq <n>] \| --text\|--desc\|--res <val> [--index <n>]] [--clear] [--submit]` | Type ASCII or Unicode text into the focused field or targeted element, with optional `seq` guard, 0-based selector `--index`, clear, and submit. |
-| `swipe` | `phone swipe <x1> <y1> <x2> <y2> [--ms <n>]` / `phone swipe <up\|down\|left\|right> [--ms <n>]` | Run a coordinate swipe or a directional swipe, with optional millisecond duration (`--ms`). |
-| `scroll` | `phone scroll <up\|down\|left\|right> [--amount <0.05..0.95>]` | Scroll in a direction by a screen fraction (`0.05` to `0.95`, default `0.6`). |
+| `swipe` | `phone swipe <x1> <y1> <x2> <y2> [--ms <n>]` / `phone swipe <up\|down\|left\|right> [--ms <n>]` | Run a coordinate swipe or a directional swipe, with optional millisecond duration (`--ms`, `1` to `60000`, default `300`). |
+| `scroll` | `phone scroll <up\|down\|left\|right> [--amount <0.05..0.95>]` | Scroll in a direction by a screen fraction (recommended `0.05` to `0.95`, accepted `(0.0, 1.0]`, default `0.6`). |
 | `press` | `phone press <key>` | Press `home`, `back` (Android), `enter`, `backspace`, `tab`, `escape`, `up`, `down`, `left`, `right`, `recent` (Android), `search`, `volume-up`, `volume-down`, or `power`. |
-| `open` | `phone open <app-or-url>` | Open an app by bundle ID, package name, or URL. |
+| `open` | `phone open <app-or-url>` | Open an app by bundle ID, package name, app alias, or URL. |
 | `screenshot` | `phone screenshot [path] [--base64]` | Save a PNG screenshot to `path` or a default path, or print base64-encoded PNG data with `--base64`. |
-| `cdp` | `phone cdp <tabs\|ws\|eval <expr>\|url [url]> [--port <n>] [--tab <id-or-index>]` | List browser tabs, print WebSocket endpoints, evaluate a required JavaScript `<expr>`, or read (or navigate to an optional `[url]`) the active URL locally over Safari or Chrome CDP. In `--cloud` mode, only `phone --cloud --device <id> cdp ws` is supported for Cloud Android (`tabs`, `eval`, and `url` are local-only). |
-| `skill` | `phone skill [show\|install] [--agent claude\|codex\|cursor\|openclaw\|hermes\|pi] [--scope user\|project] [--target <dir>]` | Print or install the `phone-cli` skill for a coding agent (writes `.agents/skills/phone/SKILL.md` by default when `--agent` is omitted). |
-| `mcp` | `phone mcp` | Start the stdio JSON-RPC 2.0 MCP server exposing the 11 `phone_*` tools locally or with `--cloud`. |
+| `browser` (`cdp`) | `phone browser <tabs\|ws\|url [new-url]\|eval <expr>\|call <method> [params-json]> [--port <n>] [--tab <id-or-index>] [--protocol <webkit\|cdp>] [--cdp-compat]` | List browser tabs, print or serve WebSocket endpoints, evaluate JavaScript, read or navigate URLs, or call raw JSON-RPC methods over Android Chrome/WebView CDP and the iOS 27+ WebKit Inspector bridge. `--protocol` and `--cdp-compat` apply only to `ws` (cannot combine `--protocol webkit` with `--cdp-compat`). In `--cloud` mode, only `ws` with `--device <id>` is supported for Cloud Android (`tabs`, `eval`, `url`, and `call` are local-only). |
+| `map` | `phone map <show\|route\|validate\|sanitize\|record> ...` | Render (`compact`, `markdown`, `json`, `mermaid`), route (`--to`, `--app`, `--from-title`, `--max-depth`), validate (`--strict`), scrub PII and raw point edges (`--out`, `--in-place`, `--drop-points`), or record (`--out`, `--steps`, `--interval-ms`, `--sanitize`, local-only) canonical `app-map.json` files. |
+| `walk` | `phone walk [--app <app>] [--max-steps <n>] [--max-depth <n>] [--out <path>] [--checkpoint <path>] [--resume <path>] [--sanitize] [--dry-run]` | Explore a local app via BFS with zero LLM API keys, a built-in safety denylist, and atomic `0600` checkpoints. Local-only. |
+| `live` | `phone live [--port <0..65535>] [--interval-ms <100..10000>] [--read-only] [--open]` | Serve a local `127.0.0.1` browser Live View with element overlays, CSRF-protected controls, and copyable `phone` commands. Local-only. |
+| `record` | `phone record [--out <dir>] [--max-steps <1..500>] [--interval-ms <200..10000>] [--duration-s <1..600>] [--video] [--audio [--audio-device <name>]] [--sanitize] [--script]` | Record timestamped `steps.json` (`0600`) and PNG keyframes into a private `0700` directory, with optional `recording.mp4`, `audio.wav`, PII redaction, and `replay.sh`. Local-only. |
+| `watch` | `phone watch <recording-dir-or-video> [--ocr auto\|tesseract\|byok\|none] [--transcribe auto\|whisper\|none] [--byok-url <url>] [--byok-model <name>] [--max-frames <1..500>] [--fps <0.1..10.0>] [--loop-threshold <2..20>] [--out <path>] [--format compact\|markdown\|json]` | Analyze a `phone record` directory or standalone video offline for scene changes and stall or cycle loops in pure Rust, with optional local `tesseract` OCR, local Whisper transcription, or opt-in BYOK vision OCR. Local-only, CLI-only. |
+| `skill` | `phone skill [show\|install] [--agent claude\|codex\|cursor\|openclaw\|hermes\|pi] [--scope user\|project] [--target <dir>]` | `phone skill show` (default) prints the selected `SKILL.md` content only; `phone skill install` embeds and installs all 4 bundled files (`SKILL.md`, `onboarding.md`, `install.md`, `setup-prompt.md`). Pass `--agent claude` for Claude Code discovery. |
+| `mcp` | `phone mcp` | Start the stdio JSON-RPC 2.0 MCP server locally or with `--cloud` (15 tools returned by `tools/list`, 16 accepted names including the `phone_cdp` alias). |
 
 ## Switching to Lusor Cloud with `--cloud`
 
@@ -151,10 +201,10 @@ When you want unattended runs, clean wipes between jobs, or parallel phones, cre
 phone doctor cloud
 phone devices --cloud
 phone snapshot --cloud --device "$DEVICE_ID"
-phone --cloud --device "$DEVICE_ID" cdp ws
+phone --cloud --device "$DEVICE_ID" browser ws
 ```
 
-In `--cloud` mode, `phone --cloud --device <id> cdp ws` returns the Cloud Android CDP WebSocket URL; `cdp tabs`, `cdp eval`, and `cdp url` are local-only.
+In `--cloud` mode, `phone --cloud --device <id> browser ws` (or `cdp ws`) returns the Cloud Android CDP WebSocket URL; `tabs`, `eval`, `url`, `call`, `map record`, `walk`, `live`, `record`, and `watch` are local-only. Use the hosted Cloud Live View in the Lusor dashboard for Cloud Phones.
 
 Cloud runs bill credits and Lusor Phone minutes according to your workspace plan. Compare personal phones and hosted phones in [Your own phone vs Lusor Cloud Phones](/phones/personal-vs-cloud) and review usage rules in [Credits and minutes](/billing/credits-and-minutes).
 
@@ -177,7 +227,7 @@ Cloud runs bill credits and Lusor Phone minutes according to your workspace plan
 
 ## Contributing
 
-Report a reproducible issue with sanitized command output at [github.com/lusor-ai/phone-cli/issues](https://github.com/lusor-ai/phone-cli/issues). To contribute an app skill, follow [CONTRIBUTING.md#app-skills](https://github.com/lusor-ai/lusor/blob/main/CONTRIBUTING.md#app-skills).
+Report a reproducible issue with sanitized command output or submit CLI, driver, docs, and sanitized `app_maps/<app>/app-map.json` pull requests at [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) (issues at [github.com/lusor-ai/phone-cli/issues](https://github.com/lusor-ai/phone-cli/issues), app map schema at [app_maps/SCHEMA.md](https://github.com/lusor-ai/phone-cli/blob/main/app_maps/SCHEMA.md)). Until the app skills catalog cutover completes, contribute mobile app skills to `github.com/lusor-ai/lusor` (`skills-unverified/<app>/SKILL.md` for new skills and hiring challenges, `skills/<app>/` for verified updates) following [CONTRIBUTING.md#app-skills](https://github.com/lusor-ai/lusor/blob/main/CONTRIBUTING.md#app-skills).
 
 ## Credits
 

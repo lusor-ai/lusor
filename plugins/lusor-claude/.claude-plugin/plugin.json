@@ -1,0 +1,26 @@
+{
+  "name": "lusor",
+  "version": "1.0.1",
+  "description": "Inspect and test your own iOS and Android apps on dedicated Lusor cloud test phones in your workspace. Connects to Lusor's 9-tool Claude MCP endpoint for UI hierarchy inspection, screenshots, step-by-step QA actions, Lusor docs, and public store metadata.",
+  "author": {
+    "name": "Lusor",
+    "email": "hello@lusor.ai",
+    "url": "https://lusor.ai"
+  },
+  "homepage": "https://docs.lusor.ai/connect/claude-directory",
+  "repository": "https://github.com/lusor-ai/plugins",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://lusor.ai/privacy",
+  "keywords": [
+    "lusor",
+    "mobile-qa",
+    "ios-testing",
+    "android-testing",
+    "accessibility",
+    "cloud-devices",
+    "mcp"
+  ],
+  "skills": [
+    "./skills/mobile-app-qa"
+  ]
+}

@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "tvos-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+repository = "https://github.com/lusor-ai/phone-cli"
+homepage = "https://github.com/lusor-ai/phone-cli"
+readme = "README.md"
+description = "Zero-LLM-key CLI for controlling Apple TV (tvOS) devices, simulators, and local virtual Apple TV guests via phone-cli."
+keywords = ["tvos", "apple-tv", "phone-cli", "ios", "cli"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"

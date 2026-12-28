@@ -1136,3 +1136,43 @@ describe("User-confirmed single-use screen-scoped send override", () => {
     expect(promptText).toContain(`User reply: ${clarification}`);
   });
 });
+
+describe("local model send check options", () => {
+  test("bounds reasoning to minimal with maxTokens 1024 and omits temperature for reasoning models", async () => {
+    clearJudgeEnv();
+    const h = await createExtensionHarness({
+      sendCheckModel: {
+        model: makeModel({ reasoning: true }),
+        completeSimple: async () => assistantText('{"verdict":"yes"}'),
+      },
+    });
+
+    await h.callTool("phone_snapshot", {});
+    await h.callTool("phone_tap", { selector: { ref: "e2" }, irreversible: true, progress: { cursor: { next: "confirm" } } });
+    expect(h.modelCalls).toHaveLength(1);
+    const opts = h.modelCalls[0]!.options;
+    expect(opts?.reasoning).toBe("minimal");
+    expect(opts?.maxTokens).toBe(1024);
+    expect(opts?.temperature).toBeUndefined();
+    expect(h.dispatches).toHaveLength(1);
+  });
+
+  test("keeps maxTokens 512 and temperature 0 without reasoning for non-reasoning models", async () => {
+    clearJudgeEnv();
+    const h = await createExtensionHarness({
+      sendCheckModel: {
+        model: makeModel({ reasoning: false }),
+        completeSimple: async () => assistantText('{"verdict":"yes"}'),
+      },
+    });
+
+    await h.callTool("phone_snapshot", {});
+    await h.callTool("phone_tap", { selector: { ref: "e2" }, irreversible: true, progress: { cursor: { next: "confirm" } } });
+    expect(h.modelCalls).toHaveLength(1);
+    const opts = h.modelCalls[0]!.options;
+    expect(opts?.reasoning).toBeUndefined();
+    expect(opts?.maxTokens).toBe(512);
+    expect(opts?.temperature).toBe(0);
+    expect(h.dispatches).toHaveLength(1);
+  });
+});

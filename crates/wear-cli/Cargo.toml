@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "wear-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+repository = "https://github.com/lusor-ai/phone-cli"
+homepage = "https://github.com/lusor-ai/phone-cli"
+readme = "README.md"
+description = "Zero-LLM-key CLI for controlling Wear OS watches and emulators over ADB or Wi-Fi via phone-cli."
+keywords = ["wear-os", "android", "adb", "phone-cli", "cli"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AssistantMessage, Context, ImageContent } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Context, ImageContent, ModelsSimpleStreamOptions } from "@earendil-works/pi-ai";
 import { imageDataUrl, isJudgeConfigured, judgeMode, type JudgeImage } from "@lusor/local/judge";
 import { judgeSettings } from "@lusor/local/judge-config";
 import {
@@ -398,14 +398,15 @@ export function createSendGate(mobile: MobileSession) {
       }],
     };
     try {
-      const response = await checker.completeSimple(checker.model, context, {
+      const options: ModelsSimpleStreamOptions = {
         signal,
         timeoutMs: LOCAL_MODEL_SEND_CHECK_MAX_WAIT_MS,
         maxRetries: 0,
-        maxTokens: 512,
+        maxTokens: checker.model.reasoning ? 1024 : 512,
         disableContinuation: true,
-        ...(checker.model.reasoning ? {} : { temperature: 0 }),
-      });
+        ...(checker.model.reasoning ? { reasoning: "minimal" } : { temperature: 0 }),
+      };
+      const response = await checker.completeSimple(checker.model, context, options);
       const latencyMs = Date.now() - started;
       const verdict = parseLocalSendCheckVerdict(response);
       if (response.usage) {

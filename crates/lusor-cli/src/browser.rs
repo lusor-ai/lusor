@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use lusor_drivers::adb::{AdbClient, AdbError};
+use lusor_drivers::adb::{adb_recovery_hint, AdbClient, AdbDevice, AdbError};
 use serde::Serialize;
 use serde_json::Value;
 use url::Url;
@@ -113,6 +113,16 @@ pub fn probe_chrome_devtools(port: u16) -> Result<String, CliError> {
     Ok(ws.to_string())
 }
 
+/// Why a phone that `adb` lists but cannot use is refused, and what to do about it.
+fn adb_not_ready(device: &AdbDevice) -> String {
+    format!(
+        "device {} is not ready (adb state: {}). {}, then try again",
+        device.serial,
+        device.state.as_str(),
+        adb_recovery_hint(&device.state)
+    )
+}
+
 fn choose_android_serial(explicit: Option<&str>) -> Result<String, CliError> {
     let devices = AdbClient::global()
         .list_devices()
@@ -133,10 +143,7 @@ fn choose_android_serial(explicit: Option<&str>) -> Result<String, CliError> {
         if !found.state.is_authorized() {
             return Err(CliError::bad_request(
                 "device_route_unavailable",
-                format!(
-                    "device {serial} is {}; allow debugging on it and try again",
-                    found.state.as_str()
-                ),
+                adb_not_ready(found),
             ));
         }
         return Ok(serial.to_string());
@@ -261,6 +268,8 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
 
+    use lusor_drivers::adb::parse_adb_devices;
+
     use super::*;
     use crate::EXIT_BAD_REQUEST;
 
@@ -283,6 +292,29 @@ mod tests {
         let ws = probe_chrome_devtools(port).expect("probe");
         server.join().expect("join");
         assert_eq!(ws, format!("ws://127.0.0.1:{port}/devtools/browser/abc"));
+    }
+
+    #[test]
+    fn not_ready_device_gets_the_step_for_its_state() {
+        let devices = parse_adb_devices(
+            "List of devices attached\n\
+             A1 unauthorized usb:1-1\n\
+             B2 offline\n\
+             C3 no permissions (user in plugdev group); see [http://developer.android.com/tools/device.html]\n",
+        );
+        let messages: Vec<String> = devices.iter().map(adb_not_ready).collect();
+        assert_eq!(messages.len(), 3);
+        for (message, state, step) in [
+            (&messages[0], "unauthorized", "Accept the debugging"),
+            (&messages[1], "offline", "Reconnect the offline"),
+            (&messages[2], "no permissions", "Give your user permission"),
+        ] {
+            assert!(
+                message.contains(&format!("is not ready (adb state: {state}). {step}")),
+                "{message}"
+            );
+            assert!(message.ends_with(", then try again"), "{message}");
+        }
     }
 
     #[test]

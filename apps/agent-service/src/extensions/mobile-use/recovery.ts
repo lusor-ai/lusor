@@ -1,6 +1,6 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai/compat";
 import { isRetryableAssistantError } from "@earendil-works/pi-ai";
-import { modelProvider, type ModelKeyFailure } from "../../model-provider.js";
+import { hasRegisteredModelProvider, modelProvider, type ModelKeyFailure } from "../../model-provider.js";
 import { SCREEN_FOLLOWS } from "@lusor/local/typed-provenance";
 
 const MODEL_UPSTREAM_ERROR_MESSAGE =
@@ -9,10 +9,31 @@ const MODEL_UPSTREAM_ERROR_MESSAGE =
 const MODEL_UNAVAILABLE_MESSAGE =
   "Lusor's AI service is temporarily unavailable. Please try again in a few minutes.";
 
+const LOCAL_MODEL_RATE_LIMIT_MESSAGE =
+  "Your configured model provider rate-limited this request. Wait a moment and try again, or switch models.";
+
+const LOCAL_MODEL_BILLING_MESSAGE =
+  "Your configured model provider rejected this request due to billing or quota limits. Check your provider account or switch models.";
+
+const LOCAL_MODEL_AUTH_MESSAGE =
+  "Your configured model provider rejected the API key. Check your provider credentials and try again.";
+
 export function modelUpstreamMessage(failureClass: string | undefined): string {
-  return failureClass === "model_upstream_billing" || failureClass === "model_upstream_rate_limit"
-    ? MODEL_UNAVAILABLE_MESSAGE
-    : MODEL_UPSTREAM_ERROR_MESSAGE;
+  if (hasRegisteredModelProvider()) {
+    return failureClass === "model_upstream_billing" || failureClass === "model_upstream_rate_limit"
+      ? MODEL_UNAVAILABLE_MESSAGE
+      : MODEL_UPSTREAM_ERROR_MESSAGE;
+  }
+  switch (failureClass) {
+    case "model_upstream_rate_limit":
+      return LOCAL_MODEL_RATE_LIMIT_MESSAGE;
+    case "model_upstream_billing":
+      return LOCAL_MODEL_BILLING_MESSAGE;
+    case "model_upstream_auth":
+      return LOCAL_MODEL_AUTH_MESSAGE;
+    default:
+      return MODEL_UPSTREAM_ERROR_MESSAGE;
+  }
 }
 
 export type ModelUpstreamFailureClass =

@@ -4,7 +4,17 @@ description: "Lusor 앱, API, Lusor Phone, Lusor Mac 앱의 새로운 기능과 
 rss: true
 ---
 
-<Update label="2026년 12월 26일" description="12월 26일" tags={["Integrations", "CLI", "API", "Cloud Phones"]} rss={{ title: "2026년 12월 26일", description: "@lusor/agent-device 0.1.0이 npm에 출시되었습니다. 이제 Callstack agent-device 사용자가 /v1/interact direct 세션과 Live View 리플레이 링크로 Lusor Cloud Android 및 iOS 기기와 페어링된 워크스페이스 휴대폰을 제어할 수 있습니다.", date: "2026-12-26" }}>
+<Update label="2026년 12월 26일" description="12월 26일" tags={["Integrations", "CLI", "MCP", "API", "Cloud Phones"]} rss={{ title: "2026년 12월 26일", description: "phone-cli v0.4.0이 19개 플랫 CLI 명령, tools/list 15개 MCP 도구(phone_cdp 별칭 포함 16개 허용 이름), 4개 내장 스킬 파일, phone read, phone browser, phone map, phone walk, phone live, phone record, phone watch와 함께 출시되었으며, Callstack agent-device용 @lusor/agent-device 0.1.0도 npm에 출시되었습니다.", date: "2026-12-26" }}>
+## `phone-cli` `v0.4.0`
+
+**`phone-cli` `v0.4.0`(MIT)이 19개 플랫 CLI 명령, `--format <compact|markdown|json>`(별칭 `md`), 4개 내장 스킬 파일, `tools/list` 15개 MCP 도구(하위 호환 `phone_cdp` 별칭 포함 16개 허용 이름)와 함께 npm 및 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)에 출시되었습니다.**
+
+- **Markdown 읽기 및 통합 브라우저 검사.** `phone read [-i]`가 현재 iOS 및 Android 화면을 기본적으로 깔끔한 Markdown으로 출력하며, `phone browser`(`phone cdp` 별칭 유지)는 원시 JSON-RPC용 `phone browser call`과 iOS 27+ Safari 및 WebView용 로컬 루프백 WebKit Inspector WebSocket 브리지(`--protocol <webkit|cdp>`, `--cdp-compat`)를 제공합니다.
+- **앱 맵, 무키 로컬 탐색, 로컬 Live View.** `phone map <show|route|validate|sanitize|record>`(인라인 전용 `phone_map_show`, `phone_map_route`, `phone_map_validate` MCP 도구 포함), LLM API 키 없는 로컬 BFS 탐색 `phone walk`, 로컬 루프백 브라우저 Live View `phone live`를 지원합니다.
+- **세션 녹화 및 오프라인 분석.** `phone record`가 타임스탬프 `steps.json`, PNG 키프레임, 선택적 `recording.mp4`, `audio.wav`, `--sanitize`, `replay.sh`를 저장하며, `phone watch`는 순수 Rust로 장면 변화와 정지/주기 루프를 오프라인 분석하고 선택적 로컬 `tesseract` OCR, 로컬 Whisper 음성 인식, 선택적 BYOK 비전 OCR을 지원합니다.
+- **번들 스킬.** `phone skill show`는 선택된 `SKILL.md`만 출력하고, `phone skill install`은 4개의 스킬 파일(`SKILL.md`, `onboarding.md`, `install.md`, `setup-prompt.md`)을 모두 함께 설치합니다. 자세한 내용은 [phone-cli 가이드](/ko/core/phone-cli)와 [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md)를 참고하세요.
+- **호스팅 원격 MCP (`https://mcp.phone-cli.dev/mcp`).** 로컬 CLI 설치 없이 OAuth 2.1(DCR + PKCE S256) 기반 Streamable HTTP로 ChatGPT, Codex, Perplexity, Claude Remote Connectors, Cursor 등의 원격 MCP 클라이언트를 연결할 수 있으며, 인증된 Lusor 워크스페이스 기기에서 10개의 결정적 `phone_*` 도구(`phone_devices`, `phone_doctor`, `phone_snapshot`, `phone_screenshot`, `phone_tap`, `phone_type`, `phone_swipe`, `phone_scroll`, `phone_press`, `phone_open`)를 제공하고 네이티브 접근성 트리가 없는 화면에서는 호스팅 AI 비전 폴백(Lusor, Inc. 운영)을 사용합니다.
+
 ## Callstack `agent-device` 프로바이더 플러그인 (`@lusor/agent-device` 0.1.0)
 
 **Callstack `agent-device`(`apiVersion: 3`)용 `@lusor/agent-device`(`0.1.0`, MIT)가 npm에 출시되었습니다.**

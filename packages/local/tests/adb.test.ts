@@ -110,6 +110,49 @@ describe("AdbDriver input", () => {
   });
 });
 
+describe("AdbDriver shell command failures", () => {
+  const INJECT_EVENTS = "java.lang.SecurityException: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.";
+  const failing = (name: string, lines: string[], code = 255) => makeArgvAdbStub(name,
+    `cat >&2 <<'EOF'\n${lines.join("\n")}\nEOF\nexit ${code}`).driver;
+  const errorOf = async (adb: AdbDriver, verb: string, params: Record<string, unknown>): Promise<string> => {
+    const out = await adb.dispatch({ verb, params });
+    if (!out.answered || out.reply.ok) throw new Error(`expected ${verb} to fail`);
+    return out.reply.error ?? "";
+  };
+
+  test.each([
+    ["text", "type", { text: "hi" }],
+    ["tap", "tap", { x: 1, y: 2 }],
+  ])("names the missing permission when Android refuses input %s", async (command, verb, params) => {
+    const adb = failing(`adb-inject-${command}`, [
+      "",
+      `Exception occurred while executing '${command}':`,
+      INJECT_EVENTS,
+      "\tat com.android.server.input.InputManagerService.injectInputEventToTarget(InputManagerService.java:922)",
+    ]);
+    const error = await errorOf(adb, verb, params);
+    expect(error).toContain(`Exception occurred while executing '${command}': ${INJECT_EVENTS}`);
+    expect(error).toContain("USB debugging (Security settings)");
+    expect(error).not.toContain("InputManagerService.java");
+  });
+
+  test("gives the reason for any other exception, without the permission hint", async () => {
+    const reason = "java.lang.NullPointerException: Attempt to get length of null array";
+    const adb = failing("adb-npe", ["", "Exception occurred while executing 'text':", reason, "\tat com.android.server.input.InputShellCommand.sendText(InputShellCommand.java:319)"]);
+    expect(await errorOf(adb, "type", { text: "hi" })).toBe(`Exception occurred while executing 'text': ${reason}`);
+  });
+
+  test("keeps the header when no reason follows it", async () => {
+    const adb = failing("adb-header-only", ["Exception occurred while executing 'text':"]);
+    expect(await errorOf(adb, "type", { text: "hi" })).toBe("Exception occurred while executing 'text':");
+  });
+
+  test("keeps only the first line of other failures", async () => {
+    const adb = failing("adb-offline", ["adb: device offline", "second line"], 1);
+    expect(await errorOf(adb, "type", { text: "hi" })).toBe("adb: device offline");
+  });
+});
+
 describe("AdbDriver capture", () => {
   test("dumps a fallback tree to a fresh file on the phone and removes it", async () => {
     const oneLineAdb = join(dir, "adb-one-line");

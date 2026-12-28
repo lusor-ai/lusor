@@ -260,6 +260,16 @@ function firstLine(r: AdbResult): string {
   return `${r.stdout.toString("utf8")}\n${r.stderr}`.split("\n").find((l) => l.trim() !== "")?.trim() || `exit ${r.code}`;
 }
 
+/** The first line, plus the next one when the first is only the header Android prints above an exception. */
+function shellFailure(printed: string): string {
+  const [first = "", reason] = printed.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (!reason || !/^Exception occurred while executing '.*':$/.test(first)) return first;
+  const hint = reason.includes("INJECT_EVENTS")
+    ? " The phone is blocking simulated input from adb. On Xiaomi phones, check that \"USB debugging (Security settings)\" is on in Developer options."
+    : "";
+  return `${first} ${reason}${hint}`;
+}
+
 function clipboardUnsupported(r: AdbResult): string | undefined {
   const err = r.stderr.trim();
   const out = r.stdout.toString("utf8").trim();
@@ -311,7 +321,7 @@ export class AdbDriver implements DeviceDriver {
     const r = await this.adb(["shell", ...args], signal, timeoutMs);
     const printed = `${r.stdout.toString("utf8")}\n${r.stderr}`.trim();
     if (r.code !== 0 || /\b(?:Exception|Error)\b|monkey aborted/.test(printed)) {
-      return { ok: false, error: printed.split("\n").find((l) => l.trim() !== "")?.trim() || `exit ${r.code}` };
+      return { ok: false, error: shellFailure(printed) || `exit ${r.code}` };
     }
     return { ok: true };
   }

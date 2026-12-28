@@ -19,6 +19,7 @@ use thiserror::Error;
 
 use crate::uiautomator::{parse_uiautomator_hierarchy, ScreenSize};
 
+const START_ADB_HINT: &str = "Start the adb server (adb start-server) and reconnect your Android phone over Wi-Fi (adb connect or Wireless Debugging), USB, or an Android Emulator.";
 const DEFAULT_ADB_TIMEOUT: Duration = Duration::from_secs(20);
 const FORM_FACTOR_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 const FORM_FACTOR_PROBE_CMD: &str = r#"echo "ch=$(getprop ro.build.characteristics)"; echo "mf=$(getprop ro.product.manufacturer)"; echo "md=$(getprop ro.product.model)"; pm list features 2>/dev/null"#;
@@ -108,6 +109,19 @@ pub enum AdbError {
     /// Output from `adb` could not be parsed.
     #[error("failed to parse adb output: {0}")]
     Parse(String),
+}
+
+impl AdbError {
+    /// Returns a recovery step when the error names a cause that has its own.
+    #[must_use]
+    pub fn recovery_hint(&self) -> Option<&'static str> {
+        match self {
+            Self::CommandFailed { detail, .. } if detail.contains("Address already in use") => Some(
+                "Another program is using the adb server's port (5037 by default). Stop that program, then re-run lusor doctor.",
+            ),
+            _ => None,
+        }
+    }
 }
 
 /// Physical or virtual device form factor.
@@ -1211,6 +1225,26 @@ fn has_android_shell_error(output: &str) -> bool {
             .any(|word| word == "Exception" || word == "Error")
 }
 
+/// The message of a fatal line in the adb server log, such as `... F adb     : main.cpp:172 could not ...`.
+fn fatal_adb_log_message(line: &str) -> Option<&str> {
+    let (_, rest) = line.split_once(" F adb")?;
+    let (location, message) = rest.trim_start().strip_prefix(": ")?.split_once(' ')?;
+    let (_, line_number) = location.rsplit_once(':')?;
+    line_number.parse::<u32>().ok().map(|_| message.trim())
+}
+
+/// The fatal line of the server log adb prints when its server cannot start, else the first line that is not adb's `* ...` progress.
+fn adb_failure_reason(stdout: &str, stderr: &str, code: Option<i32>) -> String {
+    let lines = || stdout.lines().chain(stderr.lines()).map(str::trim);
+    lines()
+        .find_map(fatal_adb_log_message)
+        .or_else(|| lines().find(|line| !line.is_empty() && !line.starts_with("* ")))
+        .map_or_else(
+            || first_diagnostic_line(stdout, stderr, code),
+            ToString::to_string,
+        )
+}
+
 fn read_bounded_pipe<R: Read>(mut reader: R) -> Vec<u8> {
     let mut buf = Vec::new();
     let _ = reader
@@ -1401,7 +1435,7 @@ impl AdbClient {
             return Err(AdbError::CommandFailed {
                 command: "devices -l".to_string(),
                 code: output.status.code(),
-                detail: first_diagnostic_line(&stdout, &stderr, output.status.code()),
+                detail: adb_failure_reason(&stdout, &stderr, output.status.code()),
             });
         }
         Ok(parse_adb_devices(&stdout))
@@ -2197,11 +2231,8 @@ impl AdbClient {
                     devices: Vec::new(),
                     recovery_steps: Vec::new(),
                     device_probe: None,
-                    summary: format!("adb devices -l failed: {err}"),
-                    fix: Some(
-                        "Start the adb server (adb start-server) and reconnect your Android phone over Wi-Fi (adb connect or Wireless Debugging), USB, or an Android Emulator."
-                            .to_string(),
-                    ),
+                    summary: err.to_string(),
+                    fix: Some(err.recovery_hint().unwrap_or(START_ADB_HINT).to_string()),
                 };
             }
         };
@@ -3580,6 +3611,64 @@ exit 0"#,
                 Some(expected_code),
                 "name={name}"
             );
+        }
+    }
+
+    #[cfg(unix)]
+    fn doctor_when_devices_fails(stderr: &str) -> AndroidDoctorReport {
+        let _guard = STUB_ADB_TEST_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let stub = write_stub_adb(
+            tmp.path(),
+            &format!("[ \"$1\" = devices ] || exit 0\ncat >&2 <<'EOF'\n{stderr}\nEOF\nexit 1"),
+        );
+        AdbClient::global()
+            .with_adb_path(stub.display().to_string())
+            .doctor_android(None)
+    }
+
+    #[cfg(unix)]
+    fn adb_start_failure(log_line: &str) -> String {
+        format!(
+            "* daemon not running; starting now at tcp:5037\nADB server didn't ACK\nFull server startup log: /tmp/adb.1000.log\nServer had pid: 4242\n--- adb starting (pid 4242) ---\n12-28 12:21:18.563  4242  4242 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41\n{log_line}\n\n* failed to start daemon\nadb: failed to check server version: cannot connect to daemon"
+        )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn doctor_names_the_taken_port_when_the_adb_server_cannot_start() {
+        let report = doctor_when_devices_fails(&adb_start_failure(
+            "12-28 12:21:19.064  4242  4242 F adb     : main.cpp:172 could not install *smartsocket* listener: Address already in use",
+        ));
+        assert_eq!(
+            report.summary,
+            "adb devices -l failed: could not install *smartsocket* listener: Address already in use"
+        );
+        assert_eq!(
+            report.fix.as_deref(),
+            Some("Another program is using the adb server's port (5037 by default). Stop that program, then re-run lusor doctor.")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn doctor_skips_adb_progress_lines_and_keeps_other_failures() {
+        for (stderr, summary) in [
+            (
+                adb_start_failure("--- end of log ---"),
+                "adb devices -l failed: ADB server didn't ACK",
+            ),
+            (
+                "adb: some other failure\nsecond line".to_string(),
+                "adb devices -l failed: adb: some other failure",
+            ),
+            (String::new(), "adb devices -l failed: exit 1"),
+        ] {
+            let report = doctor_when_devices_fails(&stderr);
+            assert_eq!(report.summary, summary);
+            assert!(report.fix.unwrap_or_default().contains("adb start-server"));
         }
     }
 

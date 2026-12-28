@@ -175,9 +175,10 @@ fn check_adb() -> DoctorCheck {
             id: "adb",
             label: "Android (adb)",
             status: DoctorStatus::Warn,
-            detail: format!("adb devices -l failed: {err}"),
+            detail: err.to_string(),
             fix: Some(
-                "Start the adb server (adb start-server) and reconnect your Android phone over Wi-Fi, USB, or an Android Emulator."
+                err.recovery_hint()
+                    .unwrap_or("Start the adb server (adb start-server) and reconnect your Android phone over Wi-Fi, USB, or an Android Emulator.")
                     .to_string(),
             ),
             meta: Some(json!({

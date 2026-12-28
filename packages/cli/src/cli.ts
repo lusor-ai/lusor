@@ -250,6 +250,15 @@ async function chooseSerial(named: string | undefined): Promise<string> {
 
 async function localBrowser(positionals: string[], values: Values): Promise<number> {
   if (positionals.length > 0) throw new Refusal("bad_request", "browser takes no arguments");
+  const rawPort = values.port?.trim();
+  let requestedPort: number | undefined;
+  if (rawPort !== undefined) {
+    const parsedPort = Number(rawPort);
+    if (!/^\d+$/.test(rawPort) || !Number.isSafeInteger(parsedPort) || parsedPort < 1 || parsedPort > 65_535) {
+      throw new Refusal("bad_request", "--port must be an integer from 1 to 65535");
+    }
+    requestedPort = parsedPort;
+  }
   const serial = await chooseSerial(values.device);
   const { AdbDriver } = await import("../../local/src/drivers/adb.js");
   const controller = new AbortController();
@@ -258,7 +267,7 @@ async function localBrowser(positionals: string[], values: Values): Promise<numb
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   try {
-    const opened = await new AdbDriver(serial, process.cwd()).openBrowserCdp(controller.signal);
+    const opened = await new AdbDriver(serial, process.cwd()).openBrowserCdp(controller.signal, requestedPort);
     if (!opened.answered) {
       if (controller.signal.aborted && !opened.cleanupError) return 0;
       print({ success: false, error: controller.signal.aborted ? opened.cleanupError : opened.error });
@@ -791,7 +800,7 @@ async function main(argv: string[]): Promise<number> {
       const { runInitCommand } = await import("./init.js");
       return await runInitCommand(subArgv);
     }
-    if (!cloud) {
+    if (!cloud && command !== "browser") {
       const watchTokens = tokens.flatMap((token) => (token.kind === "option" && token.name === "watch" ? [token] : []));
       for (const token of watchTokens) {
         if (token.value !== undefined) throw new Refusal("bad_request", "--watch takes no value");
@@ -850,7 +859,7 @@ async function main(argv: string[]): Promise<number> {
       return exitCode;
     }
     if (!isCloudCommand(command)) throw new Refusal("bad_request", `unknown command "${command}"; run lusor --help`);
-    const allowed: readonly Flag[] = CLOUD_FLAGS[command];
+    const allowed: readonly Flag[] = command === "browser" && !cloud ? ["device", "port"] : CLOUD_FLAGS[command];
     const given: Values = {};
     const switches = new Set<Switch>();
     for (const token of tokens) {

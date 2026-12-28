@@ -33,8 +33,8 @@ describe("lusor browser with a phone adb cannot use", () => {
 
 describe("lusor browser local port validation", () => {
   test("rejects invalid local forwarding ports before contacting adb", () => {
-    for (const port of ["0", "-1", "65536", "9222.5"]) {
-      const res = Bun.spawnSync(["bun", CLI, "browser", "--port", port], {
+    for (const port of ["0", "-1", "65536", "9222.5", "not-a-number"]) {
+      const res = Bun.spawnSync(["bun", CLI, "browser", `--port=${port}`], {
         cwd: dir,
         env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH ?? ""}` },
         timeout: 15_000,

@@ -1000,6 +1000,12 @@ export class AdbDriver implements DeviceDriver {
   }
 
   async openBrowserCdp(signal?: AbortSignal, requestedPort?: number): Promise<BrowserCdpOutcome> {
+    if (
+      requestedPort !== undefined
+      && (!Number.isSafeInteger(requestedPort) || requestedPort < 1 || requestedPort > 65_535)
+    ) {
+      return { answered: false, status: 400, error: "browser: --port must be an integer from 1 to 65535" };
+    }
     let forwarded: AdbResult;
     try {
       const args = requestedPort === undefined

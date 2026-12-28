@@ -40,6 +40,8 @@ export interface CompletionResult {
   status: "completed" | "failed" | "awaiting_human";
   message: string;
   failure_class?: ModelUpstreamFailureClass;
+  question?: string;
+  options?: string[];
   iterations: number;
   tool_calls_count: number;
   extractions: unknown[];

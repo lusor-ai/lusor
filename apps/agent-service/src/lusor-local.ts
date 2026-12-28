@@ -551,6 +551,8 @@ interface RunResult {
   status?: unknown;
   message?: unknown;
   failure_class?: unknown;
+  question?: unknown;
+  options?: unknown;
   output_mode?: unknown;
   answer?: unknown;
   extractions?: unknown;
@@ -611,15 +613,20 @@ function savedVideo(entry: unknown, saved: (key: unknown) => string | undefined)
 export function apiShape(kind: LocalRequest["kind"], outcome: LocalRunOutcome, artifactDir: string): { body: Record<string, unknown>; ok: boolean } {
   const result: RunResult = outcome.status === "resolved" ? record(outcome.payload) ?? {} : {};
   const completed = outcome.status === "resolved" && result.status === "completed";
+  const awaiting = kind === "agent" && outcome.status === "resolved" && result.status === "awaiting_human";
+  const question = typeof result.question === "string" ? result.question : "";
+  const rawOptions = Array.isArray(result.options) ? result.options.filter((v): v is string => typeof v === "string") : [];
+  const options = rawOptions.length > 0 ? rawOptions : undefined;
   const error = completed ? null
     : outcome.status === "rejected" ? failureText(FALLBACK_CODE[kind], outcome.reason, null)
+    : awaiting ? (question ? `awaiting_human: ${question}` : "awaiting_human")
     : failureText(FALLBACK_CODE[kind], result.message, result.failure_class);
-  const status = completed ? "completed" : "failed";
+  const status = completed ? "completed" : awaiting ? "awaiting_human" : "failed";
   const recorded = outcome.recording || outcome.stepsPath ? { recording: outcome.recording ?? null, stepsPath: outcome.stepsPath ?? null } : {};
   const saved = (key: unknown) => (typeof key === "string" ? resolve(artifactDir, key) : undefined);
   const savedVideos = (videos: unknown) => (Array.isArray(videos) ? videos.map((entry) => savedVideo(entry, saved)) : undefined);
   if (kind === "agent") {
-    return { ok: completed, body: { success: completed, status, ...(completed ? { data: agentData(result) } : {}), expiresAt: null, error, ...recorded } };
+    return { ok: completed, body: { success: completed, status, ...(completed ? { data: agentData(result) } : {}), ...(awaiting ? { ...(question ? { question } : {}), ...(options ? { options } : {}) } : {}), expiresAt: null, error, ...recorded } };
   }
   if (kind === "scrape") {
     const doc = record(result.answer);
@@ -1348,10 +1355,15 @@ export function interactShape(id: string, turn: InteractTurn, outcome: LocalRunO
   const result: RunResult & { turn_document?: unknown; turn_document_error?: unknown } =
     outcome.status === "resolved" ? record(outcome.payload) ?? {} : {};
   const completed = outcome.status === "resolved" && result.status === "completed";
+  const awaiting = turn.kind === "prompt" && outcome.status === "resolved" && result.status === "awaiting_human";
+  const question = typeof result.question === "string" ? result.question : "";
+  const rawOptions = Array.isArray(result.options) ? result.options.filter((v): v is string => typeof v === "string") : [];
+  const options = rawOptions.length > 0 ? rawOptions : undefined;
   const answer = turn.kind === "prompt" ? agentData(result) : record(result.answer)?.output ?? null;
   const value = turn.kind !== "direct" ? answer : Array.isArray(answer) ? answer.map((r) => savedPicture(r, artifactDir)) : savedPicture(answer, artifactDir);
   const error = completed ? (typeof result.turn_document_error === "string" ? result.turn_document_error : null)
     : outcome.status === "rejected" ? failureText(INTERACT_FALLBACK_CODE[turn.kind], outcome.reason, null)
+    : awaiting ? (question ? `awaiting_human: ${question}` : "awaiting_human")
     : failureText(INTERACT_FALLBACK_CODE[turn.kind], result.message, result.failure_class);
   const staleDirect = !completed && turn.kind === "direct" && typeof error === "string" && error.startsWith("stale_ref:") && isStaleRefDirectOutput(answer);
   const output = (!completed && !staleDirect) || value === null ? null : typeof value === "string" ? value : JSON.stringify(value);
@@ -1364,9 +1376,10 @@ export function interactShape(id: string, turn: InteractTurn, outcome: LocalRunO
     body: {
       success: completed,
       id,
-      status: completed ? "completed" : "failed",
+      status: completed ? "completed" : awaiting ? "awaiting_human" : "failed",
       output,
       ...(output !== null ? { outputKind: OUTPUT_KIND[turn.kind] } : {}),
+      ...(awaiting ? { ...(question ? { question } : {}), ...(options ? { options } : {}) } : {}),
       ...(doc ? {
         data: {
           markdown: doc.markdown,

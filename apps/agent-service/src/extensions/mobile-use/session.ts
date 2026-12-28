@@ -12,7 +12,7 @@ import {
   unregisterSessionEgress,
 } from "@lusor/local/egress";
 import { PHONE_MAY_BE_DOWN, phoneServices, RESTART_NOT_AVAILABLE, type PhoneRestartResult } from "../../phone-services.js";
-import { sessionChannel } from "../../session-channel.js";
+import { sessionChannel, sessionChannelRegistered } from "../../session-channel.js";
 import {
   extract as extractRaw, judge as judgeRaw, judgeMode, type JudgeImage, type JudgeResult, type JudgeUsage,
   type JudgeUsageSink,
@@ -1535,7 +1535,7 @@ async function createSession(
   });
   const parkState: {
     asking: boolean;
-    pending: { correlationId: string; secure: boolean; question: string } | null;
+    pending: { correlationId: string; secure: boolean; question: string; options?: string[] } | null;
     parked: boolean;
   } = { asking: false, pending: null, parked: false };
 
@@ -1547,6 +1547,11 @@ async function createSession(
   ): Promise<{ correlationId: string } | "cancelled" | null> {
     const askCorrelationId = crypto.randomUUID();
     postSettleBaseline = undefined;
+    if (signal?.aborted) return "cancelled";
+    if (!sessionChannelRegistered()) {
+      console.info(`[mobile-use] no session channel registered for session ${config.session_id}; parking under ${askCorrelationId}`);
+      return { correlationId: askCorrelationId };
+    }
     const RELAY_RETRY_DELAYS_MS = [0, 2_000, 5_000];
     const abortableSleep = (ms: number) =>
       new Promise<void>((resolve) => {
@@ -1710,10 +1715,14 @@ async function createSession(
       parkResult = await buildCompletionResult("failed", failure.message, failure.failureClass);
     }
     if (!awakeableResolved && config.completion_awakeable_id) {
-      parkResult ??= await buildCompletionResult(
-        "awaiting_human",
-        "Waiting for human input — run parked",
-      );
+      parkResult ??= {
+        ...(await buildCompletionResult(
+          "awaiting_human",
+          "Waiting for human input — run parked",
+        )),
+        question: ask.question,
+        ...(ask.options ? { options: ask.options } : {}),
+      };
       const PARK_RESOLVE_DELAYS_MS = [0, 2_000, 5_000, 10_000, 20_000];
       for (const delayMs of PARK_RESOLVE_DELAYS_MS) {
         if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));

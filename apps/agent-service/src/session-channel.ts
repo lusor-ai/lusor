@@ -23,3 +23,7 @@ export function registerSessionChannel(next: SessionChannel): void {
 export function sessionChannel(): SessionChannel {
   return channel;
 }
+
+export function sessionChannelRegistered(): boolean {
+  return channel.requestHuman !== unregistered;
+}

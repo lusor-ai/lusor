@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { INTERACT_CODE_MAX_CHARS, main, readInteractCodeFile, type CodeFileStdin } from "../src/lusor-local.js";
+import { apiShape, INTERACT_CODE_MAX_CHARS, interactShape, main, readInteractCodeFile, type CodeFileStdin } from "../src/lusor-local.js";
 
 const AGENT_SERVICE_DIR = resolve(import.meta.dir, "..");
 const FAKE_SESSION_ID = `local-${randomUUID()}`;
@@ -277,5 +277,97 @@ describe("lusor-local interact --code-file", () => {
     expect(stdout).toContain("{ref, frame, text, desc, id, class, value}");
     expect(stdout).toContain("{seq, app, title, elements}");
     expect(stdout).toContain("{ref, type, text, desc, res, box}");
+  });
+});
+
+describe("apiShape awaiting_human", () => {
+  test("keeps success false and reports the question, options and awaiting_human error", () => {
+    const { body, ok } = apiShape(
+      "agent",
+      {
+        status: "resolved",
+        payload: {
+          status: "awaiting_human",
+          message: "Waiting for human input — run parked",
+          question: "Which account?",
+          options: ["Work", "Personal"],
+        },
+        crawlPages: [],
+      },
+      makeTempDir(),
+    );
+    expect(ok).toBe(false);
+    expect(body).toMatchObject({
+      success: false,
+      status: "awaiting_human",
+      question: "Which account?",
+      options: ["Work", "Personal"],
+      error: "awaiting_human: Which account?",
+    });
+  });
+
+  test("preserves awaiting_human prefix for lowercase questions and omits missing options", () => {
+    const { body, ok } = apiShape(
+      "agent",
+      {
+        status: "resolved",
+        payload: { status: "awaiting_human", question: "continue", options: [1, 2] },
+        crawlPages: [],
+      },
+      makeTempDir(),
+    );
+    expect(ok).toBe(false);
+    expect(body).toMatchObject({
+      success: false,
+      status: "awaiting_human",
+      question: "continue",
+      error: "awaiting_human: continue",
+    });
+    expect("options" in body).toBe(false);
+  });
+
+  test("omits empty question in apiShape and handles interactShape with and without options", () => {
+    const emptyApi = apiShape(
+      "agent",
+      { status: "resolved", payload: { status: "awaiting_human", question: "" }, crawlPages: [] },
+      makeTempDir(),
+    );
+    expect(emptyApi.ok).toBe(false);
+    expect("question" in emptyApi.body).toBe(false);
+    expect(emptyApi.body.error).toBe("awaiting_human");
+
+    const withOpts = interactShape(
+      "run-1",
+      { kind: "prompt", prompt: "open app" },
+      {
+        status: "resolved",
+        payload: { status: "awaiting_human", question: "Which account?", options: ["Work", "Personal"] },
+        crawlPages: [],
+      },
+      makeTempDir(),
+    );
+    expect(withOpts.completed).toBe(false);
+    expect(withOpts.body).toMatchObject({
+      success: false,
+      status: "awaiting_human",
+      question: "Which account?",
+      options: ["Work", "Personal"],
+      error: "awaiting_human: Which account?",
+    });
+
+    const noOpts = interactShape(
+      "run-2",
+      { kind: "prompt", prompt: "open app" },
+      { status: "resolved", payload: { status: "awaiting_human", question: "continue", options: [] }, crawlPages: [] },
+      makeTempDir(),
+    );
+    expect(noOpts.completed).toBe(false);
+    expect(noOpts.body).toMatchObject({
+      success: false,
+      status: "awaiting_human",
+      question: "continue",
+      error: "awaiting_human: continue",
+    });
+    expect("options" in noOpts.body).toBe(false);
   });
 });

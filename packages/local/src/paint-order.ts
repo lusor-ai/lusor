@@ -83,9 +83,11 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
       if (!nodes.slice(c, last[c]).some(drawn)) continue;
       const covers: Rect[] = [];
       let buttons: Map<string, string | null> | undefined;
+      let overlaidPanel = false;
       for (const s of kids) {
         if (s === c || paintedAbove(nodes[s], nodes[c]) !== true || !nodes[s]!.bounds || !overlaps(clip(nodes[s]!.bounds), rc)) continue;
         const overlaid = encloses(clip(nodes[s]!.bounds), rc);
+        overlaidPanel ||= overlaid;
         for (let k = s; k < last[s]!; k++) {
           const n = nodes[k]!;
           if (!n.bounds || !(n.visibility_pct > 0) || !shows(k)) continue;
@@ -99,14 +101,32 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
           }
         }
       }
+      let slotCollision = false;
       if (buttons) {
         for (let k = c; k < last[c]!; k++) {
           const slot = buttonSlot(k, rc);
           const above = slot && buttons.get(slot);
-          if (above && above !== nodes[k]!.resource_id) hidden.add(k);
+          if (above && above !== nodes[k]!.resource_id) { hidden.add(k); slotCollision = true; }
         }
       }
-      if (!covers.length || coveredShare(rc, covers) < HIDDEN_COVER) continue;
+      if (!covers.length) continue;
+      if (coveredShare(rc, covers) < HIDDEN_COVER) {
+        // A panel drawn over the whole layer can leave gaps between its
+        // controls, so the layer stays under HIDDEN_COVER while individual
+        // controls beneath its drawn parts are fully covered. Hide only
+        // those actionable, labelled nodes; partial overlays, sheets and
+        // dialogs do not enclose the layer and keep the old behaviour.
+        // Require a proven exact-bounds collision too, so an enclosing
+        // panel alone never changes what is listed.
+        if (!overlaidPanel || !slotCollision) continue;
+        for (let k = c; k < last[c]!; k++) {
+          const n = nodes[k]!;
+          if (!n.bounds || !hasLabel(n) || !(n.flags?.clickable || n.flags?.long_clickable)) continue;
+          const b = clip(n.bounds);
+          if (!empty(b) && coveredShare(b, covers) >= HIDDEN_COVER) hidden.add(k);
+        }
+        continue;
+      }
       const gone = new Set<number>();
       for (let k = c; k < last[c]!; k++) {
         const b = nodes[k]!.bounds ? clip(nodes[k]!.bounds) : undefined;

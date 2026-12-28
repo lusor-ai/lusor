@@ -1176,19 +1176,32 @@ pub fn parse_resolved_launcher_activity(stdout: &str, expected_pkg: &str) -> Opt
     Some(resolved_activity.to_string())
 }
 
+/// The first line, plus the next one when the first is only the header Android prints above an exception.
 fn first_diagnostic_line(stdout: &str, stderr: &str, code: Option<i32>) -> String {
-    stdout
+    let mut lines = stdout
         .lines()
         .chain(stderr.lines())
         .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map_or_else(
-            || match code {
-                Some(c) => format!("exit {c}"),
-                None => "terminated by signal".to_string(),
-            },
-            ToString::to_string,
-        )
+        .filter(|line| !line.is_empty());
+    let Some(first) = lines.next() else {
+        return match code {
+            Some(c) => format!("exit {c}"),
+            None => "terminated by signal".to_string(),
+        };
+    };
+    let is_header =
+        first.starts_with("Exception occurred while executing '") && first.ends_with("':");
+    match lines.next() {
+        Some(reason) if is_header => {
+            let hint = if reason.contains("INJECT_EVENTS") {
+                " The phone is blocking simulated input from adb. On Xiaomi phones, check that \"USB debugging (Security settings)\" is on in Developer options."
+            } else {
+                ""
+            };
+            format!("{first} {reason}{hint}")
+        }
+        _ => first.to_string(),
+    }
 }
 
 fn has_android_shell_error(output: &str) -> bool {
@@ -2444,6 +2457,40 @@ adb-R5CX123._adb-tls-connect._tcp device product:b0q model:Pixel_9 transport_id:
 
         let steps = adb_recovery_steps(&devices);
         assert_eq!(steps.len(), 3);
+    }
+
+    #[test]
+    fn diagnostic_keeps_the_reason_below_an_android_exception_header() {
+        let security = "java.lang.SecurityException: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission.";
+        let stderr = format!(
+            "\nException occurred while executing 'text':\n{security}\n\tat com.android.server.input.InputManagerService.injectInputEventToTarget(InputManagerService.java:922)\n"
+        );
+        assert_eq!(
+            first_diagnostic_line("", &stderr, Some(255)),
+            format!("Exception occurred while executing 'text': {security} The phone is blocking simulated input from adb. On Xiaomi phones, check that \"USB debugging (Security settings)\" is on in Developer options.")
+        );
+
+        let null_array = "java.lang.NullPointerException: Attempt to get length of null array";
+        assert_eq!(
+            first_diagnostic_line(
+                "",
+                &format!("Exception occurred while executing 'text':\n{null_array}\n\tat x\n"),
+                Some(255)
+            ),
+            format!("Exception occurred while executing 'text': {null_array}")
+        );
+    }
+
+    #[test]
+    fn diagnostic_keeps_one_line_for_other_failures() {
+        let header = "Exception occurred while executing 'text':";
+        assert_eq!(first_diagnostic_line("", header, Some(255)), header);
+        assert_eq!(
+            first_diagnostic_line("", "adb: device offline\nsecond line\n", Some(1)),
+            "adb: device offline"
+        );
+        assert_eq!(first_diagnostic_line("\n", "", Some(1)), "exit 1");
+        assert_eq!(first_diagnostic_line("", "", None), "terminated by signal");
     }
 
     #[test]

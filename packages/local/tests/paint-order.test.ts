@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { parseUiautomatorXml } from "../src/drivers/uiautomator.js";
 import { paintedUnder } from "../src/paint-order.js";
 
@@ -62,5 +63,61 @@ describe("paintedUnder", () => {
     const lower = panel(1, button("search"));
     expect(hidden(layer(2040) + lower)).toEqual([]);
     expect(hidden(layer(2160) + lower)).toContain("app:id/search");
+  });
+
+  describe("overflow buttons without a resource id", () => {
+    const moreSlot = "[975,152][1080,278]";
+    const more = (bounds = moreSlot, extra = "") =>
+      `<node class="android.widget.ImageView" content-desc="More options" bounds="${bounds}" drawing-order="4" enabled="true" clickable="true"${extra}/>`;
+    const hiddenLabels = (xml: string) => {
+      const nodes = parseUiautomatorXml(xml.startsWith("<?xml") ? xml : `<hierarchy><node bounds="${full}">${xml}</node></hierarchy>`, size);
+      return [...paintedUnder(nodes, size)].map(k => nodes[k]!.content_desc);
+    };
+    const page = panel(1, more());
+
+    test("hides the lower twin and keeps the one on top", () => {
+      expect(hiddenLabels(panel(2, more()) + page)).toEqual(["More options"]);
+      expect(hiddenLabels(page + panel(2, more()))).toEqual(["More options"]);
+      expect(hiddenLabels(page)).toEqual([]);
+    });
+
+    test("filters both covered toolbar buttons from the AntennaPod player, and nothing else", () => {
+      const xml = readFileSync(new URL("./fixtures/antennapod-player.xml", import.meta.url), "utf8");
+      const nodes = parseUiautomatorXml(xml, size);
+      const under = paintedUnder(nodes, size);
+      expect([...under].map(k => nodes[k]!.content_desc)).toEqual(["Search", "More options"]);
+      const shown = nodes.filter((_, k) => !under.has(k)).map(n => n.content_desc);
+      expect(shown.filter(d => d === "More options")).toHaveLength(1);
+      expect(shown).toContain("Share");
+    });
+
+    test("leaves controls alone unless an identical one covers them", () => {
+      const upper = panel(2, more());
+      for (const above of [
+        upper.replace("More options", "Close"),
+        upper.replace("ImageView", "ImageButton"),
+        upper.replace('content-desc="More options"', 'resource-id="app:id/menu" content-desc="More options"'),
+        upper.replace('enabled="true"', 'enabled="false"'),
+        upper.replace('clickable="true"', 'clickable="false"'),
+        upper.replace('drawing-order="2"', 'drawing-order="0"'),
+        panel(2, more("[974,152][1080,278]")),
+      ]) expect(hiddenLabels(above + page)).toEqual([]);
+      expect(hiddenLabels(panel(1, more() + more()))).toEqual([]);
+    });
+
+    test("leaves the page listed under partial overlays, sheets, dialogs and floating buttons", () => {
+      const row = `<node class="android.widget.FrameLayout" content-desc="Download" bounds="[922,376][1048,502]" enabled="true" clickable="true"/>`;
+      const under = panel(1, more() + row);
+      const scrim = `<node resource-id="app:id/touch_outside" bounds="${full}" drawing-order="1" enabled="true" clickable="true"/>`;
+      for (const above of [
+        // A panel that covers only the top of the page.
+        panel(2, more(), "[0,0][1080,400]"),
+        // A bottom sheet and a dialog, each over a full-screen translucent scrim.
+        panel(2, scrim + `<node text="Share" bounds="[0,1300][1080,2400]" drawing-order="2" scrollable="true"/>` + more("[975,1320][1080,1446]")),
+        panel(2, scrim + `<node text="Delete?" bounds="[100,900][980,1500]" drawing-order="2"/>` + button("ok", "[700,1350][940,1470]", 3)),
+        // A floating button in an otherwise empty full-screen container.
+        panel(2, button("fab", "[880,2000][1040,2160]")),
+      ]) expect(hiddenLabels(above + under)).toEqual([]);
+    });
   });
 });

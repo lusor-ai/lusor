@@ -68,6 +68,15 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
     if (!b || empty(b) || !encloses(panel, b)) return;
     return `${b.left},${b.top},${b.right},${b.bottom}`;
   };
+  // A toolbar overflow button has no resource id to compare. Match it only to an
+  // identical control, so the one on top still lists the same class and label.
+  const unnamedSlot = (k: number, panel: Rect) => {
+    const n = nodes[k]!;
+    if (n.resource_id || !n.flags?.enabled || !n.flags.clickable || !hasLabel(n) || last[k] !== k + 1 || n.visibility_pct !== 100) return;
+    const b = n.bounds;
+    if (!b || empty(b) || !encloses(panel, b)) return;
+    return JSON.stringify([b.left, b.top, b.right, b.bottom, n.class_name, n.text, n.content_desc]);
+  };
   const rootOf = (k: number) => { while (parent[k]! >= 0) k = parent[k]!; return k; };
   const children = new Map<number, number[]>();
   nodes.forEach((_, k) => {
@@ -83,6 +92,7 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
       if (!nodes.slice(c, last[c]).some(drawn)) continue;
       const covers: Rect[] = [];
       let buttons: Map<string, string | null> | undefined;
+      let unnamed: Set<string> | undefined;
       for (const s of kids) {
         if (s === c || paintedAbove(nodes[s], nodes[c]) !== true || !nodes[s]!.bounds || !overlaps(clip(nodes[s]!.bounds), rc)) continue;
         const overlaid = encloses(clip(nodes[s]!.bounds), rc);
@@ -97,6 +107,8 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
             // Multiple candidates in the same slot are ambiguous.
             buttons.set(slot, buttons.has(slot) ? null : n.resource_id!);
           }
+          const twin = overlaid && unnamedSlot(k, rc);
+          if (twin) (unnamed ??= new Set()).add(twin);
         }
       }
       if (buttons) {
@@ -104,6 +116,12 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
           const slot = buttonSlot(k, rc);
           const above = slot && buttons.get(slot);
           if (above && above !== nodes[k]!.resource_id) hidden.add(k);
+        }
+      }
+      if (unnamed) {
+        for (let k = c; k < last[c]!; k++) {
+          const twin = unnamedSlot(k, rc);
+          if (twin && unnamed.has(twin)) hidden.add(k);
         }
       }
       if (!covers.length || coveredShare(rc, covers) < HIDDEN_COVER) continue;

@@ -21,6 +21,24 @@ describe("ShownNumbers", () => {
     expect(shows(text, value)).toBe(false);
   });
 
+  test.each([
+    ["1.2만원", 12000], ["4.35만", 43500], ["0.14만", 1400], ["1.2만", 1.2], ["5천원", 5000], ["2천만원", 20000000], ["3억", 300000000], ["3천억원", 300000000000],
+    ["3만5천원", 35000], ["3만 5천원", 35000], ["1억 2,000만원", 120000000], ["1억 2천만원", 120000000], ["1억2천만 5천원", 120005000],
+    ["-1.2만원", -12000], ["1만 2만", 10000], ["1만 2만", 20000], ["1만 2천만", 20000000], ["5천 3만", 30000], ["5,20만", 200000],
+    ["1.14만", 11400], ["2.3억", 230000000], ["-3만 5천원", -35000], ["3만  5천원", 35000], ["3만\t5천원", 35000], ["3만\u00a05천원", 35000],
+    ["3만원 5천원", 30000], ["3만원 5천원", 5000], ["5만 남음", 5], ["5만 남음", 50000],
+  ])("Korean units: %s shows %d", (text, value) => {
+    expect(shows(text, value)).toBe(true);
+  });
+
+  test.each([
+    ["3만 5천원", 30000], ["1.2만원", 120000], ["1.2만원", 2000], ["1.2만원", -12000], ["1만 2만", 30000], ["1만 2천만", 12000], ["5천 3만", 35000],
+    ["조회 1.2만\n5천원", 17000], ["3천억원", 3000],
+    ["3만\n5천원", 35000], ["3만, 5천원", 35000], ["3만원 5천원", 35000], ["-3만 5천원", -30000], ["-3만 5천원", -5000], ["12개", 0],
+  ])("Korean units: %s does not show %d", (text, value) => {
+    expect(shows(text, value)).toBe(false);
+  });
+
   test("rejects non-finite numbers and overflowing digit strings", () => {
     const huge = "9".repeat(310);
     expect(shows("$1,299", Number.NaN)).toBe(false);
@@ -30,5 +48,6 @@ describe("ShownNumbers", () => {
     expect(shows(huge, Number.POSITIVE_INFINITY)).toBe(false);
     expect(shows(`-${huge}`, Number.NEGATIVE_INFINITY)).toBe(false);
     expect(shows(`-${huge}`, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(new ShownNumbers(`-${"9".repeat(305)}억`)).toEqual(new ShownNumbers(`-${"9".repeat(305)}`));
   });
 });

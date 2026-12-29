@@ -70,6 +70,8 @@ const NSUInteger LusorScrollContainerCollectMax = 64;
 @property (nonatomic) NSUInteger shownTreeIndex;
 /// The nearest collected container above the node being visited.
 @property (nonatomic, weak, nullable) LusorScrollContainer *scrollAncestor;
+/// Identities of the nodes this walk has already emitted.
+@property (nonatomic, strong) NSMutableSet<NSString *> *emittedKeys;
 @end
 
 @implementation LusorTreeWalk
@@ -181,6 +183,30 @@ static BOOL LusorFrameIsFinite(CGRect frame)
     && isfinite(frame.size.width) && isfinite(frame.size.height);
 }
 
+/// Identity of an emitted node: everything an agent can tell apart.
+///
+/// Two nodes matching on type, identifier, label, placeholder, value and frame
+/// are drawn in the same place and read the same, so a tap cannot distinguish
+/// them. iOS wraps a collection cell in a cell with the same label and frame,
+/// and reports some controls, such as a dictation button or a scroll
+/// indicator, twice as siblings. Emitting both halves only inflates the tree
+/// and leaves a text selector ambiguous.
+static NSString *LusorEmittedIdentity(XCUIElementType type,
+                                      NSString *identifier,
+                                      NSString *label,
+                                      NSString *placeholder,
+                                      NSString *value,
+                                      CGRect frame)
+{
+  return [NSString stringWithFormat:@"%lu\x1f%@\x1f%@\x1f%@\x1f%@\x1f%.1f,%.1f,%.1f,%.1f",
+          (unsigned long)type,
+          identifier ?: @"",
+          label ?: @"",
+          placeholder ?: @"",
+          value ?: @"",
+          frame.origin.x, frame.origin.y, frame.size.width, frame.size.height];
+}
+
 /// Element types an agent acts on directly; every other type is not.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wswitch-enum"
@@ -234,6 +260,7 @@ static BOOL LusorIsInteractiveType(XCUIElementType type)
   walk.screen = (LusorFrameIsFinite(screen) && !CGRectIsEmpty(screen)) ? screen : CGRectNull;
   walk.result = [LusorCompressedTreeResult new];
   walk.scrollContainers = [NSMutableArray array];
+  walk.emittedKeys = [NSMutableSet set];
   [self visit:root depth:0 emittedDepth:0 ancestorLabel:@"" ancestorInteractive:NO walk:walk];
   walk.result.text = walk.out.copy;
   walk.result.scrollContainers = walk.scrollContainers;
@@ -349,6 +376,18 @@ ancestorInteractive:(BOOL)ancestorInteractive
                       ancestorLabel:ancestorLabel
                 ancestorInteractive:ancestorInteractive];
   }
+  // A node indistinguishable from one already emitted is dropped: its
+  // children keep the earlier node as their emitted ancestor, so nothing
+  // below it is lost.
+  if (emit && !isRoot && !walk.fullTree) {
+    NSString *identity = LusorEmittedIdentity(type, identifier, label, placeholder, value, frame);
+    if ([walk.emittedKeys containsObject:identity]) {
+      emit = NO;
+    } else {
+      [walk.emittedKeys addObject:identity];
+    }
+  }
+
   // The [N] this node's line gets in the returned tree.
   if (emit && !isRoot && LusorFrameIsFinite(frame)) {
     walk.shownTreeIndex += 1;

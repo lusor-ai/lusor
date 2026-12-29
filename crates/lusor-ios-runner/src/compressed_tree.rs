@@ -494,6 +494,7 @@ struct WalkState<'a> {
     full_tree_index: usize,
     shown_tree_index: usize,
     scroll_ancestor_tree_index: Option<usize>,
+    emitted_keys: HashSet<String>,
 }
 
 /// Serializes `root` into the compressed accessibility-tree wire format.
@@ -527,6 +528,7 @@ pub fn compress_tree(
         full_tree_index: 0,
         shown_tree_index: 0,
         scroll_ancestor_tree_index: None,
+        emitted_keys: HashSet::new(),
     };
 
     visit(root, 0, 0, "", false, &mut walk);
@@ -540,6 +542,28 @@ pub fn compress_tree(
         focused_value_range: walk.focused_value_range,
         scroll_containers: walk.scroll_containers,
     }
+}
+
+/// Identity of an emitted node: everything an agent can tell apart.
+///
+/// Two nodes that match on type, identifier, label, placeholder, value and frame
+/// are drawn in the same place and read the same, so a tap cannot distinguish
+/// them. iOS wraps collection cells in an identical cell and reports some
+/// controls, such as a dictation button or a scroll indicator, twice as
+/// siblings, and emitting both halves only inflates the tree and makes a text
+/// selector ambiguous.
+fn emitted_identity(
+    element_type: &str,
+    identifier: &str,
+    label: &str,
+    placeholder: &str,
+    value: &str,
+    frame: Rect,
+) -> String {
+    format!(
+        "{element_type}\u{1f}{identifier}\u{1f}{label}\u{1f}{placeholder}\u{1f}{value}\u{1f}{:.1},{:.1},{:.1},{:.1}",
+        frame.x, frame.y, frame.width, frame.height
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -678,7 +702,7 @@ fn visit(
         }
     }
 
-    let emit = if is_root {
+    let mut emit = if is_root {
         true
     } else if walk.full_tree {
         full_emit
@@ -694,6 +718,20 @@ fn visit(
             ancestor_interactive,
         )
     };
+
+    if emit && !is_root && !walk.full_tree {
+        let identity = emitted_identity(
+            &node.element_type,
+            &identifier,
+            &label,
+            &placeholder,
+            &value,
+            frame,
+        );
+        if !walk.emitted_keys.insert(identity) {
+            emit = false;
+        }
+    }
 
     if emit && !is_root && frame.is_finite() {
         walk.shown_tree_index += 1;
@@ -899,6 +937,138 @@ mod tests {
             }],
             ..SnapshotNode::default()
         }
+    }
+
+    /// Trimmed from a real iOS 26.5 Messages conversation list.
+    ///
+    /// iOS wraps each collection cell in a cell with the same label and frame,
+    /// and reports the scroll indicator and the dictation button twice as
+    /// siblings. None of the halves can be told apart by label or by a tap.
+    fn duplicated_messages_tree() -> SnapshotNode {
+        let cell_frame = Rect {
+            x: 0.0,
+            y: 168.7,
+            width: 402.0,
+            height: 96.3,
+        };
+        let bar_frame = Rect {
+            x: 369.0,
+            y: 116.0,
+            width: 30.0,
+            height: 672.0,
+        };
+        let dictate_frame = Rect {
+            x: 335.7,
+            y: 811.0,
+            width: 17.3,
+            height: 22.0,
+        };
+        let scroll_bar = || SnapshotNode {
+            element_type: "Other".to_owned(),
+            label: Some("Vertical scroll bar, 1 page".to_owned()),
+            value: Some("0%".to_owned()),
+            frame: bar_frame,
+            is_enabled: true,
+            ..SnapshotNode::default()
+        };
+        let dictate = || SnapshotNode {
+            element_type: "Button".to_owned(),
+            identifier: Some("Dictate".to_owned()),
+            label: Some("Dictate".to_owned()),
+            frame: dictate_frame,
+            is_enabled: true,
+            ..SnapshotNode::default()
+        };
+        let inner_cell = SnapshotNode {
+            element_type: "Cell".to_owned(),
+            label: Some("Avery Quinn, Yesterday".to_owned()),
+            frame: cell_frame,
+            is_enabled: true,
+            children: vec![SnapshotNode {
+                element_type: "Image".to_owned(),
+                identifier: Some("chevron.forward".to_owned()),
+                label: Some("Forward".to_owned()),
+                frame: Rect {
+                    x: 375.7,
+                    y: 185.0,
+                    width: 10.3,
+                    height: 14.0,
+                },
+                is_enabled: true,
+                ..SnapshotNode::default()
+            }],
+            ..SnapshotNode::default()
+        };
+
+        SnapshotNode {
+            element_type: "Application".to_owned(),
+            label: Some("Messages".to_owned()),
+            frame: Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 402.0,
+                height: 874.0,
+            },
+            is_enabled: true,
+            children: vec![SnapshotNode {
+                element_type: "CollectionView".to_owned(),
+                identifier: Some("ConversationList".to_owned()),
+                label: Some("Conversations".to_owned()),
+                frame: Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 402.0,
+                    height: 874.0,
+                },
+                is_enabled: true,
+                children: vec![
+                    SnapshotNode {
+                        element_type: "Cell".to_owned(),
+                        label: Some("Avery Quinn, Yesterday".to_owned()),
+                        frame: cell_frame,
+                        is_enabled: true,
+                        children: vec![inner_cell],
+                        ..SnapshotNode::default()
+                    },
+                    scroll_bar(),
+                    scroll_bar(),
+                    dictate(),
+                    dictate(),
+                ],
+                ..SnapshotNode::default()
+            }],
+            ..SnapshotNode::default()
+        }
+    }
+
+    #[test]
+    fn actionable_walk_emits_an_indistinguishable_node_once() {
+        let secrets = SecretRegistry::new();
+        let result = compress_tree(&duplicated_messages_tree(), false, &secrets);
+
+        assert_eq!(
+            result.text.matches("label: 'Avery Quinn").count(),
+            1,
+            "a cell wrapped in an identical cell is one row, not two:\n{}",
+            result.text
+        );
+        assert_eq!(
+            result.text.matches("label: 'Dictate'").count(),
+            1,
+            "two dictation buttons at one frame are one row:\n{}",
+            result.text
+        );
+        assert_eq!(
+            result.text.matches("label: 'Vertical scroll bar").count(),
+            1,
+            "two scroll indicators at one frame are one row:\n{}",
+            result.text
+        );
+        assert!(
+            result.text.contains("label: 'Forward'"),
+            "collapsing a duplicate parent must not drop its children:\n{}",
+            result.text
+        );
     }
 
     #[test]

@@ -7,7 +7,7 @@ layers. Checked on a real phone with Google Maps 26.50 in English.
 
 Take a screenshot for these, because the tree doesn't list them:
 - The name, rating, review count, price and hours on a result card.
-- The options of an open day or time menu.
+- The options of an open day or time menu, on versions that leave them out.
 - The days and times in a place's Hours card.
 
 ## Set filters
@@ -32,7 +32,8 @@ Take a screenshot for these, because the tree doesn't list them:
 ## Filter by day and time
 
 1. Under Hours tap Custom, then tap the day.
-2. Take a screenshot and tap the day you need in the open menu.
+2. Tap the day you need in the open menu. If the tree doesn't list the days, take
+   a screenshot to find it.
 3. Do the same for the time. Swipe up inside the menu to reach later hours.
 4. Read both values back, then tap Apply.
 

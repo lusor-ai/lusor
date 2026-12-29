@@ -531,6 +531,9 @@ const shortMark = (e: ScrapeElement, name: ScrapeElement): boolean =>
 /** A short number is content, not an icon: a price ("$5"), a rating ("4.5"), a rank or a score. */
 const hasDigit = (e: ScrapeElement): boolean => /\p{N}/u.test(e.label);
 
+/** One or two of these characters are a whole word ("조회", "价格"), not an icon. */
+const hasCjk = (e: ScrapeElement): boolean => /[\p{Script=Hangul}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(e.label);
+
 function bandLines(band: readonly ScrapeElement[], width: number): string[] {
   const row = [...band].sort((l, r) => l.frame[0] - r.frame[0]);
   const lead = row.filter((e) => e.frame[0] < width * ROW_LABEL_SHARE);
@@ -605,7 +608,7 @@ function screenBands(
         !(title && normalizeName(words(e)) === normalizeName(title)) &&
         !fields.some((field) => field === e || fieldMagnifier(field, e)),
     );
-  const rowIcon = (e: ScrapeElement) => e.type === "text" && e.label.trim().length <= 2 && !hasDigit(e) && kept.some((row) => {
+  const rowIcon = (e: ScrapeElement) => e.type === "text" && e.label.trim().length <= 2 && !hasDigit(e) && !hasCjk(e) && kept.some((row) => {
     const gap = row.frame[0] - (e.frame[0] + e.frame[2]);
     return row !== e && row.label.trim().length > 2 &&
       (holds(row.frame, centreOf(e.frame)) || (sameBand(row, e) && gap >= 0 && gap <= 2 * row.frame[3]));

@@ -17,6 +17,7 @@
 //    POST /inputs/kill         {bundle_identifier}
 //    POST /inputs/key          {key, reuse_focus?}
 //    POST /inputs/set_value    {rect, value} → {message, value}     (picker wheels)
+//    POST /inputs/open_url     {url} → {message}   (http/https; the default app opens it)
 //    GET|POST /vision/screenshot  → raw PNG
 //    GET|POST /state           {full?} → {a11y_tree, phone_state, device_context, metrics}
 //    GET|POST /vision/a11y     → same payload as /state

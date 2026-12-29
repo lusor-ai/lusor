@@ -24,7 +24,7 @@ use crate::compressed_tree::{
 };
 use crate::denylist::{
     denied_route_message, is_acting_route, is_focus_preserving_route, is_input_free_route,
-    is_route_allowed,
+    is_route_allowed, validate_url,
 };
 use crate::payload::{error_message_json, ok_message_json};
 use crate::settings::SettingsStore;
@@ -234,6 +234,33 @@ pub unsafe extern "C" fn lusor_runner_route_denied_json(
         string_into_raw(error_message_json(&message))
     }))
     .unwrap_or(ptr::null_mut())
+}
+
+/// Screens an address for `POST /inputs/open_url`.
+///
+/// Returns NULL when the address passes. Otherwise returns a heap-allocated C string holding
+/// the reason, which the caller must free with [`lusor_runner_free_string`]. A null or
+/// non-UTF-8 pointer fails closed with a reason, never NULL.
+///
+/// The address is screened here rather than only on the host because the runner answers on an
+/// unauthenticated loopback socket: it cannot assume a caller screened anything.
+///
+/// # Safety
+///
+/// Any non-null `url` must point to a valid NUL-terminated C string for this call.
+#[no_mangle]
+pub unsafe extern "C" fn lusor_runner_validate_url(url: *const c_char) -> *mut c_char {
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Caller keeps a non-null C string valid for the duration of this call.
+        let Some(url) = (unsafe { cstr_to_str(url) }) else {
+            return string_into_raw("url must be a readable UTF-8 string".to_owned());
+        };
+        match validate_url(url) {
+            Ok(()) => ptr::null_mut(),
+            Err(err) => string_into_raw(err.reason),
+        }
+    }))
+    .unwrap_or_else(|_| string_into_raw("url could not be screened".to_owned()))
 }
 
 /// Applies a `POST /driver/settings` JSON request to the process-wide settings store.
@@ -644,6 +671,30 @@ mod tests {
         assert_eq!(REEXPORTED_C_SYMBOLS.len(), 17);
         for entry in &REEXPORTED_C_SYMBOLS {
             assert!(!entry.0.is_null());
+        }
+    }
+
+    #[test]
+    fn validate_url_ffi_returns_null_on_pass_and_a_reason_on_refusal() {
+        // SAFETY: All pointers passed below are valid NUL-terminated C strings, and every
+        // non-null return is freed through lusor_runner_free_string.
+        unsafe {
+            let pass = lusor_runner_validate_url(c"https://example.com/a?b=1&c=2".as_ptr());
+            assert!(
+                pass.is_null(),
+                "a web address with two query parameters must pass"
+            );
+
+            let refused = lusor_runner_validate_url(c"tel:+15551234567".as_ptr());
+            assert!(!refused.is_null());
+            let reason = CStr::from_ptr(refused).to_string_lossy().into_owned();
+            assert!(reason.contains("is not opened on an iPhone"), "{reason}");
+            lusor_runner_free_string(refused);
+
+            // Fails closed: a null pointer gets a reason, never a silent pass.
+            let null_in = lusor_runner_validate_url(ptr::null());
+            assert!(!null_in.is_null());
+            lusor_runner_free_string(null_in);
         }
     }
 

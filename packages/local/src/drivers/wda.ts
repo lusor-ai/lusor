@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type {
   CaptureOutcome, CaptureReply, CaptureRequest, ChannelShellOutcome, ClipboardOutcome, ClipboardRequest, DeviceDetails, DeviceDriver,
-  ForegroundApp, ForegroundAppUnsupported, FrameOutcome, RecorderOutcome, ScreenReadOutcome, ScreenshotOutcome, ScreenshotRequest,
+  ForegroundApp, ForegroundAppUnsupported, FrameOutcome, OpenIntentOutcome, OpenIntentRequest, RecorderOutcome, ScreenReadOutcome,
+  ScreenshotOutcome, ScreenshotRequest,
   ShellOutcome, StreamFrameRequest, VaultCapability, VerbOutcome, VerbReply, VerbRequest,
 } from "../device-driver.js";
 import { ownerDir, writeOwnerFile } from "../owner-files.js";
+import { validateOpenIntent } from "../shortcuts.js";
 
 /** Options for {@link WdaDriver}. */
 export interface WdaDriverOptions {
@@ -656,6 +658,31 @@ export class WdaDriver implements DeviceDriver {
     const bundleId = phone.packageName;
     if (typeof bundleId !== "string" || bundleId === "") return null;
     return { bundleId, name: typeof phone.currentApp === "string" ? phone.currentApp : "" };
+  }
+
+  async openIntent(request: OpenIntentRequest, signal?: AbortSignal): Promise<OpenIntentOutcome> {
+    const checked = validateOpenIntent(request);
+    if (!checked.ok) return { answered: false, status: 400, error: `open_intent: ${checked.error}` };
+    const { url, app, action, extras } = checked.value;
+    if (action !== undefined || extras !== undefined) {
+      return { answered: false, status: 400, error: "open_intent: action and extras open an Android intent; this phone is an iPhone" };
+    }
+    if (url === undefined) return { answered: false, status: 400, error: "open_intent: an iPhone needs a url" };
+    if (app !== undefined) {
+      // `app` names the package that MUST handle the address. The runner opens it with
+      // whichever app the system has registered for the scheme, so it cannot honour that.
+      return { answered: false, status: 501, error: "open_intent: an iPhone opens the address with the app the system registered for it; app names an Android package", unsupported: true };
+    }
+    const call = await this.call("POST", "/inputs/open_url", { url }, signal);
+    if (!call.reached) return { answered: false, status: 503, error: call.error };
+    const { answer } = call;
+    if (answer.ok) return { answered: true, reply: { ok: true } };
+    // 403 covers both a scheme this runner does not open and a runner too old to have
+    // registered the route; the published contract calls both of those not_supported.
+    if (answer.status === 403 || answer.status === 404) {
+      return { answered: false, status: 501, error: errorText(answer), unsupported: true };
+    }
+    return { answered: false, status: answer.status, error: errorText(answer) };
   }
 
   async channelShell(): Promise<ChannelShellOutcome> {

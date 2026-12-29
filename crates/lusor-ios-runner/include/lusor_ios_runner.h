@@ -137,6 +137,10 @@ int32_t lusor_runner_route_is_acting(const char *verb, const char *path);
 /* Returns {"error":"denied_by_policy: ..."}. Free with lusor_runner_free_string(). */
 char *lusor_runner_route_denied_json(const char *verb, const char *path);
 
+/* Screens a POST /inputs/open_url address. Returns NULL when it passes, otherwise the reason
+ * (free with lusor_runner_free_string()). Fails closed: NULL or non-UTF-8 input gets a reason. */
+char *lusor_runner_validate_url(const char *url);
+
 /*
  * Validate and apply a POST /driver/settings JSON payload all-or-nothing.
  * Returns 200 on success, 400 on validation error, or 500 on internal error.

@@ -42,6 +42,7 @@
 #import "FBElementTypeTransformer.h"
 #import "FBXCElementSnapshot.h"
 #import "FBXCElementSnapshotWrapper.h"
+#import "FBXCTestDaemonsProxy.h"
 #import "XCUIDevice.h"
 #import "XCUIDevice+FBHelpers.h"
 #import "XCUIElement+FBTyping.h"
@@ -308,6 +309,7 @@ static id<FBXCElementSnapshot> _Nullable LusorCurrentSnapshot(XCUIApplication *a
     [[FBRoute POST:@"/inputs/kill"].withoutSession respondWithTarget:self action:@selector(handleKill:)],
     [[FBRoute POST:@"/inputs/key"].withoutSession respondWithTarget:self action:@selector(handleKey:)],
     [[FBRoute POST:@"/inputs/set_value"].withoutSession respondWithTarget:self action:@selector(handleSetValue:)],
+    [[FBRoute POST:@"/inputs/open_url"].withoutSession respondWithTarget:self action:@selector(handleOpenUrl:)],
     [[FBRoute GET:@"/vision/screenshot"].withoutSession.withoutMainQueue respondWithTarget:self action:@selector(handleScreenshot:)],
     [[FBRoute POST:@"/vision/screenshot"].withoutSession.withoutMainQueue respondWithTarget:self action:@selector(handleScreenshot:)],
     [[FBRoute GET:@"/vision/a11y"].withoutSession respondWithTarget:self action:@selector(handleState:)],
@@ -1634,6 +1636,49 @@ typedef NS_ENUM(NSInteger, LusorCaretCheck) {
                                    statusCode:400];
   }
   return [LusorJSONPayload okWithMessage:[NSString stringWithFormat:@"killed %@", bundleIdentifier]];
+}
+
++ (id<FBResponsePayload>)handleOpenUrl:(FBRouteRequest *)request
+{
+  NSError *error = nil;
+  NSString *url = [self requiredStringParam:@"url" from:request.arguments error:&error];
+  if (nil == url) {
+    return [self badRequestWithError:error];
+  }
+
+  // No FFI verb check, for the reason given in handleKill:: the Rust verb list is
+  // frozen and predates this route, so the endpoint allowlist in LusorDenylistGate
+  // carries the verb. The address itself is screened, with validateURL: rather than
+  // validateField:. An address is not a shell word, and the command screen refuses
+  // the `&` that any two-parameter address carries.
+  if (![LusorDenylistFFI validateURL:url error:&error]) {
+    return [self forbiddenWithDenylistError:error];
+  }
+
+  NSURL *parsed = [NSURL URLWithString:url];
+  if (nil == parsed) {
+    return [LusorJSONPayload errorWithMessage:@"open_failed: the address could not be parsed"
+                                   statusCode:400];
+  }
+
+  // Straight to the daemon, never -[XCUIDevice fb_openUrl:error:]: that helper falls
+  // back to speaking "Open {url}" to Siri when the daemon's error description happens
+  // to contain "does not support", which would reroute a screened address into an
+  // unbounded natural-language channel. The deployment target is iOS 15, so that
+  // branch is reachable.
+  NSError *openError = nil;
+  if (![FBXCTestDaemonsProxy openDefaultApplicationForURL:parsed error:&openError]) {
+    NSString *reason = openError.localizedDescription ?: @"the address could not be opened";
+    return [LusorJSONPayload errorWithMessage:[NSString stringWithFormat:@"open_failed: %@", reason]
+                                   statusCode:400];
+  }
+
+  // Scheme and host only: an address can carry a bearer token or a reset nonce in its
+  // query string, and this message goes to the device log.
+  NSString *target = parsed.host.length > 0
+    ? [NSString stringWithFormat:@"%@://%@", parsed.scheme ?: @"", parsed.host]
+    : (parsed.scheme ?: @"the address");
+  return [LusorJSONPayload okWithMessage:[NSString stringWithFormat:@"opened %@", target]];
 }
 
 + (id<FBResponsePayload>)handleKey:(FBRouteRequest *)request

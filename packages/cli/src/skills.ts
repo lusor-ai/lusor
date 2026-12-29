@@ -71,7 +71,8 @@ references/*.ko.md replace their English twins, and companion JSON, assets, and 
 
 validate checks local skill folders, SKILL.md files, or parent folders of skills (such as skills/ or
 skills-unverified/) against Lusor's documented conventions: YAML front matter, name matching the folder,
-description, platform, references/, verification.json, symlink safety, and punctuation.
+description, platform, references/, verification.json, symlink safety, punctuation, and refusal
+headings.
 
 Exit codes:
   0  Completed (validate: every listed skill is valid)
@@ -232,6 +233,9 @@ const VALIDATE_ALLOWED_FLAGS: ReadonlySet<SkillsFlag> = new Set(["json", "help"]
 const SKILL_PLATFORMS = new Set(["android", "ios"]);
 const EM_DASH = "\u2014";
 const EN_DASH = "\u2013";
+const DASH_RE = /[\u2013\u2014]|-{2,}/g;
+const HEADING_RE = /^ {0,3}#{1,6}[ \t]/;
+const REFUSAL_RE = /\bdo not (?:buy|book|order|ride)\b/i;
 const FRONT_MATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 function isSkillsFlag(name: string): name is SkillsFlag {
@@ -1452,23 +1456,6 @@ function readInlineCode(text: string, index: number): number | undefined {
   return undefined;
 }
 
-function isCliFlagBoundary(ch: string | undefined): boolean {
-  return ch === undefined || !/[A-Za-z0-9-]/.test(ch);
-}
-
-function readCliFlag(text: string, index: number): number | undefined {
-  if (text[index] !== "-" || text[index + 1] !== "-") return undefined;
-  if (!isCliFlagBoundary(index === 0 ? undefined : text[index - 1])) return undefined;
-  if (!/[A-Za-z]/.test(text[index + 2] ?? "")) return undefined;
-  let i = index + 2;
-  while (i < text.length && /[A-Za-z0-9-]/.test(text[i]!)) i += 1;
-  if (text[i] === "=") {
-    i += 1;
-    while (i < text.length && !/\s/.test(text[i]!)) i += 1;
-  }
-  return i - index;
-}
-
 function skipFenceIfOpen(text: string, index: number): number | undefined {
   const open = readFenceOpen(text, index);
   if (!open) return undefined;
@@ -1482,10 +1469,12 @@ function skipFenceIfOpen(text: string, index: number): number | undefined {
   return text.length;
 }
 
-function frontMatterSpan(text: string): { readonly yaml: string; readonly end: number } | undefined {
+function frontMatterSpan(
+  text: string,
+): { readonly yaml: string; readonly yamlStart: number; readonly end: number } | undefined {
   const match = FRONT_MATTER_RE.exec(text);
   if (!match) return undefined;
-  return { yaml: match[1] ?? "", end: match[0].length };
+  return { yaml: match[1] ?? "", yamlStart: text.indexOf("\n") + 1, end: match[0].length };
 }
 
 function lineNumberAt(text: string, index: number): number {
@@ -1496,7 +1485,32 @@ function lineNumberAt(text: string, index: number): number {
   return line;
 }
 
-function collectDashIssues(text: string, label: string, start: number): string[] {
+/**
+ * Mirrors the repository's skill rules: em dashes, en dashes and runs of two or more hyphens are
+ * rejected everywhere, including flags, code and table separators. Only the front matter `---`
+ * delimiters are exempt. Each kind is reported once per line.
+ */
+function collectDashIssues(text: string, label: string): string[] {
+  const issues = new Set<string>();
+  const span = frontMatterSpan(text);
+  const yamlEnd = span ? span.yamlStart + span.yaml.length : 0;
+  for (const match of text.matchAll(DASH_RE)) {
+    const index = match.index;
+    const inDelimiter = span !== undefined && (index < span.yamlStart || (index >= yamlEnd && index < span.end));
+    if (inDelimiter && match[0] === "---") continue;
+    const at = `${label}:${lineNumberAt(text, index)}`;
+    if (match[0] === EM_DASH) {
+      issues.add(`${at} contains an em dash (U+2014); use a comma, a colon or a separate sentence`);
+    } else if (match[0] === EN_DASH) {
+      issues.add(`${at} contains an en dash (U+2013); use a comma, a colon or a separate sentence`);
+    } else {
+      issues.add(`${at} contains a double hyphen, which skills cannot use anywhere, including flags and code`);
+    }
+  }
+  return [...issues];
+}
+
+function collectRefusalHeadingIssues(text: string, label: string, start: number): string[] {
   const issues: string[] = [];
   let i = start;
   while (i < text.length) {
@@ -1505,39 +1519,13 @@ function collectDashIssues(text: string, label: string, start: number): string[]
       i = fenceEnd;
       continue;
     }
-    const codeLen = readInlineCode(text, i);
-    if (codeLen !== undefined) {
-      i += codeLen;
-      continue;
+    const nl = text.indexOf("\n", i);
+    const lineEnd = nl < 0 ? text.length : nl;
+    const line = text.slice(i, lineEnd);
+    if (HEADING_RE.test(line) && REFUSAL_RE.test(line) && !/\bunless explicitly asked\b/i.test(line)) {
+      issues.push(`${label}:${lineNumberAt(text, i)} refusal heading must include "unless explicitly asked"`);
     }
-    const ch = text[i];
-    if (ch === EM_DASH) {
-      issues.push(
-        `${label}:${lineNumberAt(text, i)} contains an em dash (U+2014); use a comma, a colon or a separate sentence`,
-      );
-      i += 1;
-      continue;
-    }
-    if (ch === EN_DASH) {
-      issues.push(
-        `${label}:${lineNumberAt(text, i)} contains an en dash (U+2013); use a comma, a colon or a separate sentence`,
-      );
-      i += 1;
-      continue;
-    }
-    const flagLen = readCliFlag(text, i);
-    if (flagLen !== undefined) {
-      i += flagLen;
-      continue;
-    }
-    if (ch === "-" && text[i + 1] === "-" && text[i - 1] !== "-" && text[i + 2] !== "-") {
-      issues.push(
-        `${label}:${lineNumberAt(text, i)} contains a double hyphen; use a comma, a colon or a separate sentence`,
-      );
-      i += 2;
-      continue;
-    }
-    i += 1;
+    i = lineEnd + 1;
   }
   return issues;
 }
@@ -1827,7 +1815,7 @@ function validateReferences(
     }
     present.add(rel);
     const refText = readFileSync(abs, "utf8");
-    errors.push(...collectDashIssues(refText, rel, frontMatterSpan(refText)?.end ?? 0));
+    errors.push(...collectDashIssues(refText, rel));
   }
 
   for (const href of [...linked].sort()) {
@@ -1875,7 +1863,8 @@ export function validateSkillDirectory(skillDir: string): SkillValidationResult 
     const span = frontMatterSpan(text);
     if (!span) {
       errors.push("SKILL.md must start with YAML front matter delimited by ---");
-      errors.push(...collectDashIssues(text, "SKILL.md", 0));
+      errors.push(...collectDashIssues(text, "SKILL.md"));
+      errors.push(...collectRefusalHeadingIssues(text, "SKILL.md", 0));
       validateReferences(resolved, collectReferenceLinks(text, 0), symlinkErrorSet, errors, warnings);
     } else {
       let parsed: unknown;
@@ -1914,7 +1903,8 @@ export function validateSkillDirectory(skillDir: string): SkillValidationResult 
       if (!body) {
         errors.push("SKILL.md must have markdown instructions after the front matter");
       }
-      errors.push(...collectDashIssues(text, "SKILL.md", span.end));
+      errors.push(...collectDashIssues(text, "SKILL.md"));
+      errors.push(...collectRefusalHeadingIssues(text, "SKILL.md", span.end));
       validateReferences(resolved, collectReferenceLinks(text, span.end), symlinkErrorSet, errors, warnings);
     }
   }

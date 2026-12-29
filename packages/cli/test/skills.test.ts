@@ -1296,7 +1296,7 @@ See [references/used.md](references/used.md).
     expect(warnBody.results[0]?.warnings.some((w) => w.includes("references/spare.md"))).toBe(true);
   });
 
-  test("flags em dashes, en dashes and prose double hyphens, and ignores code blocks and CLI flags", async () => {
+  test("flags em dashes, en dashes and double hyphens in prose", async () => {
     const root = makeTempDir("lusor-skills-validate-dashes-");
 
     writeFile(
@@ -1349,49 +1349,73 @@ The range is 1--10 on the slider.
     const ddRes = await runCli(["skills", "validate", join(root, "double-hyphen")]);
     expect(ddRes.exitCode).toBe(1);
     expect(JSON.parse(ddRes.stdout).results[0].errors.join("\n")).toContain("double hyphen");
+  });
 
-    const ignored = join(root, "dash-ignored");
+  test("flags dashes in front matter, flags, code, tables and references, but not front matter delimiters", async () => {
+    const root = makeTempDir("lusor-skills-validate-dashes-anywhere-");
+    const skill = join(root, "dash-anywhere");
     writeFile(
-      join(ignored, "SKILL.md"),
+      join(skill, "SKILL.md"),
       `---
-name: dash-ignored
-description: CLI flags and code may contain double hyphens.
+name: dash-anywhere
+description: Opens the 1--10 slider.
 platform: android
 ---
 
 # Body
 
-Pass --device serial and --lang en when you run the CLI.
-
+Pass --lang en here.
 Inline \`--max-screens\` is code.
 
 \`\`\`
-use --watch
-the range is 1--10
 wait here${"\u2014"}ok
+pages 1${"\u2013"}3
 \`\`\`
 
-~~~
-also --record
-~~~
+| A | B |
+| --- | --- |
+
+---
 
 See [references/flags.md](references/flags.md).
 `,
     );
-    writeFile(
-      join(ignored, "references/flags.md"),
-      `# Flags
+    writeFile(join(skill, "references/flags.md"), "# Flags\n\n```\nuse --target\n```\n");
+    const res = await runCli(["skills", "validate", skill]);
+    expect(res.exitCode).toBe(1);
+    const errors = JSON.parse(res.stdout).results[0].errors as string[];
+    const found = errors.map((error) => error.replace(/ contains an? (em dash|en dash|double hyphen).*/, " $1"));
+    expect(found).toEqual([
+      "SKILL.md:3 double hyphen",
+      "SKILL.md:9 double hyphen",
+      "SKILL.md:10 double hyphen",
+      "SKILL.md:13 em dash",
+      "SKILL.md:14 en dash",
+      "SKILL.md:18 double hyphen",
+      "SKILL.md:20 double hyphen",
+      "references/flags.md:4 double hyphen",
+    ]);
+  });
 
-Use --target only in this sample.
+  test("requires refusal headings to say unless explicitly asked", async () => {
+    const root = makeTempDir("lusor-skills-validate-refusal-");
+    const bad = join(root, "bad-refusal");
+    writeValidSkill(bad, "bad-refusal", {
+      body: "# Body\n\n## Do not buy\n\n### DO NOT BOOK a room\n\n## Do not order without asking\n\n## Do not ride\n",
+    });
+    const badRes = await runCli(["skills", "validate", bad]);
+    expect(badRes.exitCode).toBe(1);
+    const errors = JSON.parse(badRes.stdout).results[0].errors as string[];
+    expect(errors).toHaveLength(4);
+    for (const error of errors) expect(error).toContain('refusal heading must include "unless explicitly asked"');
 
-\`\`\`
-1--10
-\`\`\`
-`,
-    );
-    const ignoredRes = await runCli(["skills", "validate", ignored]);
-    expect(ignoredRes.exitCode).toBe(0);
-    expect(JSON.parse(ignoredRes.stdout).results[0].errors).toEqual([]);
+    const good = join(root, "good-refusal");
+    writeValidSkill(good, "good-refusal", {
+      body: "# Body\n\n## Do not order or book unless explicitly asked\n\nDo not buy anything else.\n\n```\n# do not buy\n```\n",
+    });
+    const goodRes = await runCli(["skills", "validate", good]);
+    expect(goodRes.exitCode).toBe(0);
+    expect(JSON.parse(goodRes.stdout).results[0].errors).toEqual([]);
   });
 
   test("validates verification.json objects and rejects invalid ones", async () => {

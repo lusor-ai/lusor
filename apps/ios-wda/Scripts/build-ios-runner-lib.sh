@@ -55,9 +55,49 @@ ensure_cargo_targets() {
       fi
     done
     if [ "${#missing[@]}" -gt 0 ]; then
-      rustup target add "${missing[@]}" >/dev/null
+      add_cargo_targets "${missing[@]}"
     fi
   fi
+}
+
+# INVARIANT: Serialize rustup across parallel Xcode targets. Two targets carry
+# this script as an always-out-of-date phase, so Xcode runs both at once. Each
+# `rustup target add` fetches a component to the same content-addressed path
+# under ~/.rustup/downloads, and whichever process renames it into place first
+# leaves the other failing with a rename ENOENT, which surfaces only as an
+# opaque PhaseScriptExecution failure.
+add_cargo_targets() {
+  local lock="${TMPDIR:-/tmp}/lusor-ios-runner-rustup.lock"
+  local waited=0
+  while ! mkdir "$lock" 2>/dev/null; do
+    if [ "$waited" -ge 600 ]; then
+      echo "error: timed out after ${waited}s waiting for $lock" >&2
+      return 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+
+  # The process that held the lock may have installed these while we waited.
+  local installed
+  installed="$(rustup target list --installed)"
+  local still_missing=()
+  local t
+  for t in "$@"; do
+    if ! printf '%s\n' "$installed" | grep -qx "$t"; then
+      still_missing+=("$t")
+    fi
+  done
+
+  local status=0
+  if [ "${#still_missing[@]}" -gt 0 ]; then
+    rustup target add "${still_missing[@]}" || status=$?
+  fi
+
+  rmdir "$lock" 2>/dev/null || true
+  trap - EXIT
+  return "$status"
 }
 
 build_targets() {

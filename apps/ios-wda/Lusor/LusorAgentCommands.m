@@ -32,6 +32,7 @@
 #import "LusorResponsePayload.h"
 #import "LusorSettings.h"
 #import "LusorStateBuilder.h"
+#import "lusor_ios_runner.h"
 #import "XCUIApplication.h"
 #import "XCUIApplication+FBHelpers.h"
 #import "XCUIApplication+FBQuiescence.h"
@@ -2462,6 +2463,9 @@ static NSNumber *LusorMs(CFTimeInterval from, CFTimeInterval to)
 /// puts the per-process and global settings back as they were. Returns YES
 /// when the wait ran into `timeout` instead of finding the app idle (XCTest
 /// reports no result, so a wait that used the whole bound counts as timed out).
+/// `lusor_runner_idle_wait_used_bound` owns that judgement: its slack is 100 ms
+/// but never more than a tenth of the bound, so the 100 ms floor of
+/// `idle_timeout_default_ms` keeps room to tell the two outcomes apart.
 static BOOL LusorWaitForIdle(XCUIApplication *app, NSTimeInterval timeout, BOOL animations, NSTimeInterval *elapsed)
 {
   FBConfiguration *configuration = FBConfiguration.sharedInstance;
@@ -2482,7 +2486,7 @@ static BOOL LusorWaitForIdle(XCUIApplication *app, NSTimeInterval timeout, BOOL 
   if (NULL != elapsed) {
     *elapsed = took;
   }
-  return took >= timeout - 0.1;
+  return lusor_runner_idle_wait_used_bound(took, timeout) == 1;
 }
 
 #pragma mark - /list/rows

@@ -5,7 +5,7 @@ Unified Rust static library (`liblusor_ios_runner.a`) for the Lusor iOS runner. 
 ## Modules
 
 - `denylist`: positively-defined HTTP route allowlist (`ALLOWED_ROUTES`), focus/input/acting route classification, and wrappers over `shared-adb-lib` verb, field, and text validators.
-- `settings`: all-or-nothing `POST /driver/settings` validation, numeric bounds, exclusion candidate rules, and generation tracking.
+- `settings`: all-or-nothing `POST /driver/settings` validation, numeric bounds, exclusion candidate rules, generation tracking, and the slack rule that decides whether an idle wait ran into its bound.
 - `compressed_tree`: compressed accessibility tree serialization (actionable and full modes), process-lifetime typed-secret masking (`SecretRegistry`), and `lusor-format` structured-node formatting helpers.
 - `state_builder`: `/state` and degraded payload assembly, focused-element metadata, and `UIKit` vertical scroll-area geometry and borrowed-span checks.
 - `payload`: raw JSON (`{"message": ...}`, `{"error": ...}`) and raw binary HTTP response payload builders without a W3C envelope.
@@ -19,7 +19,7 @@ Exported symbol groups:
 
 - Denylist core (`shared-adb-lib`): `lusor_ios_version`, `lusor_ios_validate_verb`, `lusor_ios_validate_field`, `lusor_ios_validate_text`, `lusor_ios_free_string`.
 - `ReplayKit` broadcast pipeline (`lusor-broadcast-pipeline`): `lusor_broadcast_pipeline_abi_version`, `lusor_broadcast_set_log_handler`, `lusor_broadcast_pipeline_create`, `lusor_broadcast_pipeline_destroy`, `lusor_broadcast_loopback_relay_start`, `lusor_broadcast_listen_address`, `lusor_broadcast_pipeline_set_paused`, `lusor_broadcast_pipeline_has_video_encoder`, `lusor_broadcast_pipeline_set_video_bitrate`, `lusor_broadcast_pipeline_push_video`, `lusor_broadcast_pipeline_push_video_frame`, `lusor_broadcast_pipeline_push_audio`.
-- Runner logic (`lusor-ios-runner`): `lusor_runner_version`, `lusor_runner_free_string`, `lusor_runner_free_bytes`, `lusor_runner_route_allowed`, `lusor_runner_route_preserves_focus`, `lusor_runner_route_is_input_free`, `lusor_runner_route_is_acting`, `lusor_runner_route_denied_json`, `lusor_runner_settings_apply`, `lusor_runner_settings_active_json`, `lusor_runner_settings_get`, `lusor_runner_settings_generation`, `lusor_runner_settings_reset`, `lusor_runner_secret_record`, `lusor_runner_secret_has_targets`, `lusor_runner_secret_mask`, `lusor_runner_secret_mask_utf8`, `lusor_runner_compress_tree_json`, `lusor_runner_build_state_json`, `lusor_runner_build_degraded_state_json`, `lusor_runner_format_elements_json`, `lusor_runner_payload_ok_json`, `lusor_runner_payload_error_json`.
+- Runner logic (`lusor-ios-runner`): `lusor_runner_version`, `lusor_runner_free_string`, `lusor_runner_free_bytes`, `lusor_runner_route_allowed`, `lusor_runner_route_preserves_focus`, `lusor_runner_route_is_input_free`, `lusor_runner_route_is_acting`, `lusor_runner_route_denied_json`, `lusor_runner_settings_apply`, `lusor_runner_settings_active_json`, `lusor_runner_settings_get`, `lusor_runner_settings_generation`, `lusor_runner_settings_reset`, `lusor_runner_idle_wait_used_bound`, `lusor_runner_secret_record`, `lusor_runner_secret_has_targets`, `lusor_runner_secret_mask`, `lusor_runner_secret_mask_utf8`, `lusor_runner_compress_tree_json`, `lusor_runner_build_state_json`, `lusor_runner_build_degraded_state_json`, `lusor_runner_format_elements_json`, `lusor_runner_payload_ok_json`, `lusor_runner_payload_error_json`.
 
 Memory contract:
 

@@ -151,6 +151,35 @@ pub const SETTING_SPECS: &[SettingSpec] = &[
     },
 ];
 
+/// Slack allowed below an idle wait's bound before the wait counts as having
+/// used that bound, in seconds.
+pub const IDLE_SLACK_SECONDS: f64 = 0.1;
+
+/// Share of the bound the slack may never exceed.
+pub const IDLE_SLACK_FRACTION: f64 = 0.1;
+
+/// Whether an idle wait that took `took_seconds` ran into its `timeout_seconds`
+/// bound rather than finding the app idle.
+///
+/// `XCTest`'s quiescence wait returns nothing at all, so elapsed time is the only
+/// signal available: a wait that finds the app idle returns at once, and one
+/// that does not burns the whole bound. The slack separating the two is
+/// [`IDLE_SLACK_SECONDS`], but never more than [`IDLE_SLACK_FRACTION`] of the
+/// bound itself. A flat 100 ms is the entire bound at the 100 ms floor of
+/// `idle_timeout_default_ms`, which leaves no room to separate anything and
+/// reports every wait at the floor as having run out.
+///
+/// A measurement that is not finite is not judged a timeout, because it carries
+/// no information either way.
+#[must_use]
+pub fn idle_wait_used_bound(took_seconds: f64, timeout_seconds: f64) -> bool {
+    if !took_seconds.is_finite() || !timeout_seconds.is_finite() {
+        return false;
+    }
+    let slack = IDLE_SLACK_SECONDS.min(timeout_seconds * IDLE_SLACK_FRACTION);
+    took_seconds >= timeout_seconds - slack
+}
+
 /// Wire shape returned by `POST /driver/settings` and reported under `GET /status`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActiveSettings {
@@ -560,5 +589,70 @@ mod tests {
         // Prior state remains untouched after every error.
         assert_eq!(store.version(), 1);
         assert_eq!(store.value("back_swipe_ms"), Some(500.0));
+    }
+
+    /// The legal bounds of an idle wait, in seconds, read from the setting that
+    /// defines them so these tests cannot drift from the shipped range.
+    fn idle_bounds_seconds() -> (f64, f64) {
+        let spec =
+            find_spec("idle_timeout_default_ms").expect("idle_timeout_default_ms is a setting");
+        (spec.min / 1000.0, spec.max / 1000.0)
+    }
+
+    #[test]
+    fn an_idle_wait_at_the_floor_that_settles_at_once_has_not_used_its_bound() {
+        let (floor, _) = idle_bounds_seconds();
+        assert!((floor - 0.1).abs() < f64::EPSILON, "floor moved: {floor}");
+
+        // XCTest returns within a few milliseconds when the app is already idle.
+        assert!(!idle_wait_used_bound(0.0, floor));
+        assert!(!idle_wait_used_bound(0.003, floor));
+        assert!(!idle_wait_used_bound(0.05, floor));
+    }
+
+    #[test]
+    fn an_idle_wait_that_burns_the_floor_has_used_it() {
+        let (floor, _) = idle_bounds_seconds();
+        assert!(idle_wait_used_bound(floor, floor));
+        assert!(idle_wait_used_bound(0.091, floor));
+        assert!(idle_wait_used_bound(0.4, floor));
+    }
+
+    #[test]
+    fn a_bound_of_a_second_or_more_keeps_a_flat_hundred_ms_of_slack() {
+        let (_, ceiling) = idle_bounds_seconds();
+
+        // One second: the fraction and the flat slack meet exactly here.
+        assert!(!idle_wait_used_bound(0.899, 1.0));
+        assert!(idle_wait_used_bound(0.9, 1.0));
+
+        // The 3 s default.
+        assert!(!idle_wait_used_bound(2.89, 3.0));
+        assert!(idle_wait_used_bound(2.9, 3.0));
+
+        // The 15 s ceiling.
+        assert!(
+            (ceiling - 15.0).abs() < f64::EPSILON,
+            "ceiling moved: {ceiling}"
+        );
+        assert!(!idle_wait_used_bound(14.89, ceiling));
+        assert!(idle_wait_used_bound(14.9, ceiling));
+    }
+
+    #[test]
+    fn a_bound_under_a_second_keeps_a_tenth_of_itself_as_slack() {
+        assert!(!idle_wait_used_bound(0.44, 0.5));
+        assert!(idle_wait_used_bound(0.45, 0.5));
+
+        assert!(!idle_wait_used_bound(0.17, 0.2));
+        assert!(idle_wait_used_bound(0.18, 0.2));
+    }
+
+    #[test]
+    fn an_unreadable_measurement_is_not_judged_a_timeout() {
+        assert!(!idle_wait_used_bound(f64::NAN, 3.0));
+        assert!(!idle_wait_used_bound(3.0, f64::NAN));
+        assert!(!idle_wait_used_bound(f64::INFINITY, 3.0));
+        assert!(!idle_wait_used_bound(3.0, f64::INFINITY));
     }
 }

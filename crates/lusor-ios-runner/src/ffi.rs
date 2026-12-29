@@ -27,7 +27,7 @@ use crate::denylist::{
     is_route_allowed, validate_url,
 };
 use crate::payload::{error_message_json, ok_message_json};
-use crate::settings::SettingsStore;
+use crate::settings::{idle_wait_used_bound, SettingsStore};
 use crate::state_builder::{build_degraded_state_payload, build_state_payload, StatePayloadInput};
 
 #[allow(dead_code)]
@@ -381,6 +381,21 @@ pub extern "C" fn lusor_runner_settings_reset() {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *store = SettingsStore::new();
     }));
+}
+
+/// Returns `1` when an idle wait of `took_seconds` ran into its
+/// `timeout_seconds` bound, `0` when it found the app idle first.
+///
+/// See [`crate::settings::idle_wait_used_bound`] for the slack rule.
+#[no_mangle]
+pub extern "C" fn lusor_runner_idle_wait_used_bound(
+    took_seconds: f64,
+    timeout_seconds: f64,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        i32::from(idle_wait_used_bound(took_seconds, timeout_seconds))
+    }))
+    .unwrap_or(0)
 }
 
 /// Records a secret write for element `uid` and typed `value` in the process-wide registry.
@@ -833,5 +848,18 @@ mod tests {
             assert!(!state_json.contains("ffi-cafe"));
             lusor_runner_free_string(state_ptr);
         }
+    }
+
+    #[test]
+    fn idle_wait_used_bound_ffi_separates_an_instant_settle_from_a_burnt_bound() {
+        // The 100 ms floor: an app that is already idle returns at once.
+        assert_eq!(lusor_runner_idle_wait_used_bound(0.003, 0.1), 0);
+        assert_eq!(lusor_runner_idle_wait_used_bound(0.1, 0.1), 1);
+
+        // The 3 s default keeps its flat 100 ms of slack.
+        assert_eq!(lusor_runner_idle_wait_used_bound(2.89, 3.0), 0);
+        assert_eq!(lusor_runner_idle_wait_used_bound(2.9, 3.0), 1);
+
+        assert_eq!(lusor_runner_idle_wait_used_bound(f64::NAN, 3.0), 0);
     }
 }

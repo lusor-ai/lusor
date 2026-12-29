@@ -28,8 +28,9 @@ pub use payload::{
     HttpResponsePayload,
 };
 pub use settings::{
-    ActiveSettings, SettingSpec, SettingsError, SettingsStore, EXCLUDABLE_ATTRIBUTES,
-    EXCLUSION_CANDIDATES_KEY, EXCLUSION_CANDIDATES_MAX, SETTINGS_VERSION_MAX, SETTING_SPECS,
+    idle_wait_used_bound, ActiveSettings, SettingSpec, SettingsError, SettingsStore,
+    EXCLUDABLE_ATTRIBUTES, EXCLUSION_CANDIDATES_KEY, EXCLUSION_CANDIDATES_MAX, IDLE_SLACK_FRACTION,
+    IDLE_SLACK_SECONDS, SETTINGS_VERSION_MAX, SETTING_SPECS,
 };
 pub use state_builder::{
     build_degraded_state_payload, build_scroll_area, build_state_payload, content_ends_at,

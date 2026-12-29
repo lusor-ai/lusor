@@ -165,6 +165,14 @@ uint64_t lusor_runner_settings_generation(void);
 /* Resets the in-memory settings store to defaults. */
 void lusor_runner_settings_reset(void);
 
+/*
+ * Returns 1 when an idle wait of took_seconds ran into its timeout_seconds
+ * bound, 0 when it found the app idle first. The slack between the two is
+ * 100 ms, but never more than a tenth of the bound, so a wait at the 100 ms
+ * floor of idle_timeout_default_ms is still judged on what it did.
+ */
+int32_t lusor_runner_idle_wait_used_bound(double took_seconds, double timeout_seconds);
+
 /* Process-lifetime typed-secret registry (/inputs/secret). */
 int32_t lusor_runner_secret_record(const char *uid, const char *value);
 int32_t lusor_runner_secret_has_targets(void);

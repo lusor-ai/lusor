@@ -35,6 +35,7 @@ When no one is signed in, Spotify opens on a start screen on both Android and iP
 
 ## Reference guides
 - [references/sign-in-and-guest-gates.md](references/sign-in-and-guest-gates.md): the signed-out start screen on Android and iPhone and what to do there.
+- [references/android-search-and-reading.md](references/android-search-and-reading.md): read this on Android before you search, play a particular version of a song, or report from an album, artist or podcast page. Search results and the mini player can be on screen but blank in the screen tree.
 
 ## Before reporting
 Report the exact title and artist as the screen shows them, and say whether playback is playing or paused.

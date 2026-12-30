@@ -48,4 +48,6 @@ bundle_id: com.google.Maps
 - [references/directions-and-routes.md](references/directions-and-routes.md): the place sheet, directions controls, travel modes and the computed route screen.
 
 ## Before reporting
+For a timed visit, pickup or meal on Android, [check the service hours](references/android-service-hours.md). The place can be open while the requested service is closed.
+
 Report the place name with each value you read: rating, review count, category, status and hours as the screen shows them.

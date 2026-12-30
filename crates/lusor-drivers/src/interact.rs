@@ -621,6 +621,14 @@ fn frames_intersect(a: Frame, b: Frame) -> bool {
     ax1 < bx2 && bx1 < ax2 && ay1 < by2 && by1 < ay2
 }
 
+/// Returns `true` when `el` is an Android status or navigation bar background that carries
+/// no state of its own, so it can appear or disappear between turns without invalidating a
+/// restored snapshot.
+///
+/// State is compared against `Some(true)` rather than tested for `None`, because Android
+/// `uiautomator` emits `checked` and `selected` on every node it dumps and
+/// [`InteractElement::from_structured_node`] keeps both verbatim. A bar background therefore
+/// arrives carrying `Some(false)`, so a `None` test would never match one on a real device.
 fn is_transient_system_bar_chrome(
     platform: Platform,
     el: &InteractElement,
@@ -645,7 +653,7 @@ fn is_transient_system_bar_chrome(
             .value
             .as_deref()
             .is_none_or(|v| trim_js_whitespace(v).is_empty())
-        && el.checked.is_none()
+        && el.checked != Some(true)
         && el.selected != Some(true)
         && el.focused != Some(true)
         && el.range.is_none()
@@ -1272,6 +1280,7 @@ impl<B: InteractBackend> InteractEngine<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::uiautomator::parse_uiautomator_xml;
 
     #[derive(Debug, PartialEq)]
     enum Call {
@@ -2478,5 +2487,81 @@ mod tests {
             .expect_err("system bar node overlapping saved target must trigger StaleRef");
         assert!(matches!(err, InteractError::StaleRef(_)));
         assert_eq!(turn2.backend().calls, vec![Call::ReadScreen]);
+    }
+
+    /// Android `uiautomator` reports `checked="false"` on every node, so elements built by
+    /// the real parser carry `checked: Some(false)` and never `None`. These fixtures go
+    /// through [`parse_uiautomator_xml`] rather than `sample_el` so the system bar
+    /// tolerance is exercised with the state the Android pipeline actually produces.
+    fn android_elements_from_xml(xml: &str) -> Vec<InteractElement> {
+        parse_uiautomator_xml(xml, ScreenSize::new(1080, 2400))
+            .iter()
+            .map(InteractElement::from_structured_node)
+            .collect()
+    }
+
+    const ANDROID_XML_WITH_BARS: &str = r#"<hierarchy rotation="0">
+  <node index="0" text="" resource-id="android:id/statusBarBackground" class="android.view.View" package="com.android.systemui" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,0][1080,96]" />
+  <node index="1" text="Save" resource-id="com.example.app:id/save" class="android.widget.Button" package="com.example.app" content-desc="" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[100,500][500,620]" />
+  <node index="2" text="" resource-id="android:id/navigationBarBackground" class="android.view.View" package="com.android.systemui" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,2274][1080,2400]" />
+</hierarchy>"#;
+
+    const ANDROID_XML_WITHOUT_BARS: &str = r#"<hierarchy rotation="0">
+  <node index="0" text="Save" resource-id="com.example.app:id/save" class="android.widget.Button" package="com.example.app" content-desc="" checkable="false" checked="false" clickable="true" enabled="true" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[100,500][500,620]" />
+</hierarchy>"#;
+
+    #[test]
+    fn treats_parser_reported_unchecked_system_bars_as_transient_chrome() {
+        let els = android_elements_from_xml(ANDROID_XML_WITH_BARS);
+        assert_eq!(els.len(), 3, "the parser keeps both bar backgrounds");
+
+        for el in &els {
+            assert_eq!(
+                el.checked,
+                Some(false),
+                "the Android parser reports checked on every node, including {:?}",
+                el.id
+            );
+        }
+
+        assert!(
+            is_transient_system_bar_chrome(Platform::Android, &els[0], None),
+            "statusBarBackground reported as unchecked is inert chrome"
+        );
+        assert!(
+            is_transient_system_bar_chrome(Platform::Android, &els[2], None),
+            "navigationBarBackground reported as unchecked is inert chrome"
+        );
+        assert!(
+            !is_transient_system_bar_chrome(Platform::Android, &els[1], None),
+            "a real app button is never chrome"
+        );
+    }
+
+    #[test]
+    fn ignores_system_bar_flicker_for_elements_built_by_the_android_parser() {
+        let mut turn1 = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            android_elements_from_xml(ANDROID_XML_WITH_BARS),
+        ));
+        let snap_with_bars = turn1.state().expect("turn1 state");
+
+        let mut turn2 = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            android_elements_from_xml(ANDROID_XML_WITHOUT_BARS),
+        ));
+        turn2.restore_persisted(snap_with_bars.seq, Some(snap_with_bars));
+        let tapped = turn2
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect("parsed system bars disappearing must not trigger stale_ref");
+
+        assert_eq!(tapped.point, Point { x: 300, y: 560 });
+        assert_eq!(
+            turn2.backend().calls,
+            vec![Call::ReadScreen, Call::Tap(Point { x: 300, y: 560 })]
+        );
     }
 }

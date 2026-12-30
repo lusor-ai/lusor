@@ -319,6 +319,72 @@ fi`);
     expect(readCalls().filter((c) => c[3] === "input").map((c) => c[4])).toEqual(["keycombination"]);
   });
 
+  const DELETE_ALL = ["keyevent", ...Array<string>(200).fill("67")];
+
+  test.each(["31", "32"])("clearing a field on Android 12/12L (API %s) never invokes keycombination", async (sdk) => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-api-" + sdk, `if [ "$4" = getprop ]; then echo ${sdk}; fi`);
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keyevent", "123"],
+      DELETE_ALL,
+    ]);
+  });
+
+  test("clearing a field on Android 13+ selects all with Ctrl+A and deletes once", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-api-33", 'if [ "$4" = getprop ]; then echo 33; fi');
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "29"],
+      ["keyevent", "67"],
+    ]);
+  });
+
+  test("clearing a field falls back to 200 deletes when Ctrl+A is rejected", async () => {
+    const { driver, readCalls } = makeArgvAdbStub(
+      "clear-combo-rejected",
+      'if [ "$4" = getprop ]; then echo 33; fi\nif [ "$4" = input ] && [ "$5" = keycombination ]; then exit 1; fi',
+    );
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "29"],
+      ["keyevent", "123"],
+      DELETE_ALL,
+    ]);
+  });
+
+  test("clearing a field still tries Ctrl+A when the SDK level cannot be read", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-no-sdk", 'if [ "$4" = getprop ]; then exit 1; fi');
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "29"],
+      ["keyevent", "67"],
+    ]);
+  });
+
+  // The SDK probe gets the driver's own 15 s per-call timeout, so this waits for it on purpose:
+  // a wedged getprop must not cost the caller the clear it asked for.
+  test("clearing a field still tries Ctrl+A when the SDK probe never answers", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-sdk-hangs", 'if [ "$4" = getprop ]; then exec sleep 60; fi');
+    expect(await driver.dispatch({ verb: "clear", params: {} })).toMatchObject({ answered: true, reply: { ok: true } });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keycombination", "113", "29"],
+      ["keyevent", "67"],
+    ]);
+  }, 30_000);
+
+  test("a type with clear: true on Android 12 empties the field before typing", async () => {
+    const { driver, readCalls } = makeArgvAdbStub("clear-type-api-31", 'if [ "$4" = getprop ]; then echo 31; fi');
+    expect(await driver.dispatch({ verb: "type", params: { text: "draft", clear: true } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    expect(readCalls().filter((c) => c[3] === "input").map((c) => c.slice(4))).toEqual([
+      ["keyevent", "123"],
+      DELETE_ALL,
+      ["text", "draft"],
+    ]);
+  });
+
   test("a targeted retype after clearing still focuses the field without moving to the end", async () => {
     const target = { bounds: { left: 32, top: 208, right: 688, bottom: 296 } };
     expect(await send("type", { target, text: "draft", clear: false })).toMatchObject({ reply: { ok: true } });

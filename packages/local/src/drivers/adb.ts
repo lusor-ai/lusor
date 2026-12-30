@@ -51,6 +51,7 @@ const CLIP_HELPER_DEVICE_PATH = `${pinnedFileConfinement.runtimeRoot}lusor-clip-
 const CLIP_HELPER_INLINE_MAX_BYTES = 16_384;
 const CLIP_HELPER_MISSING = /ClassNotFoundException|No such file|Unable to open|Failed to open/i;
 const SECRET_PASTE_CLEAR_DELAY_MS = 150;
+const KEYCODE_A = 29;
 const KEYCODE_V = 50;
 const KEYCODE_ENTER = 66;
 const KEYCODE_DEL = 67;
@@ -395,9 +396,29 @@ export class AdbDriver implements DeviceDriver {
     return this.keys([KEYCODE_PASTE], signal);
   }
 
+  /**
+   * Clear the focused field.
+   *
+   * Uses `input keycombination 113 29` (Ctrl+A) plus KEYCODE_DEL on Android 13+ (API 33+) or
+   * when the SDK level is unavailable. On Android 12/12L (API 31-32) `input keycombination`
+   * exits 0 but dispatches keys without modifier state, so Ctrl+A types a literal `a` that the
+   * single KEYCODE_DEL then deletes, leaving the original text in place. Those builds skip the
+   * combination, and older builds that lack the command fail out of the same branch, so both
+   * fall through to KEYCODE_MOVE_END plus 200 KEYCODE_DEL events. A failed SDK probe still
+   * attempts Ctrl+A rather than failing the clear, as the Rust driver does.
+   */
   private async clearFocused(signal?: AbortSignal): Promise<Step> {
-    const selectAll = await this.input(["keycombination", 113, 29], signal);
-    if (selectAll.ok) return this.keys([KEYCODE_DEL], signal);
+    let sdk: number | null = null;
+    try {
+      sdk = await this.androidSdkLevel(signal);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+    const skipKeycombination = sdk !== null && sdk < ANDROID_KEYCOMBINATION_MIN_SDK;
+    if (!skipKeycombination) {
+      const selectAll = await this.input(["keycombination", KEYCODE_CTRL_LEFT, KEYCODE_A], signal);
+      if (selectAll.ok) return this.keys([KEYCODE_DEL], signal);
+    }
     const end = await this.keys([KEYCODE_MOVE_END], signal);
     if (!end.ok) return end;
     return this.keys(Array<number>(200).fill(KEYCODE_DEL), signal);

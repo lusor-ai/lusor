@@ -35,5 +35,8 @@ When no one is signed in, Reddit opens on a full screen welcome page headed "The
 - A notification prompt: tap Don't allow.
 - An app or account prompt over the feed: close it with its X or "Not now".
 
+## Reference guides
+- [references/android-feed-links-and-rules.md](references/android-feed-links-and-rules.md): on Android, read this before opening a community feed in a set order, proving how a feed is sorted, or counting a community's rules.
+
 ## Before reporting
 Report each value with the post title and community it came from, and the counts as the screen shows them (for example 1.2k).

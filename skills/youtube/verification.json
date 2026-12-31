@@ -26,6 +26,15 @@
       "device": "Samsung SM-A166P",
       "os_version": "Android 15",
       "app_version": "21.47.484"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Verify YouTube Android search and duration filters, selector recovery, playback pause and resume, chapter seeking, channel Videos and Playlists navigation, description expansion, and transcript discovery on an alternate video using phone-cli over wireless ADB on a physical device",
+      "platform": "android",
+      "device": "vivo 1935",
+      "os_version": "Android 10",
+      "app_version": "21.51.370"
     }
   ]
 }

@@ -24,6 +24,14 @@ bundle_id: com.apple.Preferences
 - Android version and model: About phone. The build number and the security patch date are under Android version.
 - Software updates: System > Software updates, or Software update on Samsung.
 - Some pages open a confirm dialog (Forget network, Reset, Clear storage). Treat them as changes. Only confirm when the task asks for exactly that change.
+- Opening Settings again resumes the page that was last open, and the main list keeps its scroll position. Check the page title, tap Navigate up until "Search settings" shows at the top, and scroll to the top before looking for a row.
+- Pages fill in row summaries (the value under each title) up to a second after they open, which makes refs from an earlier snapshot stale. Wait a moment after opening a page, or tap by label.
+- A two line row can be named in the snapshot by its title or by its summary. Match on either.
+- On an emulator, About phone is called About emulated device.
+- Tapping the connected Wi-Fi network opens Network details (Signal strength, Frequency, Security). Its Forget and Disconnect buttons change the connection, and its IP and MAC addresses are personal data.
+- On Android, read [references/android-date-time.md](references/android-date-time.md) before changing the time zone or the time format.
+- On Android, read [references/android-app-pages.md](references/android-app-pages.md) before opening All apps, App info or one app's notifications.
+- On Android, read [references/android-display-and-search.md](references/android-display-and-search.md) before using Search settings, switching Dark theme or changing the font or display size.
 
 ## iPhone
 - The main list comes in groups, top to bottom: the Apple Account card; Wi-Fi, Bluetooth, Cellular and Battery; General, Accessibility, Camera, Appearance or Display & Brightness (whichever the screen shows), and the other device pages; Notifications, Sounds & Haptics, Focus and Screen Time; Face ID & Passcode and Privacy & Security; then Apple services such as Wallet & Apple Pay.

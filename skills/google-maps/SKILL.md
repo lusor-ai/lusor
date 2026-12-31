@@ -11,14 +11,14 @@ bundle_id: com.google.Maps
 
 ## Opening and moving around
 - Open it with `phone_open({app: "com.google.android.apps.maps"})` on Android or `phone_open({app: "com.google.Maps"})` on iPhone.
-- The bottom bar holds Explore, You and Contribute. Pick tabs by label, not position.
+- The bottom bar holds Explore, You and Contribute on 26.x, or Explore, Go, Saved, Contribute and Updates on older builds such as 11.129.0103. Pick tabs by label, not position.
 - On Explore the top row is the "Search here" box with voice search and Lens, and the account avatar, which reads "Sign in" when no one is signed in. The app works signed out.
-- Under the search box sit category chips such as Restaurants, Hotels, Coffee and Shopping, and a "See nearby attractions" pill. The map buttons are Layers and a directions button.
+- Under the search box sit category chips such as Restaurants, Hotels, Coffee and Shopping (or Restaurants, Gas, Parks and Groceries on 11.129.0103), and a "See nearby attractions" pill on 26.x. The map buttons are Layers and a directions button.
 - Maps may open on a place card left from an earlier session. Close that card before you start a new search.
 - Clear search returns to Explore but doesn't focus "Search here". Tap "Search here" again before you type.
 
 ## Searching
-1. Tap "Search here", type the place name, and press Enter.
+1. Tap "Search here", wait for the search input screen to settle, type the place name, verify the full text landed, and press Enter. Typing immediately in a single combined fill call can drop the first characters on 11.129.0103.
 2. A name with one clear match opens its place page directly, with no results list. A broader query shows a list of results over the map. Tap the result that matches the task.
 3. Check that the title at the top of the place sheet is the place the task names before reading anything.
 4. A category search may put one or more Sponsored cards first. Skip them unless the task asks for the first result of any kind.
@@ -40,7 +40,7 @@ bundle_id: com.google.Maps
 - Don't report the phone's own location, home or work addresses, or the You tab's history unless the task asks for them.
 
 ## Interruptions
-- A sign in prompt: close it or tap "Not now" unless the task needs the person's account. If it does, stop and ask the person.
+- A sign in prompt: close it or tap "Not now" (or "Cancel" on an "Add account" dialog in 11.129.0103) unless the task needs the person's account. If it does, stop and ask the person.
 - A notification or location prompt: tap Don't allow unless the task needs it.
 - Never write a review, add a photo or edit a place from Contribute unless the task asks.
 
@@ -51,6 +51,7 @@ bundle_id: com.google.Maps
 - [references/filters-and-layers.md](references/filters-and-layers.md): on iPhone, the layers sheet, Explore chips, category filter chips and the full Filters sheet.
 - [references/directions-and-routes.md](references/directions-and-routes.md): the place sheet, directions controls, travel modes and the computed route screen.
 - [references/android-directions.md](references/android-directions.md): directions on Android, with route links, saved route options, transit times and stops.
+- [references/android-v11-and-missing-flows.md](references/android-v11-and-missing-flows.md): read this on Android for photos, sticky action strip, Share, signed-out Save, Leave/Arrive/Last time picker, full About attributes outside Accessibility, Directory, Search this area, Offline maps, and 11.129.0103 vs 26.x differences.
 
 ## Before reporting
 Report the place name with each value you read: rating, review count, category, status and hours as the screen shows them.

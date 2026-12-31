@@ -1,6 +1,6 @@
 ---
 name: web-browser
-description: Open websites in a phone web browser such as Safari, Chrome, Brave, Samsung Internet, Firefox, Edge, Opera or DuckDuckGo, on Android or iPhone. Use when the task names a website, web address or URL (such as example.com), or asks to open, visit, go to or browse a site or the web in any browser, or to use Incognito, close tabs, check Desktop site or find text on a page in Chrome on Android.
+description: Open websites in a phone web browser such as Safari, Chrome, Brave, Samsung Internet, Firefox, Edge, Opera or DuckDuckGo, on Android or iPhone. Use when the task names a website, web address or URL (such as example.com), or asks to open, visit, go to or browse a site or the web in any browser, or to use Incognito, close tabs, check Desktop site, find text on a page or manage a site's location, camera or notification permission in Chrome on Android.
 keywords: [browser, website, url, address, web page, new tab, safari, chrome, brave, samsung internet, firefox, edge, opera]
 platform: [android, ios]
 app_package: [com.android.chrome, com.brave.browser, com.sec.android.app.sbrowser, org.mozilla.firefox, com.microsoft.emmx, com.opera.browser, com.duckduckgo.mobile.android]
@@ -45,6 +45,7 @@ Before scrolling up, check whether the page is already at the top, such as a vis
 
 ## Reference guides
 - [references/android-chrome.md](references/android-chrome.md): read this on Android before you use Incognito, close tabs, check Desktop site or use Find in page in Chrome, or when a page looks empty in the snapshot.
+- [references/android-site-permissions.md](references/android-site-permissions.md): read this on Android when a site asks for location, camera or notifications in Chrome, when a button that needs one of them does nothing, or before you check or change what a site can use.
 
 ## Before reporting
 Wait for the page to load, check the address bar shows the requested site, then read the page and report what it shows.

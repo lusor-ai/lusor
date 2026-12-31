@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { APP_NAMES, appIdFor, formatElements, isEditable, isValidAppId, type NodeFlags, type StructuredNode } from "../src/index.js";
+import {
+  APP_NAMES, appIdFor, formatElements, isEditable, isValidAppId, STATE_MARKERS_SOURCE, type NodeFlags, type StructuredNode,
+} from "../src/index.js";
 
 const FLAGS: NodeFlags = {
   clickable: false, focusable: false, checkable: false, scrollable: false, long_clickable: false, focused: false, enabled: true,
@@ -135,6 +137,67 @@ describe("formatElements", () => {
     expect(lines(formatElements([quoted], { verbosity: "full" }).elements)[0]).toContain(
       'id="btn&quot;1"',
     );
+  });
+});
+
+describe("state markers", () => {
+  const TAP: NodeFlags = { ...FLAGS, clickable: true };
+  const SWITCH: NodeFlags = { ...TAP, checkable: true };
+  const id = (name: string) => `com.android.settings:id/${name}`;
+
+  // A made-up Settings screen: one node per marker, plus the cases that must stay unmarked.
+  const SETTINGS: StructuredNode[] = [
+    node("root", "android.widget.FrameLayout", 0, { depth: 0, bounds: { left: 0, top: 0, right: 1080, bottom: 2400 } }),
+    node("wifi", "android.widget.Switch", 300, { text: "Wi-Fi", resource_id: id("wifi_switch"), flags: { ...SWITCH, checked: true } }),
+    node("bt", "android.widget.Switch", 400, { text: "Bluetooth", resource_id: id("bt_switch"), flags: { ...SWITCH, checked: false } }),
+    // Checkable, but the device did not report `checked`: absent must not read as off.
+    node("nfc", "android.widget.Switch", 500, { text: "NFC", resource_id: id("nfc_switch"), flags: SWITCH }),
+    node("save", "android.widget.Button", 600, { text: "Save", resource_id: id("save"), flags: { ...TAP, enabled: false } }),
+    // Disabled but not actionable: a plain label gets no Disabled marker.
+    node("note", "android.widget.TextView", 700, { text: "Managed by your organization", flags: { ...FLAGS, enabled: false } }),
+    node("tab", "android.widget.TextView", 800, { text: "Display", resource_id: id("tab_display"), flags: { ...TAP, selected: true } }),
+    node("bright", "android.widget.SeekBar", 900, {
+      content_desc: "Brightness", resource_id: id("brightness"), flags: { ...FLAGS, focusable: true }, range: { current: 40, min: 0, max: 100 },
+    }),
+  ];
+
+  test("renders each on/off marker before the bounds", () => {
+    const { elements, interactive } = formatElements(SETTINGS);
+    expect(lines(elements)).toEqual([
+      "<FrameLayout />  [0,0][1080,2400]",
+      '    [1]<Switch id="wifi_switch" /> "Wi-Fi" Checked  [0,300][1080,400]',
+      '    [2]<Switch id="bt_switch" /> "Bluetooth" Unchecked  [0,400][1080,500]',
+      '    [3]<Switch id="nfc_switch" /> "NFC"  [0,500][1080,600]',
+      '    <Button id="save" /> "Save" Disabled  [0,600][1080,700]',
+      '    <TextView /> "Managed by your organization"  [0,700][1080,800]',
+      '    [4]<TextView id="tab_display" /> "Display" Selected  [0,800][1080,900]',
+      '    [5]<SeekBar id="brightness" /> "Brightness" Value 40 (min 0, max 100)  [0,900][1080,1000]',
+    ]);
+    // The disabled button is shown but not numbered.
+    expect(interactive.map((e) => e.stable_id)).toEqual(["wifi", "bt", "nfc", "tab", "bright"]);
+  });
+
+  test("compact keeps the markers and drops the disabled button", () => {
+    expect(lines(formatElements(SETTINGS, { verbosity: "compact" }).elements)).toEqual([
+      '[1] Switch "Wi-Fi" Checked @540,350',
+      '[2] Switch "Bluetooth" Unchecked @540,450',
+      '[3] Switch "NFC" @540,550',
+      '[4] TextView "Display" Selected @540,850',
+      '[5] SeekBar "Brightness" Value 40 (min 0, max 100) @540,950',
+    ]);
+  });
+
+  test("STATE_MARKERS_SOURCE matches exactly the markers each line shows", () => {
+    // Every marker on one node, in the order stateMarkers writes them.
+    const all = node("all", "android.widget.CheckBox", 1000, {
+      text: "Sync", range: { current: 1, min: 0, max: 2 }, flags: { ...SWITCH, checked: true, selected: true, enabled: false },
+    });
+    const line = new RegExp(String.raw`^ *(?:\[\d+\])?<[^>]+ />(?: "[^"]*")?(${STATE_MARKERS_SOURCE})  \[\d+,\d+\]\[\d+,\d+\]$`);
+    const shown = lines(formatElements([...SETTINGS, all]).elements).map((l) => line.exec(l)?.[1]);
+    expect(shown).toEqual([
+      "", " Checked", " Unchecked", "", " Disabled", "", " Selected", " Value 40 (min 0, max 100)",
+      " Checked Selected Disabled Value 1 (min 0, max 2)",
+    ]);
   });
 });
 

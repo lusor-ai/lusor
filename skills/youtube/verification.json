@@ -26,6 +26,15 @@
       "device": "Samsung SM-A166P",
       "os_version": "Android 15",
       "app_version": "21.47.484"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Open Tech With Tim from YouTube search results, switch Videos from Latest to Popular and Oldest using accessibility descriptions, then return to Latest and verify the first video changes and returns to the original.",
+      "platform": "android",
+      "device": "Moto g64 5G",
+      "os_version": "Android 15",
+      "app_version": "21.51.370"
     }
   ]
 }

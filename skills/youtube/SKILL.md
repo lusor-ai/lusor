@@ -49,7 +49,7 @@ bundle_id: com.google.ios.youtube
 ## Reference guides
 - [references/android-search-and-filters.md](references/android-search-and-filters.md): search input quirks, exact Search filters dropdown labels, Sponsored result handling and channel Videos tab sorting on Android.
 - [references/android-description-and-player.md](references/android-description-and-player.md): description sheet sticky footer occlusion, Chapters and Show transcript access, auto-hiding player controls, Settings sheet labels and mini player control on Android.
-- [references/android-cli-reliability.md](references/android-cli-reliability.md): Android 17 emulator findings for live selectors, full snapshots, ad-aware playback verification, visible but unlabeled chapter rows, explicit panel dismissal and read-only channel navigation.
+- [references/android-cli-reliability.md](references/android-cli-reliability.md): Android emulator and real-phone findings for live selectors, full snapshots, ad-aware playback verification, visible but unlabeled chapter rows, explicit panel dismissal and read-only channel navigation.
 - [references/android-comments.md](references/android-comments.md): collapsed comment count, Top and Newest sorting, unnamed reply toggles and read-only sheet dismissal on Android.
 - [references/android-shorts.md](references/android-shorts.md): starting a Short from Search or in Incognito, reading unnamed counts, the covered Next Video control, comments and exact stats on Android.
 

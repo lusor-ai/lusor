@@ -1,6 +1,6 @@
 # Android CLI reliability and recovery
 
-Observed on an Android 17 emulator, YouTube 21.18.164 and phone-cli 0.7.6 with cold npm invocations. These are version-specific emulator findings, not a real-phone verification. Use the existing search and player references for the normal flows.
+Observed on an Android 17 emulator, YouTube 21.18.164 and phone-cli 0.7.6 with cold npm invocations. The initial findings are emulator-specific. Physical phone findings are documented separately below. Use the existing search and player references for the normal flows.
 
 ## Search and filtered results
 - A focused search field can change refs even between a fresh interactive snapshot and the next type action. If a guarded ref fails with stale_ref, re-read the screen and use the live resource selector for com.google.android.youtube:id/search_edit_text. This worked with the cold CLI, without a warm daemon.
@@ -77,7 +77,40 @@ Keep the parent skill's permission gates. This guide does not authorize login, e
   timestamps.
 - Use bounded scrolling and current screenshots to inspect
   the remaining sections.
-- The transcript control was not located in either evaluation.
+- The transcript control was not located in either emulator evaluation.
   This does not prove that the video has no transcript.
 - Close the Description sheet explicitly and verify that
   the original player returns.
+
+## Real-phone validation
+
+Tested on a physical vivo 1935 running Android 10, YouTube
+21.51.370 and phone-cli 0.7.6 over wireless ADB.
+
+- Search filters and duration selection worked using live
+  resource selectors. Use the CLI resource selector rather than an unsupported ID flag.
+- Filtered results were visible in screenshots even when
+  accessibility snapshots omitted individual video entries.
+  Fresh screenshot-derived coordinates recovered navigation.
+- Media keys and screenshot-guided chapter selection supported
+  verified pause, chapter seeking and resume.
+- Channel Videos and Playlists tabs were successfully opened
+  and their loaded content verified.
+- A successful tap exit code did not always indicate that
+  the intended video opened. Verify the destination player
+  before continuing.
+- The transcript control was not located on the original
+  Python tutorial after bounded inspection.
+- On an alternate video, expanding the description and
+  scrolling through its visible sections exposed Show transcript.
+- A screenshot-guided tap opened the Transcript panel.
+  A full snapshot confirmed timestamped transcript entries.
+- The transcript panel was dismissed using its Close control.
+
+The wireless evaluation recorded 105 CLI commands, 104 successful
+exit codes and one invalid-selector-flag error. No direct ADB UI
+actions were used during this wireless evaluation.
+
+These results are specific to the tested device and app version.
+They do not establish universal compatibility or independently
+confirm a phone-cli driver defect.

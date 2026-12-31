@@ -61,6 +61,18 @@ author: shivaml
 - **Ask before acting**: Always stop BEFORE tapping `Next`, `Post`, `Publish`, `Send`, `Send offer`, `Like`, `React`, `Comment`, `Share`, `Follow`, `Add Friend`, `Join`, or `Message`. Show the user the drafted text or action details and wait for explicit confirmation.
 - To exit without posting, tap `Close` by `desc`, then tap `Discard Post` in the `Want to finish your post later?` sheet. Never leave an unintended draft behind unless the user asked to save a draft.
 
+## 5-Tab Layout Variant & Search Focus Notes
+- On some accounts/builds (observed on Android 14, `com.facebook.katana` `591.1.0.61.56`, `phone-cli@0.7.6`), the main bar has **5 tabs** instead of 6 (`Home`, `Creator Dashboard`, `Profile`, `Notifications`, `Menu`) and `Menu` sits in the tab bar rather than the top bar. Match `Notifications` and `Menu` by prefix because badge suffixes (such as `, 2 new` or `, 1 new`) clear after visiting the tab (`Menu, tab 5 of 5, 1 new` → `Menu, tab 5 of 5`).
+- On Search results, tab 1 (`Meta AI search results, 1 of 8`) may report `[focused]` while tab 2 (`All search results, 2 of 8`) is actually `selected`. Always check `selected`, not `[focused]`.
+- Verified Page labels in Search results can contain a non-breaking space (`\u00a0`) before `verified`.
+- On some Public Pages, the 4th tab is `More` rather than `Events` (`All`, `Photos`, `Reels`, `More`).
+
+## Menu, Accordions, and Settings (`snapshot -i` Limitation)
+- Expanding `Settings and privacy, header. Section is collapsed. Double-tap to expand the section.` exposes **all 5 submenu rows** (`Settings`, `Privacy Center`, `Device requests`, `Dark mode`, `Cellular Data Usage`) and **all 5 `Also from Meta` rows** (`Edits`, `Threads`, `Instagram`, `Meta Business Suite`, `WhatsApp`) as **bare unlabeled `button` elements in `snapshot -i`**.
+- **Workaround:** Run `npx phone-cli snapshot` (without `-i`) to read items inside expanded Menu accordions—each row's label is exposed on its immediate child `view` node (`"<Name>, button N of 5"`).
+- To jump straight to Settings without expanding the accordion, tap the top-bar `button "Settings"` shortcut directly.
+- The sticky `Menu` header causes accordion headers under it to report `[occluded by ...]`.
+
 ## Privacy and Scope
 - Keep tasks focused on what the user requested. Do not open `Messaging`, `Notifications`, or account, privacy, or notification settings unless explicitly asked.
 - Never copy private feed posts, friend names, personal emails, phone numbers, or account identifiers into logs or external summaries.

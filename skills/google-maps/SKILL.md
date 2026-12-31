@@ -51,6 +51,7 @@ bundle_id: com.google.Maps
 - [references/filters-and-layers.md](references/filters-and-layers.md): on iPhone, the layers sheet, Explore chips, category filter chips and the full Filters sheet.
 - [references/directions-and-routes.md](references/directions-and-routes.md): the place sheet, directions controls, travel modes and the computed route screen.
 - [references/android-directions.md](references/android-directions.md): directions on Android, with route links, saved route options, transit times and stops.
+- [references/android-place-tabs.md](references/android-place-tabs.md): on Android, the About, Photos, Directory and Tickets tabs, plus transit station departure boards.
 
 ## Before reporting
 Report the place name with each value you read: rating, review count, category, status and hours as the screen shows them.

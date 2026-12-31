@@ -53,7 +53,7 @@ Keep the parent skill's permission gates. This guide does not authorize login, e
 - Prefer verified media keys when supported.
 - If media keys or accessibility selectors fail, inspect the
   current screenshot before selecting visible controls.
-- Direct ADB actions were used as operator-assisted recovery
+- Direct ADB actions were used as user-assisted recovery
   during retesting. They are not CLI-only successes.
 - Avoid unrelated playback speed changes during pause, seek
   and resume tasks.
@@ -81,12 +81,3 @@ Keep the parent skill's permission gates. This guide does not authorize login, e
   This does not prove that the video has no transcript.
 - Close the Description sheet explicitly and verify that
   the original player returns.
-
-### Evaluation integrity
-
-- Count failed commands, observations and recovery attempts.
-- Record direct ADB actions separately from CLI invocations.
-- Summed CLI latency is not end-to-end execution time.
-- Do not claim performance improvement without measured evidence.
-- These findings are emulator-specific and do not establish
-  compatibility with real Android devices or iOS.

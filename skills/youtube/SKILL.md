@@ -23,6 +23,7 @@ bundle_id: com.google.ios.youtube
 - Tap the video once to show the controls: play or pause in the center, the seek bar and time at the bottom, full screen at the bottom right, and the settings gear (labeled "More options" on Android) for quality, speed and captions. Controls hide again after a few seconds.
 - Swipe the player down to shrink it into the mini player. Tap the mini player to open it again, or tap "Close minimized player" (X) to dismiss it.
 - On Android, read [references/android-description-and-player.md](references/android-description-and-player.md) before expanding the description sheet, opening Chapters or Show transcript, or catching the auto-hiding player Settings sheet.
+- On Android, use [references/android-cli-reliability.md](references/android-cli-reliability.md) for cold CLI recovery, verified media-key playback, chapter selection with missing labels, scrim occlusion, channel tabs and transcript discovery when accessibility output disagrees with the screen.
 - On Android, read [references/android-comments.md](references/android-comments.md) before sorting comments or expanding reply threads.
 
 ## Ads
@@ -48,6 +49,7 @@ bundle_id: com.google.ios.youtube
 ## Reference guides
 - [references/android-search-and-filters.md](references/android-search-and-filters.md): search input quirks, exact Search filters dropdown labels, Sponsored result handling and channel Videos tab sorting on Android.
 - [references/android-description-and-player.md](references/android-description-and-player.md): description sheet sticky footer occlusion, Chapters and Show transcript access, auto-hiding player controls, Settings sheet labels and mini player control on Android.
+- [references/android-cli-reliability.md](references/android-cli-reliability.md): Android 17 emulator findings for live selectors, full snapshots, ad-aware playback verification, visible but unlabeled chapter rows, explicit panel dismissal and read-only channel navigation.
 - [references/android-comments.md](references/android-comments.md): collapsed comment count, Top and Newest sorting, unnamed reply toggles and read-only sheet dismissal on Android.
 - [references/android-shorts.md](references/android-shorts.md): starting a Short from Search or in Incognito, reading unnamed counts, the covered Next Video control, comments and exact stats on Android.
 

@@ -1,6 +1,6 @@
 ---
 name: youtube
-description: Search, watch and read video, channel, description, comments, player settings and Shorts details in the YouTube app on Android and iPhone. Use when the task involves finding a video or channel, applying search filters, reading a video's title, views, likes, upload date, chapters, transcript or comments, checking player quality or speed, browsing Shorts, or checking subscriptions.
+description: Search, watch and read video, channel, description, comments, player settings and Shorts details in the YouTube app on Android and iPhone. Use when the task involves finding a video, channel or creator playlist, applying search filters, reading a video's title, views, likes, upload date, chapters, transcript or comments, checking player quality or speed, browsing Shorts, or checking subscriptions.
 keywords: [youtube, video, shorts, channel, subscribe, subscriptions, views, likes, comments, chapters, transcript, search filters, playlist, search youtube]
 platform: [android, ios]
 app_package: com.google.android.youtube
@@ -13,7 +13,7 @@ bundle_id: com.google.ios.youtube
 - Open it with `phone_open({app: "com.google.android.youtube"})` on Android or `phone_open({app: "com.google.ios.youtube"})` on iPhone.
 - The bottom bar holds Home, Shorts, the Create button (+), Subscriptions and You. Pick tabs by label, not position.
 - Search is the magnifying glass at the top right. Type the query and press Enter.
-- On Android, read [references/android-search-and-filters.md](references/android-search-and-filters.md) before applying Search filters, skipping Sponsored results or sorting a channel's Videos tab.
+- On Android, read [references/android-search-and-filters.md](references/android-search-and-filters.md) before applying Search filters, skipping Sponsored results, sorting a channel's Videos tab or checking the contents of a creator playlist.
 - You holds the history, playlists, Watch later and the account switcher.
 
 ## Watching a video
@@ -46,7 +46,7 @@ bundle_id: com.google.ios.youtube
 - Ask the user before liking, disliking, subscribing, turning on notifications, commenting, replying, sharing, saving or changing playback or account settings.
 
 ## Reference guides
-- [references/android-search-and-filters.md](references/android-search-and-filters.md): search input quirks, exact Search filters dropdown labels, Sponsored result handling and channel Videos tab sorting on Android.
+- [references/android-search-and-filters.md](references/android-search-and-filters.md): search input quirks, exact Search filters dropdown labels, Sponsored result handling, channel sorting and playlist verification on Android.
 - [references/android-description-and-player.md](references/android-description-and-player.md): description sheet sticky footer occlusion, Chapters and Show transcript access, auto-hiding player controls, Settings sheet labels and mini player control on Android.
 - [references/android-comments.md](references/android-comments.md): collapsed comment count, Top and Newest sorting, unnamed reply toggles and read-only sheet dismissal on Android.
 - [references/android-shorts.md](references/android-shorts.md): starting a Short from Search or in Incognito, reading unnamed counts, the covered Next Video control, comments and exact stats on Android.

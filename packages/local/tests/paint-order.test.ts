@@ -81,14 +81,50 @@ describe("paintedUnder", () => {
       expect(hiddenLabels(page)).toEqual([]);
     });
 
-    test("filters both covered toolbar buttons from the AntennaPod player, and nothing else", () => {
+    test("hides covered toolbar twins and Download rows from the AntennaPod player, keeping player controls", () => {
       const xml = readFileSync(new URL("./fixtures/antennapod-player.xml", import.meta.url), "utf8");
       const nodes = parseUiautomatorXml(xml, size);
       const under = paintedUnder(nodes, size);
-      expect([...under].map(k => nodes[k]!.content_desc)).toEqual(["Search", "More options"]);
+      const hiddenDescs = [...under].map(k => nodes[k]!.content_desc).filter(Boolean);
+      // Hidden actionable controls: the two toolbar twins and the two Downloads.
+      const hiddenControlDescs = [...under]
+        .filter(k => nodes[k]!.flags?.clickable || nodes[k]!.flags?.long_clickable)
+        .map(k => nodes[k]!.content_desc)
+        .filter(Boolean)
+        .sort();
+      expect(hiddenControlDescs).toEqual(["Download", "Download", "More options", "Search"]);
+      // The lower queue rows' labels are also covered by the player and hidden.
+      expect([...hiddenDescs].sort()).toEqual([
+        "December 15, 2026",
+        "December 22, 2026",
+        "Download",
+        "Download",
+        "Duration: 29\u00a0minutes",
+        "Duration: 31\u00a0minutes",
+        "Ferry Tales",
+        "Mini-Stories: Volume 23",
+        "More options",
+        "Position: 0\u00a0minutes",
+        "Search",
+      ]);
+      expect(hiddenDescs).toContain("Search");
+      expect(hiddenDescs).toContain("More options");
+      expect(hiddenDescs.filter(d => d === "Download")).toHaveLength(2);
       const shown = nodes.filter((_, k) => !under.has(k)).map(n => n.content_desc);
+      expect(shown.filter(d => d === "Download")).toHaveLength(0);
       expect(shown.filter(d => d === "More options")).toHaveLength(1);
-      expect(shown).toContain("Share");
+      for (const label of [
+        "Back",
+        "Add to favorites",
+        "Set sleep timer",
+        "Share",
+        "More options",
+        "Playback speed",
+        "Rewind",
+        "Pause",
+        "Fast-forward",
+        "Skip episode",
+      ]) expect(shown).toContain(label);
     });
 
     test("leaves controls alone unless an identical one covers them", () => {
@@ -119,5 +155,61 @@ describe("paintedUnder", () => {
         panel(2, button("fab", "[880,2000][1040,2160]")),
       ]) expect(hiddenLabels(above + under)).toEqual([]);
     });
+  });
+
+  test("does not hide a lower Download under scrims, sheets, dialogs, FABs or empty containers", () => {
+    const download = `<node class="android.widget.FrameLayout" resource-id="app:id/secondaryActionButton" content-desc="Download" bounds="[922,376][1048,502]" drawing-order="4" enabled="true" clickable="true"/>`;
+    const lower = panel(1, button("search", slot, 2) + download);
+    const scrim = `<node resource-id="app:id/touch_outside" bounds="${full}" drawing-order="2" enabled="true" clickable="true"/>`;
+    const labeledScrim = `<node resource-id="app:id/touch_outside" content-desc="Dismiss" bounds="${full}" drawing-order="2" enabled="true" clickable="true"/>`;
+    const twoBottomButtons = panel(2, scrim + button("one", "[120,1400][480,1560]", 2) + button("two", "[600,1800][960,1960]", 3));
+    const wideBottomSheet = panel(2, scrim + `<node class="android.widget.ScrollView" bounds="[0,1350][1080,2400]" drawing-order="2" scrollable="true"/>` + button("cancel", "[80,1420][380,1540]", 3) + button("apply", "[700,1420][1000,1540]", 4));
+    const centeredDialog = panel(2, scrim + button("cancel", "[200,900][500,1060]", 2) + button("ok", "[580,1120][940,1280]", 3));
+    const wideCenteredDialog = panel(2, scrim + `<node text="Delete?" bounds="[100,900][980,1000]" drawing-order="2"/>` + button("cancel", "[80,1100][380,1220]", 3) + button("ok", "[700,1100][1000,1220]", 4));
+    const fabOnly = panel(2, button("fab", "[880,2000][1040,2160]", 2));
+    const labeledScrimWithFab = panel(2, labeledScrim + button("fab", "[880,2000][1040,2160]", 3));
+    const emptyContainer = panel(2, `<node class="android.widget.FrameLayout" bounds="${full}" drawing-order="2"/>`);
+    for (const above of [twoBottomButtons, wideBottomSheet, centeredDialog, wideCenteredDialog, fabOnly, labeledScrimWithFab, emptyContainer]) {
+      const nodes = parseUiautomatorXml(`<hierarchy><node bounds="${full}">${above + lower}</node></hierarchy>`, size);
+      const under = paintedUnder(nodes, size);
+      expect(under.size).toBe(0);
+      expect(nodes.filter((_, k) => !under.has(k)).map(n => n.content_desc).filter(d => d === "Download")).toEqual(["Download"]);
+    }
+  });
+
+  test("does not hide a lower control under a wide horizontal dialog or sheet overlapping its row", () => {
+    const rowAction = button("row_action", "[100,1430][300,1530]", 2);
+    const keepTop = button("search", slot, 3);
+    const lower = panel(1, keepTop + rowAction);
+    const scrim = `<node resource-id="app:id/touch_outside" bounds="${full}" drawing-order="1" enabled="true" clickable="true"/>`;
+    const wideSheet = panel(2, scrim + button("cancel", "[60,1420][360,1540]", 2) + button("confirm", "[720,1420][1020,1540]", 3));
+    const nodes = parseUiautomatorXml(`<hierarchy><node bounds="${full}">${wideSheet + lower}</node></hierarchy>`, size);
+    expect(paintedUnder(nodes, size).size).toBe(0);
+  });
+
+  test("hides an upper covered Download under a full-screen rich overlay with controls in distinct zones", () => {
+    const download = `<node class="android.widget.FrameLayout" resource-id="app:id/secondaryActionButton" content-desc="Download" bounds="[922,376][1048,502]" drawing-order="4" enabled="true" clickable="true"/>`;
+    const cover = `<node class="androidx.recyclerview.widget.RecyclerView" bounds="[0,300][1080,1793]" drawing-order="2" scrollable="true"/>`;
+    const top = button("top", "[200,132][326,258]", 3);
+    const bottom = button("bottom", "[200,1900][326,2026]", 4);
+    const above = panel(2, cover + top + bottom);
+    const lower = panel(1, download);
+    const nodes = parseUiautomatorXml(`<hierarchy><node bounds="${full}">${above + lower}</node></hierarchy>`, size);
+    const under = paintedUnder(nodes, size);
+    expect([...under].map(k => nodes[k]!.content_desc)).toEqual(["Download"]);
+  });
+
+  test("hides a lower control covered >= 90% around its center by a full-screen rich overlay", () => {
+    // Leaves a small uncovered slit around center (500,500) so only the 90% area rule triggers.
+    const target = button("target", "[400,400][600,600]", 2);
+    const left = `<node class="android.widget.ImageView" bounds="[400,400][495,600]" drawing-order="2"/>`;
+    const right = `<node class="android.widget.ImageView" bounds="[505,400][600,600]" drawing-order="3"/>`;
+    const top = button("top", "[200,132][326,258]", 4);
+    const bottom = button("bottom", "[200,1900][326,2026]", 5);
+    const above = panel(2, left + right + top + bottom);
+    const lower = panel(1, target);
+    const nodes = parseUiautomatorXml(`<hierarchy><node bounds="${full}">${above + lower}</node></hierarchy>`, size);
+    const under = paintedUnder(nodes, size);
+    expect([...under].map(k => nodes[k]!.resource_id)).toEqual(["app:id/target"]);
   });
 });

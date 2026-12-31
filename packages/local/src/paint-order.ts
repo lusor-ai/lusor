@@ -40,6 +40,36 @@ function coveredShare(r: Rect, covers: readonly Rect[]): number {
   return inside / (GRID * GRID);
 }
 
+const VISUAL_CLASS = /(?:ImageView|ImageButton|VideoView|SurfaceView|TextureView)$/;
+
+function occluded(b: Rect, covers: readonly Rect[]): boolean {
+  const cx = (b.left + b.right) / 2;
+  const cy = (b.top + b.bottom) / 2;
+  let near: Rect[] | undefined;
+  for (const c of covers) {
+    if (b.left >= c.right || b.right <= c.left || b.top >= c.bottom || b.bottom <= c.top) continue;
+    if (cx >= c.left && cx <= c.right && cy >= c.top && cy <= c.bottom) return true;
+    if (c.left <= b.left && c.top <= b.top && c.right >= b.right && c.bottom >= b.bottom) return true;
+    (near ??= []).push(c);
+  }
+  return near !== undefined && coveredShare(b, near) >= HIDDEN_COVER;
+}
+
+function distinctZones(points: readonly { x: number; y: number }[], width: number, height: number): boolean {
+  if (points.length < 2 || width <= 0 || height <= 0) return false;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const p of points) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return height >= width ? maxY - minY >= height / 2 : maxX - minX >= width / 2;
+}
+
 export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: number; height: number }): Set<number> {
   const hidden = new Set<number>();
   if (!nodes.some((n) => drawingOrder(n) !== undefined)) return hidden;
@@ -52,11 +82,19 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
   const hasLabel = (n: StructuredNode) => Boolean(n.text?.trim() || n.content_desc?.trim());
   const drawn = (n: StructuredNode) => Boolean(n.flags?.clickable || n.flags?.long_clickable || n.flags?.scrollable || hasLabel(n));
   const { parent, last } = treeLinks(nodes);
-  const shows = (k: number) => {
-    const n = nodes[k]!;
-    return Boolean(n.flags?.scrollable || hasLabel(n) ||
-      ((n.flags?.clickable || n.flags?.long_clickable) && nodes.slice(k + 1, last[k]).some(hasLabel)));
-  };
+  const labels = nodes.map(hasLabel);
+  const labelPrefix = new Array<number>(nodes.length + 1).fill(0);
+  const drawnPrefix = new Array<number>(nodes.length + 1).fill(0);
+  for (let k = 0; k < nodes.length; k++) {
+    labelPrefix[k + 1] = labelPrefix[k]! + (labels[k] ? 1 : 0);
+    drawnPrefix[k + 1] = drawnPrefix[k]! + (drawn(nodes[k]!) ? 1 : 0);
+  }
+  const showsAt = nodes.map((n, k) => Boolean(n.flags?.scrollable || hasLabel(n) ||
+    ((n.flags?.clickable || n.flags?.long_clickable) && labelPrefix[last[k]!]! - labelPrefix[k + 1]! > 0)));
+  const shows = (k: number) => showsAt[k] === true;
+  const activeControl = (n: StructuredNode) => Boolean(n.flags?.enabled && (n.flags?.clickable || n.flags?.long_clickable) &&
+    n.visibility_pct > 0 && hasLabel(n));
+  const visualContent = (n: StructuredNode) => VISUAL_CLASS.test(n.class_name);
   const area = (b: Rect) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
   // A fully overlaid panel can still have large gaps between its controls.
   // Only match distinct, actionable Android leaf buttons at identical bounds.
@@ -81,7 +119,10 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
   const children = new Map<number, number[]>();
   nodes.forEach((_, k) => {
     const p = parent[k]!;
-    if (p >= 0) children.set(p, [...(children.get(p) ?? []), k]);
+    if (p < 0) return;
+    const list = children.get(p);
+    if (list) list.push(k);
+    else children.set(p, [k]);
   });
   for (const kids of children.values()) {
     if (kids.length < 2) continue;
@@ -89,18 +130,29 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
       if (hidden.has(c) || drawingOrder(nodes[c]) === undefined || !nodes[c]!.bounds) continue;
       const rc = clip(nodes[c]!.bounds);
       if (empty(rc) || area(rc) < HIDDEN_LAYER * area(clip(nodes[rootOf(c)]!.bounds))) continue;
-      if (!nodes.slice(c, last[c]).some(drawn)) continue;
+      if (drawnPrefix[last[c]!]! - drawnPrefix[c]! === 0) continue;
       const covers: Rect[] = [];
+      const richCovers: Rect[] = [];
       let buttons: Map<string, string | null> | undefined;
       let unnamed: Set<string> | undefined;
       for (const s of kids) {
         if (s === c || paintedAbove(nodes[s], nodes[c]) !== true || !nodes[s]!.bounds || !overlaps(clip(nodes[s]!.bounds), rc)) continue;
-        const overlaid = encloses(clip(nodes[s]!.bounds), rc);
+        const sb = clip(nodes[s]!.bounds);
+        const overlaid = encloses(sb, rc);
+        const local: Rect[] = [];
+        const controls: { x: number; y: number }[] = [];
         for (let k = s; k < last[s]!; k++) {
           const n = nodes[k]!;
-          if (!n.bounds || !(n.visibility_pct > 0) || !shows(k)) continue;
+          if (!n.bounds || !(n.visibility_pct > 0)) continue;
           const b = clip(n.bounds);
-          if (!empty(b) && overlaps(b, rc) && !encloses(b, rc)) covers.push(b);
+          const shown = shows(k);
+          const visual = visualContent(n);
+          if ((shown || visual) && !empty(b) && overlaps(b, rc) && !encloses(b, rc)) {
+            if (shown) covers.push(b);
+            local.push(b);
+          }
+          if (activeControl(n) && !empty(b) && !encloses(b, rc)) controls.push({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
+          if (!shown) continue;
           const slot = overlaid && buttonSlot(k, rc);
           if (slot) {
             buttons ??= new Map();
@@ -110,6 +162,9 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
           const twin = overlaid && unnamedSlot(k, rc);
           if (twin) (unnamed ??= new Set()).add(twin);
         }
+        const parentBounds = parent[c]! >= 0 ? nodes[parent[c]!]?.bounds : undefined;
+        const fullScreen = overlaid && (!parentBounds || area(sb) >= HIDDEN_COVER * area(clip(parentBounds)));
+        if (fullScreen && distinctZones(controls, sb.right - sb.left, sb.bottom - sb.top)) richCovers.push(...local);
       }
       if (buttons) {
         for (let k = c; k < last[c]!; k++) {
@@ -123,6 +178,16 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
           const twin = unnamedSlot(k, rc);
           if (twin && unnamed.has(twin)) hidden.add(k);
         }
+      }
+      if (richCovers.length) {
+        const gone = new Set<number>();
+        for (let k = c; k < last[c]!; k++) {
+          const b = nodes[k]!.bounds ? clip(nodes[k]!.bounds) : undefined;
+          if (b && !empty(b) && occluded(b, richCovers)) gone.add(k);
+        }
+        const kept = new Set<number>();
+        for (let k = c; k < last[c]!; k++) if (!gone.has(k)) for (let a = k; a >= c && !kept.has(a); a = parent[a]!) kept.add(a);
+        for (const k of gone) if (!kept.has(k)) hidden.add(k);
       }
       if (!covers.length || coveredShare(rc, covers) < HIDDEN_COVER) continue;
       const gone = new Set<number>();

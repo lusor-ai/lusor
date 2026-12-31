@@ -1,7 +1,7 @@
 ---
 name: google-calendar
-description: Find a 60-minute meeting slot next workweek in Google Calendar for Android, or explain why availability cannot be verified.
-keywords: [calendar, availability, meeting, scheduling]
+description: Navigate Google Calendar for Android, search events, inspect availability, and configure recurring, time-zone and multi-day event drafts.
+keywords: [calendar, availability, meeting, scheduling, recurrence, timezone, reminders, all-day]
 platform: android
 app_package: com.google.android.calendar
 author: towtu
@@ -20,3 +20,21 @@ Scan Monday through Friday chronologically. Reuse a current snapshot where safe.
 After approval, reread the same covered scope and its boundary intervals and check for an existing matching event. If availability changed, a duplicate exists, coverage is incomplete, or the result is ambiguous, stop and ask for a new decision. Use Android ACTION_INSERT to prefill the approved draft. Inspect its title, date, time, time zone and calendar before saving. Confirm `Does not repeat` and no guests. Stop if any field differs from the approved details. Save at most once. After a save, reread and verify the title, date, time and calendar, and confirm the matching event appears exactly once. If the save outcome is uncertain, inspect before any further action. Never blindly save again.
 
 Inspect each fresh screen before acting. Match one intended control uniquely and use its current ref and seq. Obtain a new snapshot after each action. Stop on unexpected dialogs, unknown screens, ambiguous controls, or errors. On stale_ref during safe navigation, read again and resolve the control once. Never retry Save.
+
+## Event drafts and navigation
+
+Use a full snapshot when an expected label is missing from the interactive snapshot. In the tested Android version, the time-zone search result appeared only in the full tree. Allow the screen transition to finish before reading. Reacquire refs after every transition.
+
+In Month view, horizontal swipes change months. Verify the month and year in the toolbar before choosing the desired date by its complete accessible label. Tapping a date can open its day panel. An empty date can open a blank event editor. Use Back to return to the grid. Month cells and the day panel can be marked occluded by the Creation menu while still responding to taps. Inspect the resulting screen to determine whether navigation succeeded.
+
+For event search, open Search, enter the requested query, submit it, and inspect the result. The no-results message contains the query. A synthetic query with no match tests search navigation only. It does not verify event-detail inspection.
+
+To start an event draft, open Creation menu, then Event. If an earlier draft is present, ask the user how to handle it before editing. Dismiss the keyboard with Back when it covers controls, and verify the editor remains open. Repeated taps on Does not repeat had no visible effect while the keyboard was shown in the tested run.
+
+For a bounded weekly recurrence, choose Does not repeat, Custom, and week. Verify the selected weekday, choose Ends on, check the end date, and choose Done. Verify the editor's summary includes the intended weekday and final date. Done applies the recurrence to the draft.
+
+For a different time zone, open the currently displayed time-zone button, search the city, and read the full tree. Select the matching standard-time name, then verify the editor shows it. The tested Tokyo result was Japan Standard Time. Inspect start and end times again after changing zones. For an additional reminder, choose Add notification, select the desired interval, and verify its text in the full tree.
+
+For a multi-day all-day draft, turn on the switch beside All-day and verify it is checked. Open the end date, select the requested date in the date picker, and choose OK. Read the editor again to verify both displayed dates and All-day. Confirm the requested inclusive date range with the user before saving.
+
+For an evaluation that stops before saving, cancel only the draft created during that evaluation. If prompted, choose Discard and verify the previous Calendar screen returns. A configured draft demonstrates editor behavior only. Saved event persistence, notification delivery, and recurrence expansion require separate validation.

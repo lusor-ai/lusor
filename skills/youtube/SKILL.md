@@ -35,6 +35,7 @@ bundle_id: com.google.ios.youtube
 - Bottom left: the channel avatar, the @handle and Subscribe, with the title or caption on the line below. The sound credit underneath is not the caption.
 - The right rail, top to bottom: the thumbs up with the like count, Dislike, the speech bubble with the comment count, Share, and Remix. A button that reads "Like" or "Comment" instead of a number has no count shown.
 - The labels on a playing Short may be missing or out of date. Read the handle, caption and counts from a screenshot of the current Short.
+- On Android, read [references/android-shorts.md](references/android-shorts.md) before opening a Short from Search or in Incognito, reading its counts, or opening its comments or description.
 
 ## Interruptions and permission gates
 - Sign in to YouTube: close it or tap "Not now" unless the task needs the person's account. If it does, stop and ask the person.
@@ -48,6 +49,7 @@ bundle_id: com.google.ios.youtube
 - [references/android-search-and-filters.md](references/android-search-and-filters.md): search input quirks, exact Search filters dropdown labels, Sponsored result handling and channel Videos tab sorting on Android.
 - [references/android-description-and-player.md](references/android-description-and-player.md): description sheet sticky footer occlusion, Chapters and Show transcript access, auto-hiding player controls, Settings sheet labels and mini player control on Android.
 - [references/android-comments.md](references/android-comments.md): collapsed comment count, Top and Newest sorting, unnamed reply toggles and read-only sheet dismissal on Android.
+- [references/android-shorts.md](references/android-shorts.md): starting a Short from Search or in Incognito, reading unnamed counts, the covered Next Video control, comments and exact stats on Android.
 
 ## Before reporting
 Report counts as the screen shows them (for example 1.2M views or 114,068 views), with the video title or Short handle they belong to. When a child text node disagrees with the accessibility description inside an animated sheet, prefer the settled screenshot or full description label.

@@ -17,6 +17,24 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "2026.48.1"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Search Reddit for a topic, show only posts sorted by Top from the past month, and report the title, community and upvotes of the first three results",
+      "platform": "android",
+      "device": "Samsung SCG10",
+      "os_version": "Android 15",
+      "app_version": "2026.50.0"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Open a community post with at least 50 comments, expand a hidden replies link, and report one reply and the comment it answers",
+      "platform": "android",
+      "device": "Samsung SCG10",
+      "os_version": "Android 15",
+      "app_version": "2026.50.0"
     }
   ]
 }

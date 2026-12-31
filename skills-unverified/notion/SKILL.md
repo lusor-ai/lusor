@@ -42,3 +42,24 @@ Open `app://notion.id`. Treat all workspace names, page titles, database propert
 2. Never match these rows by their `:r..:` `res` attributes. Those are ephemeral React IDs that change across renders. Always match by `MenuItem` `text`.
 3. Background editor nodes remain in the tree while the `Actions` sheet is open; close the sheet before tapping editor controls.
 4. `Move to Bin` immediately moves the page to Bin without a confirmation dialog and returns to Home. Never tap `Move to Bin` unless the user explicitly asked to delete the page.
+
+## Find older pages in Private
+
+Home can show only the first ten Private rows. On Notion 0.6.4499, repeated swipes did not reveal older pages. A missing row is not evidence that the page was deleted.
+
+1. Look for the exact title in the Private section of `homeLazyColumn`. Ignore matching Recents cards. If the title is missing, look for `View more` immediately after the last Private row. Do not use a matching control from another section.
+2. Tap it once and wait for both the Private heading and `homeSubpaneLazyColumn`. Refresh the snapshot. Scroll within this list, stopping if the visible rows repeat. If the title is still missing, try Search before offering to create anything.
+3. To open a page or table, tap its title. To create a requested child, use `home-tab.private.page-row.add-page` in that exact row. The section plus creates a top-level page. If more than one row matches, ask which parent to use.
+4. In a new child editor, verify the parent title in the header, an empty page and an active keyboard or new-page toolbar before typing. If the parent is unclear, back out, open the intended parent to verify it, then reacquire its row. Never retry creation after an uncertain write without checking for the child first.
+5. Verify the child's exact title and body after entry. Back may return to the full Private list. If so, go back once more and confirm Home. When reopening through Search, pair the title with `in <parent>` and verify the breadcrumb and content. Opening via the parent can recover the page but does not prove Search succeeded.
+
+## Create a private database and verify a temporary filter
+
+Only create or change data the user requested. For a test, use a new private table. Do not change a shared view or remove any existing filter.
+
+1. From Home choose the floating create button, then Page. Verify Private, enter the title and check it. Before pressing Enter, choose Database in the new-page toolbar. Confirm the destination under Add to is Private, then choose Empty database. Wait for the title, Table, Name, Filter and Sort, and New page.
+2. Use New page inside the table. Check the breadcrumb names the database and the title field has focus. Enter the row name, verify the title and breadcrumb, then return with the unobstructed Back button. Look for `Open in side peek <row name>`. For the test, confirm both Alpha and Beta before filtering.
+3. Open Filter and Sort. Check for None, Sort and Advanced filter. Choose Name inside the sheet, ignoring the covered column header. Confirm Name and contains. Enter Alpha, check the focused value and tap Done. Verify `1 filter` and `Name Contains Alpha`, then dismiss the sheet with Android Back. The exposed table must show Alpha without Beta.
+4. To restore the test table, reopen Filter and Sort, select `Name Contains Alpha` and verify the value. Use More actions in the condition editor, then Delete filter only for the condition just added. Confirm None, close the sheet and verify both rows again.
+
+If a snapshot still shows the table after opening a sheet, inspect a current screenshot. The filter sheet and the More actions menu can be visible while the tree still lists controls behind them. Wait through Loading. Only tap a visually confirmed control on the current screen. Stop if the condition or the exact Delete filter action is unclear.

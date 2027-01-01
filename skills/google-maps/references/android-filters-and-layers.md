@@ -29,6 +29,27 @@ Take a screenshot for these, because the tree doesn't list them:
   the results.
 - A new search starts without the old filters. Set them again.
 
+## Check a rating and a minimum review count together
+
+On Android 17 with Maps 26.14.09 in landscape, the results pane showed
+a checked rating while the review count filter was out of view.
+
+1. In More filters, find Rating and Number of reviews. If only the second
+   heading fits above Apply, scroll inside the sheet to reveal its choices.
+   Both groups have an Any option.
+2. Read both checked labels together before Apply, for example "4.5 stars"
+   under Rating and "1000+" under Number of reviews. After selection,
+   "1000+" can swap positions with "Any" in the tree. Match by group and
+   label each time.
+3. After Apply, check "4.5+", then swipe left along the chip row and take
+   another snapshot. Look for a checked "1,000+ reviews". The sheet says
+   "1000+" but the chip adds a comma and a word. The rating may have
+   scrolled out of view by then. Keep both readings from the same search.
+   If the count is still unclear, report it as unverified.
+4. Scroll the list pane and compare each card's star rating and count in
+   parentheses with both limits. Keep the name and both values together.
+   Nearby map pins can show lower ratings and omit the count.
+
 ## Filter by day and time
 
 1. Under Hours tap Custom, then tap the day.

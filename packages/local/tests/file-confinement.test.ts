@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -227,6 +227,53 @@ if (process.platform !== "win32") {
       });
 
       expect(tracked.getChmodCalls()).toBeGreaterThanOrEqual(4);
+    });
+  });
+
+  describe("boundedStreamPull command cancellation", () => {
+    const hang = { kind: "command" as const, command: "sleep", args: ["30"] };
+
+    test("a deadline on a command pull rejects with the deadline's TimeoutError", async () => {
+      await expect(boundedStreamPull({ source: hang, maxBytes: 1024, timeoutMs: 100 })).rejects.toMatchObject({ name: "TimeoutError" });
+    });
+
+    test("a caller's abort rejects with the caller's own reason", async () => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort("caller stopped"), 100);
+      await expect(boundedStreamPull({ source: hang, maxBytes: 1024, signal: controller.signal })).rejects.toBe("caller stopped");
+    });
+
+    test("a command that ignores SIGTERM is killed once the pull is aborted", async () => {
+      const pidFile = join(makeTempSubdir("pull-stubborn"), "pid");
+      const script = "process.on('SIGTERM', () => {}); require('node:fs').writeFileSync(process.argv.at(-1), String(process.pid)); setTimeout(() => {}, 30000);";
+      const controller = new AbortController();
+      const pull = boundedStreamPull({
+        source: { kind: "command", command: process.execPath, args: ["-e", script, pidFile] },
+        maxBytes: 1024,
+        signal: controller.signal,
+      });
+      pull.catch(() => {});
+      // The command writes its pid once it ignores SIGTERM, so the abort never races its start.
+      let pid = 0;
+      while (!(pid > 0)) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        try { pid = Number(readFileSync(pidFile, "utf8")); } catch { pid = 0; }
+      }
+      controller.abort("caller stopped");
+      await expect(pull).rejects.toBe("caller stopped");
+      expect(() => process.kill(pid, 0)).toThrow();
+    });
+
+    test("a command that cannot start still rejects with its spawn error", async () => {
+      const pull = boundedStreamPull({ source: { kind: "command", command: join(baseDir, "no-such-binary"), args: [] }, maxBytes: 1024, timeoutMs: 1000 });
+      await expectErrorCode(pull, "ENOENT");
+    });
+
+    test("a deadline on a command pull into a file rejects with the deadline's TimeoutError and leaves no file behind", async () => {
+      const root = makeTempSubdir("pull-timeout-dest");
+      const pull = boundedStreamPull({ source: hang, maxBytes: 1024, timeoutMs: 100, dest: { path: join(root, "out.bin"), root } });
+      await expect(pull).rejects.toMatchObject({ name: "TimeoutError" });
+      expect(readdirSync(root)).toEqual([]);
     });
   });
 }

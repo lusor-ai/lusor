@@ -1254,6 +1254,22 @@ describe("AdbDriver Unicode/Hangul typing and ClipHelper fallback", () => {
     expect(out.error).toContain("timed out");
   });
 
+  test("surfaces failure: timed_out when the deadline passes while adb input text is still running", async () => {
+    const { driver: stub, readCalls } = makeAdbStub("adb-type-hangs", "exec sleep 30");
+    const out = await stub.dispatch({ verb: "type", params: { text: "hello" } }, AbortSignal.timeout(1_000));
+    expect(out).toMatchObject({ answered: false, status: 503, failure: "timed_out" });
+    expect(readCalls()).toEqual([["-s", "emulator-5554", "shell", "input", "text", "hello"]]);
+  });
+
+  test("does not report timed_out when the caller cancels a running adb command", async () => {
+    const { driver: stub } = makeAdbStub("adb-type-cancelled", "exec sleep 30");
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 200);
+    const out = await stub.dispatch({ verb: "type", params: { text: "hello" } }, controller.signal);
+    expect(out).toMatchObject({ answered: false, status: 503 });
+    expect(out).not.toHaveProperty("failure");
+  });
+
   test("types Korean Hangul, mixed Unicode, multi-line, leading dash, quotes, and emoji via cmd clipboard when supported", async () => {
     const { driver: stub, readCalls } = makeAdbStub("adb-cmd-clip-ok", 'if [ "$4" = getprop ]; then echo 33; fi');
 

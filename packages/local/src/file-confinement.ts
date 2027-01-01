@@ -556,7 +556,7 @@ async function pullCommand(
 
   if (!dest) {
     return new Promise<BoundedStreamPullResult>((resolvePull, rejectPull) => {
-      const child = spawn(source.command, source.args, { stdio: ["ignore", "pipe", "pipe"], signal });
+      const child = spawn(source.command, source.args, { stdio: ["ignore", "pipe", "pipe"] });
       const out: Buffer[] = [];
       let stderr = "";
       const stderrBuffers: Buffer[] = [];
@@ -631,7 +631,7 @@ async function pullCommand(
     if (!isWindows()) await handle.chmod(0o600);
     if (signal?.aborted) throw signal.reason ?? new Error("aborted");
 
-    const child = spawn(source.command, source.args, { stdio: ["ignore", "pipe", "pipe"], signal });
+    const child = spawn(source.command, source.args, { stdio: ["ignore", "pipe", "pipe"] });
     let stderr = "";
     const stderrBuffers: Buffer[] = [];
     child.stderr.on("data", (chunk: Buffer) => {

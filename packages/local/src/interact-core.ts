@@ -19,13 +19,25 @@ export const tapSize = (shot: JevImage & { px?: Size }, screen: () => Size): Siz
 
 /** A frame cache keyed by the session's action count: a frame taken after the last action is reused, never one from before it. */
 export function shotCache(take: () => Promise<Shot>, seq: () => number) {
-  let c: { seq: number; p: Promise<Shot> } | null = null;
-  const fresh = () => (c = { seq: seq(), p: take().catch((e) => ({ error: String(e) })) }).p;
+  type Entry = { seq: number; p: Promise<Shot> };
+  let c: Entry | null = null;
+  const fresh = (): Entry => (c = { seq: seq(), p: take().catch((e) => ({ error: String(e) })) });
   return {
-    prefetch(): void { if (!c || c.seq !== seq()) void fresh(); },
+    prefetch(): void { if (!c || c.seq !== seq()) fresh(); },
+    /** The frame of the entry that is still the cache's own once it is taken: one cleared, replaced or passed by an action while
+     *  it was awaited is dropped and asked for once more, and a second one dropped is an error, never an earlier frame. A reused
+     *  frame that failed is taken once more per caller; that retake is not a drop, so callers who share it keep theirs. */
     async get(): Promise<Shot> {
-      if (c && c.seq === seq()) { const v = await c.p; if (!("error" in v) && c.seq === seq()) return v; }
-      return fresh();
+      for (let dropped = false, retaken = false; ;) {
+        const hit = c && c.seq === seq() ? c : null;
+        const entry = hit ?? fresh();
+        const v = await entry.p;
+        const current = c === entry && entry.seq === seq();
+        if (hit !== null && "error" in v && !retaken) { retaken = true; if (current) c = null; continue; }
+        if (current) return v;
+        if (dropped) return { error: "another operation superseded the screenshot" };
+        dropped = true;
+      }
     },
     clear(): void { c = null; },
     prime(shot: Shot): void { c = { seq: seq(), p: Promise.resolve(shot) }; },

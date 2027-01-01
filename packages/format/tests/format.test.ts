@@ -140,3 +140,16 @@ describe("APP_NAMES and appIdFor", () => {
     expect(appIdFor("unknown-korean-app", "android")).toBeNull();
   });
 });
+
+test("zero-width spaces cannot hide a button description", () => {
+  const button = (text: string, content_desc: string) => formatElements([
+    node("back", "android.widget.Button", 250, {
+      text, content_desc, flags: { ...FLAGS, clickable: true },
+    }),
+  ]).elements;
+
+  expect(button("\u200B", "Back")).toContain('"Back"');
+  expect(button(" \u200B\t", "Back")).toContain('"Back"');
+  expect(button("\u200B", "\u200B")).not.toContain('"');
+  expect(button(" Go\u200B ", "Back")).toContain('" Go\u200B "');
+});

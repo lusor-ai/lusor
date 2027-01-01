@@ -37,6 +37,8 @@ function shortResourceId(resourceId: string): string {
   return idx === -1 ? resourceId : resourceId.slice(idx + 1);
 }
 
+const LABEL_CONTENT = /[^\s\u200B]/;
+
 /**
  * Display-text priority chain:
  *   text > content_desc > "" (resource_id / class_name are already in
@@ -45,10 +47,10 @@ function shortResourceId(resourceId: string): string {
  * Each candidate is sanitised before being returned.
  */
 function displayText(node: StructuredNode): string {
-  if (node.text && node.text.length > 0) {
+  if (node.text && LABEL_CONTENT.test(node.text)) {
     return sanitizeForPrompt(node.text);
   }
-  if (node.content_desc && node.content_desc.length > 0) {
+  if (node.content_desc && LABEL_CONTENT.test(node.content_desc)) {
     return sanitizeForPrompt(node.content_desc);
   }
   return '';

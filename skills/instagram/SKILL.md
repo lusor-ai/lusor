@@ -36,6 +36,13 @@ Newer versions reorder these tabs and may put Messages in the bar. Pick a tab by
 5. Results appear in tabs: Top, Accounts, Audio, Tags, Places.
 6. Tap the desired account or tag from results.
 
+### Android: recover a public account search
+
+- Before submitting, check the value in the top Search field. When replacing a query, confirm the old value and focus first. If the field changes the handle (for example, "natgeo" becomes "nat Geo"), clear it and try the same handle with an @ prefix once. Stop if the value still differs.
+- If a tap reports a stale reference, read the screen again. If the destination is already open, continue without tapping again. Otherwise, on Home use the "Search and explore" description. In results, match the exact handle and account name. For a verified target, use its unique description (for example, "natgeo, verified") when present. Confirm the profile header. Stop on ambiguity.
+- For a photo carousel, match the author and photo count on the grid tile. Check that the opened post shows the same total in its position indicator. Go back and verify that Grid is selected.
+- For profile Reels, verify that Reels is selected and reel tiles are present. Return to the results and check the query. Keep inspection read-only. Ask before any engagement.
+
 ## Profile Page
 - **Follower/Following counts** are tappable; they open the followers/following list.
 - **Posts grid** shows below the bio. Tap a post thumbnail to open it.

@@ -1,6 +1,7 @@
 ---
 name: samsung-calendar
 description: Open Samsung Calendar, search events, create an event, and verify it by search on a Samsung Galaxy A73.
+keywords: [calendar, samsung calendar, events, search, create event, android]
 app_package: com.samsung.android.calendar
 platform: android
 ---
@@ -17,10 +18,7 @@ Use this skill for Samsung Calendar (`com.samsung.android.calendar`) on a Samsun
 
 ## Open
 
-```bash
-phone-cli --json app launch com.samsung.android.calendar
-phone-cli --json screenshot --out calendar.png
-```
+Open the app with `phone_open` for `com.samsung.android.calendar`, then take a screenshot to confirm the month view before tapping anything.
 
 The app opens to a month view, with search at the top right and a `+` button near the bottom right.
 

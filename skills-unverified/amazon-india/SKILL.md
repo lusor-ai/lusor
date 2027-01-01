@@ -1,9 +1,18 @@
-# Amazon India on Android: filters, sorting, options and reviews
+---
+name: amazon-india
+description: Search, filter and sort products in the Amazon India Android app, choose a color and size, and read prices, ratings and reviews. Use when the task involves Amazon.in or shopping on Amazon in India, such as applying brand, rating or price filters, finding the cheapest results, or summing up reviews, without buying.
+keywords: [amazon, amazon india, amazon.in, shopping, india, search, filters, brand, sort, price, color, size, rating, reviews]
+platform: [android]
+app_package: in.amazon.mShop.android.shopping
+author: aryankasaudhan07
+---
 
-Use this guide with the Amazon India app, package
-`in.amazon.mShop.android.shopping`. It is a separate app from the US one, and
-some labels differ. Checked signed out with phone-cli 0.7.8 on an Android 14
-emulator (1080x2400, gesture navigation), app version 32.21.0.300.
+# Amazon India: filters, sorting, options and reviews
+
+Tested signed out on an Android 14 emulator (1080x2400, gesture navigation), not
+a real phone, with phone-cli 0.7.8 and app version 32.21.0.300. Open the app with
+its package, `in.amazon.mShop.android.shopping`. It is a separate app from the US
+one, and some labels differ.
 
 Option names are written in words: the text, desc and res selectors, the index
 option, and the clear option of `phone type`.
@@ -44,10 +53,10 @@ Do not share the location unless the user asks.
    choice is missing, open All Filters and choose it again.
 
 The X avoids a trap with the "Show N results" button, seen most often on a fresh
-install. When the "Delivering to" bar
-shows above the Filters heading, it pushes that button under the navigation bar.
-Tapping the button by its label with an index then reports ok but does nothing.
-The button can also be missing from the snapshot while it is visible.
+install. When the "Delivering to" bar shows above the Filters heading, it pushes
+that button under the navigation bar. Tapping the button by its label with an
+index then reports ok but does nothing. The button can also be missing from the
+snapshot while it is visible.
 
 Do not use Back to close the sheet. If the sheet is not open, Back leaves the
 results page.

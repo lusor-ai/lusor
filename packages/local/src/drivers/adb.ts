@@ -77,6 +77,8 @@ const UNTARGETED_TYPE_GUARD_TIMEOUT_MS = 3_000;
 /** Longer ASCII lines paste in one action instead of paying `input text`'s per-character cost. */
 const ASCII_PASTE_MIN_CHARS = 12;
 const ASCII_INPUT_MAX_CHUNK_CHARS = 12;
+/** Pause between characters when retyping without a clipboard. */
+const TYPE_RETRY_CHAR_DELAY_MS = 120;
 
 export type AndroidWindowLockState = "locked" | "unlocked" | "uncertain";
 
@@ -209,6 +211,19 @@ export function textProblem(verb: string, text: string): string | undefined {
     }
   }
   return undefined;
+}
+
+function decodeXmlEntities(s: string): string {
+  return s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[0-9a-f]+);/gi, (m, e: string) => {
+    const k = e.toLowerCase();
+    if (k === "lt") return "<";
+    if (k === "gt") return ">";
+    if (k === "quot") return '"';
+    if (k === "apos") return "'";
+    if (k === "amp") return "&";
+    const code = k.startsWith("#x") ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+    return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+  });
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -435,6 +450,49 @@ export class AdbDriver implements DeviceDriver {
     return this.keys(Array<number>(200).fill(KEYCODE_DEL), signal);
   }
 
+  /** Text of the focused EditText, or undefined when it cannot be read. */
+  private async focusedFieldText(signal?: AbortSignal): Promise<string | undefined> {
+    let xml: string;
+    try {
+      xml = await this.dumpXml(signal);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return undefined;
+    }
+    for (const m of xml.matchAll(/<node\b[^>]*>/g)) {
+      const node = m[0];
+      if (!/\bfocused="true"/.test(node) || !/\bclass="[^"]*EditText"/.test(node)) continue;
+      const t = /\btext="([^"]*)"/.exec(node);
+      return t ? decodeXmlEntities(t[1]) : undefined;
+    }
+    return undefined;
+  }
+
+  /**
+   * Check a cleared field holds exactly `text`. On a mismatch, clear it and paste the
+   * text through the clipboard, which lands in one edit, then check again.
+   */
+  private async verifyTypedText(verb: string, text: string, signal?: AbortSignal): Promise<Step> {
+    const first = await this.focusedFieldText(signal);
+    if (first === undefined || first === text) return { ok: true };
+    const cleared = await this.clearFocused(signal);
+    if (!cleared.ok) return cleared;
+    const written = await this.setClipboardText(text, signal, false);
+    if (written.answered) {
+      const pasted = await this.paste(signal);
+      if (!pasted.ok) return pasted;
+    } else {
+      for (const ch of text) {
+        const one = await this.typeAsciiLine(ch, signal);
+        if (!one.ok) return one;
+        await delay(TYPE_RETRY_CHAR_DELAY_MS, signal);
+      }
+    }
+    const second = await this.focusedFieldText(signal);
+    if (second === undefined || second === text) return { ok: true };
+    return { ok: false, error: `${verb}: the field reads ${JSON.stringify(second)} after typing ${JSON.stringify(text)}` };
+  }
+
   private async typeAsciiLine(line: string, signal?: AbortSignal): Promise<Step> {
     for (const arg of adbTextArgs(line)) {
       const typed = await this.input(["text", arg], signal, Math.min(DEFAULT_TIMEOUT_MS + arg.length * 50, 10_000));
@@ -599,7 +657,12 @@ export class AdbDriver implements DeviceDriver {
           if (!cleared.ok) return cleared;
         }
         const isSecret = verb === "type_secret" || p.secret === true;
-        return this.typeText(verb, text, signal, isSecret);
+        const typed = await this.typeText(verb, text, signal, isSecret);
+        // `input text` can drop characters while the app redraws the field on every
+        // keystroke (search typeahead), and it still exits 0. When the field was
+        // cleared first we know exactly what it should hold, so read it back.
+        if (!typed.ok || isSecret || p.clear !== true || text.includes("\n")) return typed;
+        return this.verifyTypedText(verb, text, signal);
       }
       case "clear": {
         const focus = await this.focusTarget(p, signal);

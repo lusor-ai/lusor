@@ -387,6 +387,49 @@ fi`);
     ]);
   });
 
+  const focusedFieldStub = (name: string, first: string, later: string) =>
+    makeArgvAdbStub(
+      name,
+      [
+        'if [ "$4" = getprop ]; then echo 29; fi',
+        'if [ "$3" = exec-out ]; then',
+        '  n=$(cat "$0.dumps" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "$0.dumps"',
+        `  if [ $n -eq 1 ]; then t='${first}'; else t='${later}'; fi`,
+        '  printf \'<?xml version="1.0"?><hierarchy rotation="0"><node class="android.widget.EditText" text="%s" focused="true" bounds="[0,0][10,10]"/></hierarchy>\' "$t"',
+        "fi",
+      ].join("\n"),
+    );
+
+  test("a cleared type that lands with dropped characters is repasted from the clipboard", async () => {
+    const { driver, readCalls } = focusedFieldStub("verify-repaste", "SpaeX", "SpaceX");
+    expect(await driver.dispatch({ verb: "type", params: { text: "SpaceX", clear: true } })).toMatchObject({
+      answered: true,
+      reply: { ok: true },
+    });
+    const shell = readCalls().filter((c) => c[2] === "shell").map((c) => c.slice(3).join(" "));
+    expect(shell).toContain("input text SpaceX");
+    expect(shell.some((c) => c.includes("clipboard") && c.includes("set-text") && c.includes("SpaceX"))).toBe(true);
+    expect(shell).toContain("input keyevent 279");
+  });
+
+  test("a cleared type that is still wrong after the repaste returns the field value", async () => {
+    const { driver } = focusedFieldStub("verify-still-wrong", "SpaeX", "SpcX");
+    const out = await driver.dispatch({ verb: "type", params: { text: "SpaceX", clear: true } });
+    expect(out).toMatchObject({ answered: true, reply: { ok: false, error: expect.stringContaining('"SpcX"') } });
+  });
+
+  test("a cleared type that lands correctly does not repaste", async () => {
+    const { driver, readCalls } = focusedFieldStub("verify-ok", "SpaceX", "SpaceX");
+    expect(await driver.dispatch({ verb: "type", params: { text: "SpaceX", clear: true } })).toMatchObject({ reply: { ok: true } });
+    expect(readCalls().some((c) => c.join(" ").includes("clipboard"))).toBe(false);
+  });
+
+  test("secret text is never read back", async () => {
+    const { driver, readCalls } = focusedFieldStub("verify-secret", "x", "x");
+    await driver.dispatch({ verb: "type_secret", params: { text: "hunter2", clear: true } });
+    expect(readCalls().some((c) => c[2] === "exec-out")).toBe(false);
+  });
+
   test("a targeted retype after clearing still focuses the field without moving to the end", async () => {
     const target = { bounds: { left: 32, top: 208, right: 688, bottom: 296 } };
     expect(await send("type", { target, text: "draft", clear: false })).toMatchObject({ reply: { ok: true } });

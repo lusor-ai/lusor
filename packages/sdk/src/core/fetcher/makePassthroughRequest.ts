@@ -97,7 +97,13 @@ export async function makePassthroughRequest(
     if (url.startsWith("http://") || url.startsWith("https://")) {
         fullUrl = url;
     } else if (baseUrl != null) {
-        fullUrl = join(baseUrl, url);
+        // Keep query strings and fragments outside join(), which encodes pathname delimiters.
+        const suffixIndex = [url.indexOf("?"), url.indexOf("#")]
+            .filter((index) => index !== -1)
+            .reduce((min, index) => Math.min(min, index), url.length);
+        const pathPart = url.slice(0, suffixIndex);
+        const suffix = url.slice(suffixIndex);
+        fullUrl = `${pathPart ? join(baseUrl, pathPart) : baseUrl}${suffix}`;
     } else {
         fullUrl = url;
     }

@@ -6,7 +6,10 @@ export interface ScreenSize {
 }
 
 // Android writes an attribute in single quotes when its value contains a double quote.
-const TAG = /<(\/?)(hierarchy|node)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+const TAG_ATTRS = String.raw`(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*`;
+const TAG = new RegExp(String.raw`<(\/?)(hierarchy|node)(${TAG_ATTRS})\s*(\/?)>`, "g");
+const WINDOW_TAG = new RegExp(String.raw`<(\/?)(window|hierarchy)(${TAG_ATTRS})\s*(\/?)>`, "g");
+const ROOT_NODE = new RegExp(String.raw`<node(${TAG_ATTRS})\s*\/?>`);
 const ATTR = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 const BOUNDS = /^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/;
 const ENTITY = /&(?:#(\d+)|#x([0-9a-fA-F]+)|(amp|lt|gt|quot|apos));/g;
@@ -53,9 +56,8 @@ export function activeWindowXml(dump: string): string | undefined {
   let active: WindowTree | undefined;
   const children = new Map<string, WindowTree>();
   const stack: Map<string, string>[] = [];
-  const tags = /<(\/?)(window|hierarchy)\b([^>]*?)(\/?)>/g;
   let start: number | undefined;
-  for (const match of display.matchAll(tags)) {
+  for (const match of display.matchAll(WINDOW_TAG)) {
     const [, closing, tag, raw, selfClosing] = match;
     if (selfClosing) continue;
     if (tag === "window") {
@@ -74,7 +76,7 @@ export function activeWindowXml(dump: string): string | undefined {
       const parent = stack.at(-2);
       const isActive = window?.get("active") === "true";
       if (!window || !id || (!isActive && parent?.get("active") !== "true")) continue;
-      const root = /<node\b([^>]*)>/.exec(xml);
+      const root = ROOT_NODE.exec(xml);
       if (!root) continue;
       const tree = {
         id,

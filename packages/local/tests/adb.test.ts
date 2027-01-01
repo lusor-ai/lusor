@@ -568,6 +568,14 @@ describe("AdbDriver capture", () => {
     expect(activeWindowXml(`<displays><display id="0">${broken}</display></displays>`)).toBeUndefined();
   });
 
+  test("keeps attached popups when window or root node attributes contain literal '>'", () => {
+    const popupXml = `<hierarchy rotation="0"><node text="Popup > item" package="demo.editor" bounds="[0,0][400,200]" /></hierarchy>`;
+    const popup = `<window id="12" layer="2" title="Menu > options" type="TYPE_APPLICATION">${popupXml}</window>`;
+    const activeXml = `<hierarchy rotation="0"><node text="Compare A > B" package="demo.editor" bounds="[0,0][1080,2400]" /></hierarchy>`;
+    const dump = `<displays><display id="0"><window id="11" layer="1" active="true" title="Editor > main" type="TYPE_APPLICATION">${popup}${activeXml}</window></display></displays>`;
+    expect(activeWindowXml(dump)).toBe(activeXml + popupXml);
+  });
+
   test("uses the single-window dump when the window list has no active window", async () => {
     const xml = '<displays><display id="0">' + win(10, 1, tree("Background")) + '</display></displays>';
     const { driver } = makeArgvAdbStub("adb-no-active",

@@ -61,10 +61,12 @@ describe("WdaDriver gestures", () => {
     expect(sent).toEqual([{ method: "POST", path: "/gestures/tap", headers: { "Content-Type": "application/json" }, body: { rect: "{{120,300},{0,0}}", count: 1, long_press: false } }]);
   });
 
-  test("turns a tap with hold_ms into a long press", async () => {
+  test("turns a tap with hold_ms > 0 into a long press and keeps hold_ms: 0 as a tap", async () => {
+    await send("tap", { x: 10, y: 20, hold_ms: 0 });
     await send("tap", { x: 10, y: 20, hold_ms: 800 });
     await send("long_press", { x: 10, y: 20 });
     expect(sent.map((s) => [s.path, s.body])).toEqual([
+      ["/gestures/tap", { rect: "{{10,20},{0,0}}", count: 1, long_press: false }],
       ["/gestures/longPress", { rect: "{{10,20},{0,0}}", duration_ms: 800 }],
       ["/gestures/longPress", { rect: "{{10,20},{0,0}}", duration_ms: 1000 }],
     ]);

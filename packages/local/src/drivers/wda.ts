@@ -429,7 +429,7 @@ export class WdaDriver implements DeviceDriver {
       case "tap": {
         const at = rect(coord(p, "x"), coord(p, "y"));
         const holdMs = whole(p.hold_ms);
-        if (holdMs !== undefined) return http("/gestures/longPress", { rect: at, duration_ms: holdMs });
+        if (holdMs !== undefined && holdMs > 0) return http("/gestures/longPress", { rect: at, duration_ms: holdMs });
         return http("/gestures/tap", { rect: at, count: Math.max(1, whole(p.count) ?? 1), long_press: p.long_press === true });
       }
       case "long_press":

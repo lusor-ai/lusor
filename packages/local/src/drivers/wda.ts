@@ -551,7 +551,12 @@ export class WdaDriver implements DeviceDriver {
 
     const call = await this.call("POST", wire.path, wire.body, signal, wire.timeoutMs);
     if (!call.reached) {
-      return { answered: false, status: 503, error: call.error, failure: call.timedOut && verb === "type" ? "timed_out" : "driver_unreachable" };
+      return {
+        answered: false,
+        status: 503,
+        error: call.error,
+        failure: call.timedOut && (verb === "type" || verb === "type_secret") ? "timed_out" : "driver_unreachable",
+      };
     }
     const { answer } = call;
     if (answer.ok) {

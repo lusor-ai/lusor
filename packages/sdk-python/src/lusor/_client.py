@@ -725,6 +725,10 @@ class Lusor(_Resources):
             except ValueError:
                 response.close()
                 raise
+            media_type = response.headers.get("content-type", "").partition(";")[0]
+            if media_type.strip().lower() != "text/event-stream":
+                response.close()
+                raise LusorError("Expected text/event-stream from the event endpoint.")
             return Response(
                 status_code=status,
                 content=b"",

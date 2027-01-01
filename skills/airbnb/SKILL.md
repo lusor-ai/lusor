@@ -12,6 +12,7 @@ bundle_id: com.airbnb.app
 ## Opening and moving around
 - Open it with `phone_open({app: "com.airbnb.android"})` on Android or `phone_open({app: "com.airbnb.app"})` on iPhone.
 - The bottom bar holds Explore, Wishlists, Trips, Messages and Profile, or Log in when no one is signed in. Pick tabs by label, not position.
+- On Android, read [references/android-search-and-filters.md](references/android-search-and-filters.md) before choosing dates, setting filters, moving the map or reading a cancellation policy.
 - Explore opens on the search bar ("Where to?" or "Start your search") with category icons under it.
 
 ## Searching
@@ -54,4 +55,5 @@ bundle_id: com.airbnb.app
 - A notification or location prompt: tap Don't allow or Not now unless the task needs the phone's location.
 
 ## Reference guides
+- [references/android-search-and-filters.md](references/android-search-and-filters.md): closing the login sheet, calendar days missing from the screen tree, price fields that keep old digits, searching a map area and finding refund deadlines on Android.
 - [references/sign-in-and-signup.md](references/sign-in-and-signup.md): signing in or creating an account on iPhone when the task asks for it, including the email code field, the birthdate wheels, the two consent screens and the identity check.

@@ -17,6 +17,15 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "26.48"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Search Airbnb for stays in Lisbon with dates and guests, apply price, bedroom and amenity filters, search a moved map area, and report the total, rating and refund deadline of 3 listings without booking",
+      "platform": "android",
+      "device": "Samsung SM-A145F",
+      "os_version": "Android 15",
+      "app_version": "26.51"
     }
   ]
 }

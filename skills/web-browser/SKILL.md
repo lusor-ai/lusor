@@ -10,7 +10,7 @@ bundle_id: [com.apple.mobilesafari, com.google.chrome.ios]
 # Web browsers
 
 ## Opening a site on another domain
-For Incognito or private browsing on Android, never use `phone_open({url})`: it opens a standard tab and saves the address in the history. Follow [references/android-chrome.md](references/android-chrome.md) instead.
+For Incognito or private browsing on Android, never use `phone_open({url})`: it opens a standard tab and saves the address in the history. Follow [references/android-chrome.md](references/android-chrome.md) instead, or [references/android-firefox.md](references/android-firefox.md) in Firefox.
 
 On Android, unless the task names another browser, call `phone_open({url})` with the address. It opens the site in a new Chrome tab without touching the tab in front, and returns the address once it has loaded.
 
@@ -45,6 +45,7 @@ Before scrolling up, check whether the page is already at the top, such as a vis
 
 ## Reference guides
 - [references/android-chrome.md](references/android-chrome.md): read this on Android before you use Incognito, close tabs, check Desktop site or use Find in page in Chrome, or when a page looks empty in the snapshot.
+- [references/android-firefox.md](references/android-firefox.md): read this on Android before you do anything in Firefox. It covers typed addresses that lose letters, private tabs, closing tabs, Find in page and Desktop site.
 
 ## Before reporting
 Wait for the page to load, check the address bar shows the requested site, then read the page and report what it shows.

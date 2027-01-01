@@ -9,6 +9,18 @@ author: towtu
 
 # Google Calendar
 
+## Read-only date and view checks on Android
+
+Tested on realme RMX1971, Android 11, Calendar 2026.48.1-1045062891-release in English with phone-cli 0.7.8. Confirm the foreground package and local date. Stop at authentication, permissions or an unexpected overlay. Never change calendar visibility or save anything during navigation. Keep event and account data private.
+
+- Open `Show Calendar List and Settings drawer` by description. Check the selected row. On this build the view IDs were `Month`, `Week`, `Day`, `3-days` and `Schedule`. Match one visible row and confirm the drawer closes. After transitions allow one fresh read and at most one retry of a safe navigation step.
+- If a full snapshot lacks dates, repeat the read once with `PHONE_CLI_ANDROID_DEX=0` for that process. Resolve a unique weekday, day and month in the new tree. For a Week header use its fresh ref with the matching sequence number. In Month, tapping even the numeral can open an empty editor on this build. Verify the date before any further action. If labels remain absent, inspect the visible date strip locally in memory. Match the toolbar month, weekday column and day number. Stop on ambiguity. Avoid adjacent-month cells, event areas and saved coordinates.
+- **Month to Day or 3 days.** Swipe left for next month or right for previous month. Confirm the destination month and year across January and December. Select only the intended day number. If a dated preview replaces the drawer icon with `Back`, check the date. Stop for an existing draft, unexpected content or a discard prompt. Only for an untouched blank preview just opened by this step, tap toolbar `Back` by description. System Back left the preview open here. Confirm the editor closed and the drawer button returned. Verify the checked Month row. Select the target view and confirm the date in one column or among three consecutive headers.
+- **Week to Day.** A week containing January 1 showed December of the prior year in the toolbar. Swipe left for the next week. Check all seven dates, select the intended weekday in the header and verify the single date and checked Day row.
+- **Day to Schedule.** Swipe left once per day. Verify the destination before switching to Schedule. Use `Jump to Today` and check both the highlighted device date and the checked Schedule row.
+
+Restore the starting view and date after a test.
+
 ## Month navigation, search and blank previews on Android 13
 
 Tested in English on a Samsung SM-A127F with Calendar 2026.48.0-1037621101-release. Request a JSON tree with the `read` command and check `app` is `com.google.android.calendar` before acting. Stop if the foreground changes. A successful tap alone does not verify navigation. Use fresh refs with their matching sequence numbers. The same ref identified Search and Jump to Today on different reads.

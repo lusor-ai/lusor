@@ -1,7 +1,7 @@
 ---
 name: google-calendar
-description: Find a 60-minute meeting slot next workweek in Google Calendar for Android, or explain why availability cannot be verified.
-keywords: [calendar, availability, meeting, scheduling]
+description: Find a 60-minute meeting slot next workweek in Google Calendar for Android, search events, switch views, or prepare a new event with availability and duplicate checks.
+keywords: [calendar, availability, meeting, scheduling, search, tasks]
 platform: android
 app_package: com.google.android.calendar
 author: towtu
@@ -9,9 +9,24 @@ author: towtu
 
 # Google Calendar
 
-Open Google Calendar, then open `Show Calendar List and Settings drawer` to choose `Schedule view`, `Day view`, `Week view`, or `Month view`. Month cells report dates and item counts, not busy intervals. On one tested occupied date, tapping its month cell showed a dated header and event descriptions with titles and time ranges. Normalize spacing when reading times and discard account suffixes. Do not disclose private event details. Do not assume this view establishes complete coverage.
+## Navigation, Toolbar & Compose Quirks
 
-Tapping an empty date can open an editor with `Add title`, `Cancel`, and `Save`. Cancel only a blank editor you just opened by mistake, then verify the prior date count. Do not cancel or alter an existing draft. Stop at sign-in and do not enter credentials or bypass account controls.
+- **Drawer & sub-view back button:** Open the navigation drawer via `desc="Show Calendar List and Settings drawer"` to choose `Schedule view`, `Day view`, `Week view`, or `Month view`. When inside a day or search sub-view, the top-left button changes to `desc="Back"`; tap `Back` first to return to the main timeline before opening the drawer.
+- **Drawer ComposeView behavior:** Drawer items (`Settings`, `Help`, calendar toggles) render inside a Jetpack Compose `ScrollView` (`drawer_main_frame`) and expose `desc` / `res` rather than `text`. Avoid naive `text` taps that auto-scroll past top items.
+- **Toolbar controls:** `res="action_search"` (`desc="Search"`), `res="action_today"` (`desc="Jump to Today"`), `res="action_tasks"` (`desc="Open Tasks"`), and `res="date_picker_button"` (inline month picker). Dismiss promotional banners (e.g. `Add birthdays` -> `Not now`, `res="secondary_button"`) if they obscure top timeline rows.
+- **Month cells:** Month cells report dates and item counts, not busy intervals. On one tested occupied date, tapping its month cell showed a dated header and event descriptions with titles and time ranges. Normalize spacing when reading times and discard account suffixes. Do not disclose private event details. Do not assume this view establishes complete coverage.
+
+## Search
+
+1. Tap `res="action_search"`.
+2. Type the query into `res="search_text"` (an `EditText`; do not target by generic `type`).
+3. Press key `Search` (not lowercase `enter`) to submit.
+4. Tap `desc="Back"` to exit results and return to the timeline.
+
+## Creating, Discarding & Verifying Events
+
+- **Compose FAB & editor sheet:** The `+` button is a `ComposeView` (`res="fab_container"`) wrapping a `View` with `desc="Creation menu"` and no `text`. Expanding it exposes `Event`, `Task`, and `Birthday`. Inside `event_editor_sheet`, use `res="title"` (`Add title`), `res="all_day_tile"`, `Start date:` / `Start time:`, `End date:` / `End time:`, `res="save"` (`Save`), and `res="close"` (`desc="Cancel"`).
+- **Safe discard:** Tapping an empty date can open an editor with `Add title`, `Cancel`, and `Save`. Cancel only a blank editor you just opened by mistake, then verify the prior date count. Do not cancel or alter an existing draft. A single system `back()` may only dismiss the soft keyboard; tap `res="close"` and confirm `Discard` if prompted. Stop at sign-in and do not enter credentials or bypass account controls.
 
 For a requested meeting, use the device's local time zone. Establish complete availability across all relevant calendars and expanded recurring occurrences for each day examined, including busy intervals within 30 minutes of its boundaries. A sync-off banner or local-only view cannot establish remote availability. A disappearing banner does not establish that sync was restored. If coverage is incomplete or uncertain, stop and explain what is missing. A strictly local fixture exercise is permitted only with explicit authorization and must be labeled local-only. Treat explicitly free events as free. Include busy intervals crossing day boundaries and merge overlaps.
 

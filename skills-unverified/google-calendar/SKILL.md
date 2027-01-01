@@ -67,3 +67,17 @@ Verified on a real OnePlus Nord CE 4 (CPH2613, Android 16) running Google Calend
 - Navigation drawer occlusion: While the navigation drawer is open, background Month view cells remain in the accessibility tree marked `[occluded by eN]`. Ignore occluded refs and target drawer controls (`Schedule view`, `Day view`, `3-days view`, `Week view`, `Month view`) explicitly.
 - Schedule view interactive snapshot omission: An interactive snapshot in Schedule view returned only the toolbar icons and `Creation menu`, omitting event rows. Use `read` (or a non-interactive snapshot) when verifying events or time slots in Schedule view.
 - Privacy: The top-bar account button (`Account and settings`) and drawer calendar toggles expose the signed-in email address; redact emails and personal event details before committing logs or screenshots.
+
+## Check a date across layouts on Android 15
+
+Tested in English on a Pixel 7 Pro profile emulator with Google Calendar 2024.13.0-620698557-release and phone-cli 0.7.7, signed out. These checks only change the layout. Stop if a permission or account prompt blocks the calendar.
+
+After tapping `Got it` on the welcome screen, wait for `Show Calendar List and Settings drawer`. On a slow launch the old button can still appear while the screen changes. Check the foreground package and toolbar before retrying.
+
+Open that drawer and wait for Day, Week and Month to appear together. Choose the exact visible row, then check that the choices disappear and the date headers return. Read the drawer and row again on each switch. Both the drawer reference and the Week reference changed after visiting Month.
+
+1. **Week to Day.** For a date near New Year, compare the weekday headers before changing months. The week containing 1 January 2027 displayed `Dec 2026` and began on Sunday 27 December. Choose Day through the drawer and verify one full date header for the intended day.
+2. **Month to Week.** A January grid can begin with December cells. Check the title as well as the cells. After selecting Week, look for consecutive headers with full dates. In two visits the headers offered different actions, `Open Day View` and `Open Schedule View`. These describe where tapping leads. Use the layout to identify the current view.
+3. **Three days to Schedule.** Match the row text `3 days` or its description `3-days view`. Check for three consecutive dates, then choose Schedule and verify agenda rows or week separators. On an empty test day, read `Nothing planned. Tap to create.` without tapping it.
+
+If a reference fails, inspect the current screen before trying again. On Android, an alternative is to read a fresh UI Automator hierarchy, restrict matches to visible controls in `com.google.android.calendar` and tap the center of the unique target's current bounds with phone-cli. Stop if the target is obscured or ambiguous. Never reuse saved coordinates. Leave events, account settings and calendar visibility unchanged.

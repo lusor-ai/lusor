@@ -67,3 +67,23 @@ Verified on a real OnePlus Nord CE 4 (CPH2613, Android 16) running Google Calend
 - Navigation drawer occlusion: While the navigation drawer is open, background Month view cells remain in the accessibility tree marked `[occluded by eN]`. Ignore occluded refs and target drawer controls (`Schedule view`, `Day view`, `3-days view`, `Week view`, `Month view`) explicitly.
 - Schedule view interactive snapshot omission: An interactive snapshot in Schedule view returned only the toolbar icons and `Creation menu`, omitting event rows. Use `read` (or a non-interactive snapshot) when verifying events or time slots in Schedule view.
 - Privacy: The top-bar account button (`Account and settings`) and drawer calendar toggles expose the signed-in email address; redact emails and personal event details before committing logs or screenshots.
+
+## Day, cross-month Week and recurring drafts on Android 15
+
+Observed on an English ARM64 emulator with Calendar 2024.13.0-620698557-release. Use a fresh interactive snapshot after each action. Match unique, unoccluded labels in the foreground Calendar screen and pass the current ref and sequence to each tap. Stop at sign-in. Omit account rows and unrelated events from evidence.
+
+### Select a date from Day
+
+A single dated header offering Open Schedule View indicates Day. Tap the toolbar month, then the target month chip if visible. Check the year on the resulting grid before selecting the exact weekday and date. The month chip alone can select the first of the month. Verify the selected cell and the dated header agree. Allow the grid to settle before reading (try 1.6 seconds). When both month labels match, distinguish the toolbar view from the checked month button. For a Day check, collapse the grid with the month label and verify the header again. Jump to Today returns to the device date.
+
+### Check a week spanning two months
+
+From the selected Day with the grid closed, open Show Calendar List and Settings drawer. A read at 700 ms produced a stale Week ref here. Allow about 1.6 seconds, then resolve Week inside the drawer. On stale_ref stop the action chain, read again and resolve once. Verify both boundary dates in the same seven Open Day View headers, even if the toolbar names only one month. Tap the target dated header to return directly to Day. Verify Open Schedule View before jumping to Today.
+
+### Preview and discard a weekly event
+
+Only for a requested disposable draft, use Create new event or other calendar entries directly from the selected grid, then Event. Verify the start date and a blank title. A first-use Got it overlay may cover time fields. Dismiss it only after identifying the tip. Enter the requested title and reread immediately before editing times.
+
+Open Start time, check AM or PM and select the hour by its clock description. The dial changes to minutes. Check or select the minutes before OK. Recheck End time separately because changing the start preserved a one-hour duration here. For a 10:00 to 10:30 AM preview choose 10 on the end dial, then 30 minutes and OK. Choose Does not repeat → Every week. Verify the weekday from the dated draft summary together with both times, title and Every week. The recurrence label alone omits the weekday.
+
+Never save, invite or alter an existing event during a preview. For this disposable draft only, choose Cancel, then Discard if prompted. Verify the editor closed, the intended date remains selected and no new matching entry is visible. Stop on an ambiguous prompt or unexpected draft.

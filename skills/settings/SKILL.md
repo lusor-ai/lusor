@@ -18,6 +18,7 @@ bundle_id: com.apple.Preferences
 
 ## Android
 - On Samsung, see [Verify display options](references/samsung-display.md) for motion smoothness, screen mode, scheduling and timeout.
+- On stock Android or an emulator, read [Stock Android settings flows](references/android-stock-flows.md) before using Settings search, opening an app info page, checking permissions or notifications, or reading display, network, battery and device pages.
 - The main list on a stock or Pixel phone, top to bottom: Network & internet, Connected devices, Apps, Notifications, Battery, Storage, Sound & vibration, Display, Accessibility, Security & privacy, System, About phone. Samsung puts Wi-Fi and Bluetooth under Connections, and About phone near the bottom.
 - The search field is at the top of the main list ("Search settings"). Type the setting's name and open the matching result. Results show the path under each title.
 - Wi-Fi: Network & internet > Internet. Bluetooth: Connected devices > Connection preferences > Bluetooth. On Samsung, both are under Connections.

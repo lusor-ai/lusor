@@ -720,6 +720,29 @@ async function checkCloudApi(
   }
 }
 
+function formatMalformedConfigs(malformed: readonly MalformedClientConfig[]): string {
+  return malformed
+    .map((entry) => `${CLIENT_METADATA[entry.client].label} (${entry.path}): ${entry.reason}`)
+    .join(", ");
+}
+
+function withMalformedConfigs(
+  check: DoctorCheck,
+  malformed: readonly MalformedClientConfig[],
+): DoctorCheck {
+  if (malformed.length === 0) return check;
+  const count = malformed.length;
+  const noun = count === 1 ? "config could not be read" : "configs could not be read";
+  const malformedDetail = `${count} client ${noun}: ${formatMalformedConfigs(malformed)}`;
+  const paths = malformed.map((entry) => entry.path).join(", ");
+  const malformedFix = `Check, repair, or remove the client config file${count === 1 ? "" : "s"} (${paths}), then re-run lusor doctor.`;
+  return {
+    ...check,
+    detail: `${check.detail}. ${malformedDetail}`,
+    fix: check.fix ? `${check.fix} ${malformedFix}` : malformedFix,
+  };
+}
+
 async function checkMcpAuth(
   homeDir: string,
   cwd: string,
@@ -822,27 +845,29 @@ async function checkMcpAuth(
     malformedConfigs: inspection.malformed,
   };
 
+  const report = (check: DoctorCheck): DoctorCheck => withMalformedConfigs(check, inspection.malformed);
+
   if (serverReachable && mcpAuthenticated) {
     const authLabels = Array.from(new Set(authenticatedClients.map((entry) => CLIENT_METADATA[entry.client].label)));
-    return {
+    return report({
       id: "mcp_auth",
       label: "MCP server & clients",
       status: "ok",
       detail: `MCP server reachable at ${mcpOrigin}; authenticated via API key env var in ${authLabels.join(", ")}`,
       meta,
-    };
+    });
   }
 
   if (serverReachable && mcpConfigured) {
     if (misconfiguredClients.length > 0) {
-      return {
+      return report({
         id: "mcp_auth",
         label: "MCP server & clients",
         status: "warn",
         detail: `MCP server reachable at ${mcpOrigin} and configured in ${uniqueClients.join(", ")}, but token environment variable reference is invalid`,
         fix: `Configure an environment variable name (such as ${LUSOR_API_KEY_ENV}, not a literal secret) or re-run npx lusor-ai init.`,
         meta,
-      };
+      });
     }
     if (unsetEnvClients.length > 0) {
       const missingVars = Array.from(
@@ -850,65 +875,65 @@ async function checkMcpAuth(
       );
       const varLabel = missingVars.length > 0 ? missingVars.join(", ") : "the configured API key environment variable";
       const exportHint = missingVars.length > 0 ? missingVars.join(", ") : LUSOR_API_KEY_ENV;
-      return {
+      return report({
         id: "mcp_auth",
         label: "MCP server & clients",
         status: "warn",
         detail: `MCP server reachable and configured in ${uniqueClients.join(", ")}, but ${varLabel} is unset`,
         fix: `Export ${exportHint} or re-run npx lusor-ai init --auth oauth to switch to browser sign-in.`,
         meta,
-      };
+      });
     }
     if (oauthClients.length > 0) {
-      return {
+      return report({
         id: "mcp_auth",
         label: "MCP server & clients",
         status: "warn",
         detail: `MCP server reachable at ${mcpOrigin} and configured for OAuth in ${uniqueClients.join(", ")}; sign-in is completed inside the client and cannot be verified from the CLI`,
         fix: `Finish OAuth sign-in inside your AI client, or run npx lusor-ai init --auth api-key and export ${LUSOR_API_KEY_ENV} for CLI-verified credentials.`,
         meta,
-      };
+      });
     }
-    return {
+    return report({
       id: "mcp_auth",
       label: "MCP server & clients",
       status: "warn",
       detail: `MCP server reachable at ${mcpOrigin} and configured in ${uniqueClients.join(", ")}, but credentials could not be verified from the CLI`,
       fix: `Run npx lusor-ai init --auth api-key and export ${LUSOR_API_KEY_ENV} for CLI-verified credentials, or complete sign-in inside your AI client.`,
       meta,
-    };
+    });
   }
 
   if (serverReachable) {
-    return {
+    return report({
       id: "mcp_auth",
       label: "MCP server & clients",
       status: "warn",
       detail: `MCP server reachable at ${mcpOrigin}; no local AI clients configured for ${mcpUrl}`,
       fix: "Run npx lusor-ai init to configure Claude Code, Cursor, Codex, or Pi.",
       meta,
-    };
+    });
   }
 
   if (mcpConfigured) {
-    return {
+    return report({
       id: "mcp_auth",
       label: "MCP server & clients",
       status: "warn",
       detail: `Configured in ${uniqueClients.join(", ")}, but MCP discovery probe failed (${probeReason ?? "unreachable"})`,
       fix: `Check network access to ${mcpOrigin} and re-run lusor doctor.`,
       meta,
-    };
+    });
   }
 
-  return {
+  return report({
     id: "mcp_auth",
     label: "MCP server & clients",
     status: "warn",
     detail: `MCP discovery probe failed (${probeReason ?? "unreachable"}) and no local AI clients configured`,
     fix: `Check network access to ${mcpOrigin} and run npx lusor-ai init to configure your AI client.`,
     meta,
-  };
+  });
 }
 
 function buildSummary(ready: DoctorReady, cloudRequired: boolean, checks: readonly DoctorCheck[]): string {

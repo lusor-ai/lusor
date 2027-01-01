@@ -863,3 +863,77 @@ describe("runDoctor adb recovery", () => {
     expect(check?.fix?.match(/Reconnect the offline Android phone/g)?.length).toBe(1);
   });
 });
+
+describe("runDoctor malformed MCP config diagnostics", () => {
+  test("surfaces malformed client configs in detail and fix without echoing contents", async () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+    const badSnippet = "secret-broken-json-fixture";
+    const claudePath = join(home, ".claude.json");
+    const codexPath = join(cwd, ".codex", "config.toml");
+
+    writeFileSync(claudePath, `{ "token": "${badSnippet}"`);
+    mkdirSync(join(cwd, ".codex"), { recursive: true });
+    writeFileSync(codexPath, `[mcp_servers.lusor\nurl = "https://mcp.lusor.ai/mcp"`);
+
+    const report = await runDoctor({
+      homeDir: home,
+      cwd,
+      nodeVersion: "22.20.0",
+      env: {},
+      whichImpl: () => undefined,
+      execImpl: makeExec({}),
+      fetchImpl: mockFetch({
+        "http://127.0.0.1:8100/status": { status: 503, error: new Error("ECONNREFUSED") },
+        "https://mcp.lusor.ai/.well-known/oauth-protected-resource": { status: 200, body: {} },
+      }),
+    });
+
+    expect(JSON.stringify(report)).not.toContain(badSnippet);
+    const mcpCheck = report.checks.find((c) => c.id === "mcp_auth");
+    expect(mcpCheck?.status).toBe("warn");
+    expect(mcpCheck?.detail).toContain("2 client configs could not be read");
+    expect(mcpCheck?.detail).toContain(`Claude Code (${claudePath}): Malformed JSON config`);
+    expect(mcpCheck?.detail).toContain(`Codex (${codexPath}): Malformed TOML config`);
+    expect(mcpCheck?.fix).toContain("Check, repair, or remove the client config files");
+    expect(mcpCheck?.fix).toContain(claudePath);
+    expect(mcpCheck?.fix).toContain(codexPath);
+    expect(mcpCheck?.fix).toContain("re-run lusor doctor");
+  });
+
+  test("keeps mcp_auth ok when one client is authenticated while surfacing another client's malformed config", async () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+    const piPath = join(home, ".pi", "agent", "mcp.json");
+
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    writeFileSync(
+      join(home, ".codex", "config.toml"),
+      '[mcp_servers.lusor]\nurl = "https://mcp.lusor.ai/mcp"\nbearer_token_env_var = "LUSOR_API_KEY"\n',
+    );
+    mkdirSync(join(home, ".pi", "agent"), { recursive: true });
+    writeFileSync(piPath, "{ not valid json");
+
+    const report = await runDoctor({
+      homeDir: home,
+      cwd,
+      nodeVersion: "22.20.0",
+      env: { LUSOR_API_KEY: "lusor_env_secret_malformed_test" },
+      whichImpl: () => undefined,
+      execImpl: makeExec({}),
+      fetchImpl: mockFetch({
+        "http://127.0.0.1:8100/status": { status: 503, error: new Error("ECONNREFUSED") },
+        "https://api.lusor.ai/v1/devices": { status: 503, error: new Error("offline") },
+        "https://mcp.lusor.ai/.well-known/oauth-protected-resource": { status: 200, body: {} },
+      }),
+    });
+
+    const mcpCheck = report.checks.find((c) => c.id === "mcp_auth");
+    expect(mcpCheck?.status).toBe("ok");
+    expect(report.ready.mcp).toBe(true);
+    expect(mcpCheck?.detail).toContain("1 client config could not be read");
+    expect(mcpCheck?.detail).toContain(`Pi (${piPath}): Malformed JSON config`);
+    expect(mcpCheck?.fix).toContain(`Check, repair, or remove the client config file (${piPath})`);
+    expect(JSON.stringify(report)).not.toContain("lusor_env_secret_malformed_test");
+  });
+});

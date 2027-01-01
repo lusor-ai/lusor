@@ -1,7 +1,7 @@
 ---
 name: google-calendar
-description: Find a 60-minute meeting slot next workweek in Google Calendar for Android, or explain why availability cannot be verified.
-keywords: [calendar, availability, meeting, scheduling]
+description: Use Google Calendar on Android to verify availability, distinguish same-title events, inspect multi-day events, or check calendar visibility.
+keywords: [calendar, availability, meeting, scheduling, search, visibility, all-day]
 platform: android
 app_package: com.google.android.calendar
 author: towtu
@@ -20,6 +20,20 @@ Scan Monday through Friday chronologically. Reuse a current snapshot where safe.
 After approval, reread the same covered scope and its boundary intervals and check for an existing matching event. If availability changed, a duplicate exists, coverage is incomplete, or the result is ambiguous, stop and ask for a new decision. Use Android ACTION_INSERT to prefill the approved draft. Inspect its title, date, time, time zone and calendar before saving. Confirm `Does not repeat` and no guests. Stop if any field differs from the approved details. Save at most once. After a save, reread and verify the title, date, time and calendar, and confirm the matching event appears exactly once. If the save outcome is uncertain, inspect before any further action. Never blindly save again.
 
 Inspect each fresh screen before acting. Match one intended control uniquely and use its current ref and seq. Obtain a new snapshot after each action. Stop on unexpected dialogs, unknown screens, ambiguous controls, or errors. On stale_ref during safe navigation, read again and resolve the control once. Never retry Save.
+
+## Find the correct saved event
+
+Open Search from the main toolbar. Wait for the search field to appear, enter the title and submit. If the focused field ref becomes stale while the keyboard opens, reread and target the unique search field by its resource ID, `search_text`. When several results share a title, find the intended date header and open the event row in that group using its current ref. The search field can contain the same text as the result rows. Wait for the detail screen before verifying the title, date and distinguishing detail. Keep calendar account identifiers out of reports and evidence.
+
+## Check a calendar's visibility
+
+Get permission before changing calendar visibility. From a date with a known event, identify the event's calendar and keep that identity only in the current run. Open the Calendar List and Settings drawer. Match the calendar button under the corresponding account to the event's calendar. The row can be labeled with its account rather than Events, and its description can say checked or unchecked without a separate checkbox field. Exclude the Tasks row and stop if the calendar is ambiguous.
+
+Read the original state. If testing a temporary hide, turn the calendar off once and reread the drawer to verify unchecked. Close the drawer and confirm the target event disappears on the same date. Reopen the drawer, resolve the matching row again and restore its original state. Confirm checked and verify the event reappears on the same date. If a ref becomes stale, reread the matching row and retry once only if it still shows the pre-action state. If the state is unclear, stop and report it.
+
+## Verify a saved all-day span
+
+In Day view, read the full date header and open the all-day row. Its description can include the occurrence number and number of days. In event details, verify the title and displayed date range. Return to Day view and check the header again. Swipe horizontally across the middle of the day grid, away from the all-day row. Let the view settle and confirm the new date on each swipe. Stop if the date moves unexpectedly. Open the row on the last expected day and confirm that it shows the same event and range.
 
 ## Android 16 real-phone notes (OnePlus Nord CE 4)
 

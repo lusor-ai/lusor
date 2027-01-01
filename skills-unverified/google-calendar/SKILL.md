@@ -77,3 +77,14 @@ Observed on `sdk_gphone64_x86_64` with Google Calendar `2024.13.0-620698557-rele
 - For a weekly draft, tap `Does not repeat`, choose `Every week`, and verify that the editor shows `Every week`. Stop before `Save` unless the user has explicitly authorized saving. To clean up only a draft created for this exercise, tap the editor's `Cancel` button by a fresh ref, then `Discard` in the `Discard this event?` dialog. A text-label tap on `Cancel` returned `not_found` in the baseline. Never discard a pre-existing draft.
 - Use `Show Calendar List and Settings drawer` to select Schedule, Day, or Week. In Week view, a week spanning two months may show the preceding month in the collapsed header. For a nearby future date, swipe left one week at a time, verify the visible date headers, then tap the desired day header. This reached a future date when a screenshot of the expanded header picker was black. The header picker's day numbers were also absent from both `snapshot` and a raw Android UI dump in another run. If a usable screenshot is available, visual selection is another option; verify the resulting date in a fresh snapshot. Use `Jump to Today` to return.
 - After a screen transition, take a fresh snapshot before tapping an element ref. Two baseline attempts returned `stale_ref` after the screen changed. For safe navigation, refresh the snapshot and select the intended control again. In the drawer, the Week ref shifted repeatedly even after refresh; tapping its uniquely visible text label succeeded. Use a unique label when refs keep changing. Do not retry a save automatically.
+## iQOO Z7 Pro 5G real-phone notes (phone-cli 0.7.5, Android 15)
+
+Tested over USB with Google Calendar 2026.48.0-1037621101-release (Funtouch OS 15). Covers saving, editing, finding and deleting a test event.
+
+Before tapping Save, read the editor snapshot line starting `New event:`. It shows the title, start and end together. Confirm both dates and times. In one run, a saved event wrongly started on 31 December and ended on 1 January; the cause was not confirmed.
+
+To edit a saved event, open its day, tap the event, then Edit. Change the fields, check the `New event:` line again, then Save. Save or delete only with the user's approval.
+
+Search lists a multi-day event once per day, marked `(Day 1 of 2)` and `(Day 2 of 2)`. This helps catch a wrong end date. After deleting, search the title again to confirm it is gone.
+
+Numbered refs returned `stale_ref` on the month screen and in the editor. Use the fresh list to choose the control again. Use `tap --desc` for the `Clear search` button; `tap --text` returned `not_found` in 20 of 20 tries.

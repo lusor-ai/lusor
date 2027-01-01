@@ -1,45 +1,52 @@
 # Place info, Plus Codes, Share, dropped pins and turn-by-turn steps on Android
 
-Use this on Android when reading a place's full details or Plus Code, dismissing the Share sheet safely, inspecting a dropped pin or coordinate search, measuring straight-line distance, or reading turn-by-turn route steps without starting navigation. Checked on an Android 15 emulator with Google Maps `11.129.0103` (signed out) and `phone-cli` `0.7.6` (warm local daemon).
+Use this on Android when reading a place's details or Plus Code, dismissing the Share sheet, inspecting a dropped pin or coordinate search, measuring straight-line distance, or reading route steps without starting navigation. Checked on an Android 15 emulator with Google Maps `11.129.0103` (signed out) and `phone-cli` `0.7.7`.
 
-## Cold start and signed-out layout (`11.129.0103`)
+## Which snapshot to read
 
-- Cold launch can show a sign-in screen with `button "Sign in"` and a focused `button "SKIP"`. Tap `SKIP` to continue signed out.
-- The bottom bar on `11.129.0103` has five tabs (`Explore`, `Go`, `Saved`, `Contribute`, `Updates`), not three (`Explore`, `You`, `Contribute`). Match tabs by label.
-- On the first half-sheet place card, a coaching tooltip (`"To see the full map, swipe up on the search bar"`) can appear and legitimately cover `"See nearby attractions"`.
+- `snapshot -i` lists controls and leaves out most plain text. Use it to find what to tap.
+- Use a full `snapshot` to read the place title, rating, category, pin coordinates, measured distance, route totals and travel mode names.
+- On `phone-cli` `0.7.6` and older, a full `snapshot` also marks the visible title, rating and coordinates on a collapsed place card as `[occluded by eN]`. Update to `0.7.7` or newer, which fixes this.
+- Distances and times can contain non-breaking spaces (`U+00A0`, `U+202F`). Normalize them before matching text such as `0.6 mi` or `7:30 AM`.
 
-## Place half-sheet false occlusion and full details
+## Cold start, signed out
 
-- On collapsed half-sheet place cards (both named businesses and dropped pins), `phone-cli` `0.7.6` marks the visible title, rating, category, wheelchair icon, verified badge and coordinates as `[occluded by eN]`, where `eN` is the sibling `com.google.android.apps.maps:id/header` `android.view.View` (`clickable=false`, bounds overlapping the top of `business_place_card`).
-- Because `snapshot -i` drops occluded nodes, always run a full `snapshot` (or take a screenshot) to confirm the place title, rating, category and coordinates before expanding the sheet.
-- On the action button row, `Tickets` (business cards) and `Add label` (dropped-pin cards) can appear as unnamed `button` nodes in `snapshot -i`. Run full `snapshot` to read their child label nodes.
-- Phone numbers, floor info and the Plus Code are tucked under `button "See all place information"` in `OVERVIEW`. Tapping it switches to the `ABOUT` tab, where the Plus Code (for example `P2X7+9P New York`) and floor label (for example `Floor 1`) appear alongside the full description, address, status and website.
-- In `OVERVIEW`, a sponsored ticket ad block marked `"About this ad"` can sit directly above `"Better to book in advance"`. Skip sponsored cards when reading prices or booking links.
-- Normalize non-breaking spaces (`U+00A0` and narrow no-break space `U+202F`) when matching times (`7:30 AM`) or distances (`0.6 mi`, `500 ft`).
+- A sign-in screen can appear first. Tap `SKIP` to continue signed out.
+- The bottom bar can show five tabs (`Explore`, `Go`, `Saved`, `Contribute`, `Updates`). Match tabs by label.
 
-## Share sheet (read-only and safety)
+## Place details and Plus Code
 
-- Tapping `"Share <place>"` opens an in-app Google Maps share sheet (`app=com.google.android.apps.maps`), not the system share sheet.
-- The accessibility tree exposes `"Sharing as"` (blank when signed out), share app targets and `"Copy to clipboard"`, with no URL or address preview text in either `snapshot -i` or full `snapshot`.
-- Ask the user before tapping any share target or `"Copy to clipboard"`.
-- Dismiss with `"Close"`. Note that `snapshot -i` labels the outer wrapper `"Close"`, while full `snapshot` shows an inner `image "Close"`; target the current ref from the snapshot you just read. Closing returns directly to the same tab (`ABOUT`, `OVERVIEW`, etc.).
+1. Swipe the place sheet up until `"See all place information"` shows in `OVERVIEW`, then tap it. This opens the `ABOUT` tab.
+2. Read the address, floor, status, website and Plus Code there (for example `Floor 1` and `P2X7+9P New York`).
 
-## Dropped pins and coordinate lookups
+- `Tickets` on a business card and `Add label` on a dropped pin can be unnamed buttons in `snapshot -i`. Read their labels from a full `snapshot`.
+- A sponsored ticket card marked `"About this ad"` can sit above the other ticket prices. Skip it when reading prices.
 
-- Searching `lat, lon` (for example `40.7580, -73.9855`) opens a dropped-pin half-sheet showing DMS (`40°45'28.8"N 73°59'07.8"W`) and 6-decimal coordinates (`40.758000, -73.985500`). Both can be marked `[occluded by eN]` by `com.google.android.apps.maps:id/header` in `phone-cli` `0.7.6`.
-- Swipe the sheet upward to expose `"Measure distance"`, 7-decimal coordinates (`40.7580000, -73.9855000`), the Plus Code (`Q257+5QX New York`) and `"Add a missing place"`.
+## Share sheet
 
-## Measure distance quirks
+- `"Share <place>"` opens a sheet inside Google Maps. It shows share targets and `"Copy to clipboard"`, but no link or address text to read.
+- Ask the user before tapping a share target or `"Copy to clipboard"`.
+- Tap `"Close"` to dismiss it. You return to the tab you were on.
 
-- Tapping `"Measure distance"` opens the ruler tool with two nodes labeled `"Navigate up"` in the top app bar: the left arrow in `start_section` exits the tool, while the right `X` icon in `end_section` is also mislabeled `"Navigate up"`. Never match `"Navigate up"` by bare text; target the `start_section` button by ref (or verify with a screenshot).
-- Panning the map updates the live distance readout immediately (for example `0 ft` to `0.1 mi`, with `U+00A0` before the unit) even before tapping `"Add point"`. `snapshot -i` omits the distance text, so read it from full `snapshot` or a screenshot.
-- `"Add point"` appears twice: `text "Add point"` (label) and `view "Add point"` (the FAB inside `footer_fab_container`). Always re-snapshot after panning because `swipe` invalidates the previous snapshot refs.
+## Dropped pins and coordinates
 
-## Mode tabs, stuck loading and turn-by-turn Steps
+1. Search `lat, lon`, for example `40.7580, -73.9855`. A small sheet opens with the coordinates as its title.
+2. Tap that title to expand the sheet. A plain upward swipe moves the map and leaves the sheet closed.
+3. Read the decimal coordinates and Plus Code (for example `Q257+5QX New York`). `"Measure distance"` is on the same sheet.
 
-- In `snapshot -i`, unselected mode tabs drop their mode name and show only the duration (so `Driving mode: 6 min`, `Ride service: 6 min` and `Bicycling mode: 6 min` all read `view "6 min"`). Always read `directions_mode_tabs` from a full `snapshot` before switching modes.
-- Switching from a `travelmode=` deep link (such as `travelmode=walking`) to another mode tab (such as `Driving`) can update the tab duration (`5 min`) while leaving the bottom sheet stuck on `"Finding best route..."` with skeleton placeholders. If `"Finding best route..."` persists past a few seconds, reopen the directions link directly with the target `travelmode=` parameter (for example `travelmode=driving`).
-- After a route loads, `com.google.android.apps.maps:id/scalebar_widget` can auto-hide and shift element refs, causing `stale_ref` when tapping `Steps`. Wait roughly 3.5 seconds after opening a directions link so the map settles (or re-read the fresh snapshot returned by `stale_ref`) and pass the current `seq` with the ref for `button "Steps"` inside `trip_details_footer_layout`.
-- The route summary sheet also contains an occluded duplicate `text "Steps"` behind `button "Preview walking navigation"` (or `"Preview driving navigation"`). Tap `button "Steps"` in the footer, never bare `"Steps"`.
-- Full `snapshot` is required to read route totals (`15 min`, `(0.6 mi)`, `Mostly flat`, `via E 42nd St and 5th Ave`), `Traffic predictions` and every turn-by-turn instruction row inside `details_cardlist`. `snapshot -i` omits all of them.
-- On the Steps sheet, the footer button switches from `"Steps"` to `"Show map"`. Never tap `"Preview"` or `"Start"` unless the user explicitly asks to start navigation or step through preview mode.
+## Measure distance
+
+- Panning the map updates the distance straight away, before you tap `"Add point"`. The first reading may not be zero.
+- Take a new snapshot after every pan. The old refs return `stale_ref`.
+- Two buttons are named `"Navigate up"`. Use the one inside `start_section` to leave the tool and return to the pin.
+
+## Route steps
+
+1. Open a directions link with the `travelmode=` you need.
+2. Wait about 3.5 seconds after the route loads, then take a new snapshot. The screen keeps changing after `"Steps"` first appears, so tapping straight away can return `stale_ref`. If that happens, pick the ref again from the snapshot in the error.
+3. Tap `button "Steps"`. Ignore the covered `text "Steps"` elsewhere on the sheet.
+4. Read the steps, total time and distance from a full `snapshot`. The steps are open when the footer button reads `"Show map"`.
+
+- In `snapshot -i`, unselected travel modes show only a time, so Driving, Ride service and Bicycling can all read `6 min`. Read the mode names from a full `snapshot` before switching.
+- After you switch modes, `"Finding best route..."` can show for a second or two. Take another snapshot before reading the route. If it stays, reopen the link with the right `travelmode=`.
+- Never tap `"Preview"` or `"Start"` unless the user asks for it.

@@ -20,6 +20,7 @@ bundle_id: com.amazon.Amazon
 ## Detailed Android reference
 - For a tested step by step walkthrough of delivery location, search, filters, product pages and cart on Android, read `references/android-search-filters-cart.md`.
 - It covers the auto-rotating Home feed that causes stale refs and failed accessibility dumps, price presets that differ by delivery location, the add-on sheet that can appear after Add to cart, and safe swipe positions that avoid the fixed Add to Cart bar.
+- For the Amazon India app (`in.amazon.mShop.android.shopping`), read `references/android-india-filters-options.md`. It covers a results button hidden under the navigation bar, sorting, color and size options, and reviews.
 
 ## Search Flow
 1. Tap the search bar at the top of the home screen (resource_id: `com.amazon.mShop.android.shopping:id/chrome_search_hint_view`) with `tap`.

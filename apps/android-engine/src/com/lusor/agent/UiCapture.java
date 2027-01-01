@@ -158,7 +158,7 @@ final class UiCapture {
 
         List<ImeWindow> imes = new ArrayList<>();
         List<AccessibilityNodeInfo> overlays = new ArrayList<>();
-        Walker walker;
+        Walker walker = null;
         long overlayRootsMs;
         long mergeFrom;
         String rootPkg = null;
@@ -186,6 +186,7 @@ final class UiCapture {
                 }
             }
         } finally {
+            if (walker != null) walker.releaseVisited();
             for (AccessibilityNodeInfo extra : overlays) {
                 if (extra != null) {
                     try { extra.recycle(); } catch (Throwable ignored) {}
@@ -479,7 +480,26 @@ final class UiCapture {
         private final Opts opts;
         private final int[] displaySize;
         private final JSONArray nodes = new JSONArray();
-        private final HashSet<Integer> visited = new HashSet<>();
+        // Distinct virtual children (including hidden pages) can share a hash.
+        // HashSet also checks node equality, preserving cycle detection.
+        private final HashSet<AccessibilityNodeInfo> visited = new HashSet<>();
+
+        private boolean firstVisit(AccessibilityNodeInfo node) {
+            if (android.os.Build.VERSION.SDK_INT >= 33) return visited.add(node);
+            // Earlier Android versions pool nodes. The caller recycles each
+            // child after visiting it, so retain an independent key.
+            if (visited.contains(node)) return false;
+            return visited.add(AccessibilityNodeInfo.obtain(node));
+        }
+
+        void releaseVisited() {
+            if (android.os.Build.VERSION.SDK_INT < 33) {
+                for (AccessibilityNodeInfo key : visited) {
+                    try { key.recycle(); } catch (Throwable ignored) {}
+                }
+            }
+            visited.clear();
+        }
         private int nextId = 0;
         int screenWidth = 0;
         int screenHeight = 0;
@@ -560,7 +580,7 @@ final class UiCapture {
 
         private void visit(AccessibilityNodeInfo node, int depth, boolean parentEmitted) {
             if (node == null) return;
-            if (!visited.add(node.hashCode())) return;
+            if (!firstVisit(node)) return;
 
             Integer cap = opts.maxDepth;
             if (cap != null && depth > cap) return;

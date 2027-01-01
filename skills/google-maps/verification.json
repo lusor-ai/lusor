@@ -53,6 +53,15 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "26.49.0"
+    },
+    {
+      "date": "2026-12-30",
+      "result": "pass",
+      "task": "Compare Wednesday venue and Takeout hours at Dishoom Covent Garden, check the gap between Lunch and Dinner, distinguish the previous day's overnight interval from Friday's opening, and compare the New Year's Day caveats with The British Museum. Check the visible schedules against the Android tree.",
+      "platform": "android",
+      "device": "OnePlus 7T",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
     }
   ]
 }

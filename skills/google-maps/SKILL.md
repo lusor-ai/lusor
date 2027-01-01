@@ -53,4 +53,6 @@ bundle_id: com.google.Maps
 - [references/android-directions.md](references/android-directions.md): directions on Android, with route links, saved route options, transit times and stops.
 
 ## Before reporting
+For a timed visit, pickup or meal on Android, [check the service hours](references/android-service-hours.md). The place can be open while the requested service is closed.
+
 Report the place name with each value you read: rating, review count, category, status and hours as the screen shows them.

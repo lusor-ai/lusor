@@ -56,7 +56,6 @@ bundle_id: com.airbnb.app
 ## Do not book unless explicitly asked
 - When the task asks you to book a listing for given dates, book it: tap Reserve or Request to book and complete the payment confirmation.
 - Otherwise never tap Reserve, Request to book or a payment button, and never start a booking.
-- The one exception is a task that asks only what Reserve shows. Tap Reserve once, read the screen, leave the payment options and Next alone, and go back. On Android, signed out, Reserve opens Review and continue (Step 1 of 3) with the total including taxes and a Details link.
 - A booking prompt the task did not ask for stops the run, and you ask the person.
 
 ## Interruptions

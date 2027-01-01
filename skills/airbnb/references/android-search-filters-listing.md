@@ -204,15 +204,17 @@ so tap with a ref from the latest one.
 
 ## Reserve screen
 
-- Tap Reserve only when the task asks. Signed out, it opens "Review and
-  continue" (Step 1 of 3): the dates, the guests, "Total price $X including
-  taxes", a "Details" link, the refund deadline and "Choose when to pay" with
-  the pay now option already selected.
+- Reserve starts the booking flow. Never tap it unless the task explicitly
+  asks to book and the person has confirmed.
+- Signed out, it opened "Review and continue" (Step 1 of 3): the dates, the
+  guests, "Total price $X including taxes", a "Details" link, the refund
+  deadline and "Choose when to pay" with the pay now option already selected.
 - "Details" opens the price details with taxes: the nights times the rate,
   any discounts, "Taxes" and "Total USD".
-- Read, then leave. Don't change the payment options and don't tap Next.
-  Close the details with `phone_tap({desc: "Close"})` and press Back to return
-  to the listing. Back again returns to the results with the filters kept.
+- To leave without booking, close the details with
+  `phone_tap({desc: "Close"})` and press Back to return to the listing. Don't
+  change the payment options or tap Next on the way. Back again returns to
+  the results with the filters kept.
 
 ## Experiences
 
@@ -253,8 +255,9 @@ so tap with a ref from the latest one.
 - Never tap "Save to wishlist" or a heart unless the task asks.
 - Never sign in or create an account unless the task gives the details and
   asks for it. Close login pages with `phone_tap({desc: "Close"})`.
-- On the Reserve screen, never choose a payment option, tap Next or enter
-  payment details unless the task asks to book and the person confirmed.
+- Never tap Reserve or Request to book, and on the Reserve screen never
+  choose a payment option, tap Next or enter payment details, unless the task
+  explicitly asks to book and the person confirmed.
 - Don't grant notification or location access for a search by place.
 
 ## phone-cli notes

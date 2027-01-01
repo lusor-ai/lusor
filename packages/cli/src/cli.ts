@@ -440,26 +440,51 @@ async function readBeforeDeadline<T>(
   }
 }
 
+/** The id of a task the API accepted. Without it the task cannot be read, and reading `/undefined` would look like a refusal. */
+function startedId(command: string, started: { id?: unknown } | null | undefined): string {
+  const id = started?.id;
+  if (typeof id !== "string" || !id.trim()) {
+    throw new LusorError({ message: `${command}_failed: the ${command} started but its id did not come back; do not start it again` });
+  }
+  return id;
+}
+
+/**
+ * One status read of a task that already started. A failure here is a failed
+ * run that names the task, never a refusal: the task keeps running on the phone.
+ */
+async function readStarted<T>(command: string, path: string, id: string, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    const reason = error instanceof LusorError ? apiFailure(error).error : error instanceof Error ? error.message : String(error);
+    throw new LusorError({
+      message: `${command}_failed: ${command} ${id} started, but reading its status failed (${reason}); read it with GET ${path}/${encodeURIComponent(id)} instead of starting it again`,
+    });
+  }
+}
+
 async function watchCloudAgent(
   lusor: LusorClient,
   request: Lusor.AgentTaskInput,
-  onLiveView: (url: string | undefined) => void,
+  onLiveView?: (url: string | undefined) => void,
 ): Promise<Lusor.AgentTaskStatus> {
   const started = await lusor.startAgent(request);
-  onLiveView(started.liveViewUrl);
+  const id = startedId("run", started);
+  onLiveView?.(started.liveViewUrl);
   const deadlineMs = Date.now() + AGENT_WAIT_TIMEOUT_SECONDS * 1000;
   let lastStatus: string | undefined;
   const timedOut = () =>
     new LusorTimeoutError(
-      `Stopped waiting for task ${started.id} after ${AGENT_WAIT_TIMEOUT_SECONDS}s` +
+      `Stopped waiting for task ${id} after ${AGENT_WAIT_TIMEOUT_SECONDS}s` +
         (lastStatus === undefined ? "" : ` (last status: ${lastStatus})`) +
-        `. The task keeps running on the phone; read it with getAgentStatus(${JSON.stringify(started.id)}).`,
+        `. The task keeps running on the phone; read it with getAgentStatus(${JSON.stringify(id)}).`,
     );
   for (;;) {
     const status = await readBeforeDeadline(deadlineMs, timedOut, (abortSignal) =>
-      lusor.getAgentStatus(started.id, { abortSignal }),
+      readStarted("run", "/v1/agent", id, () => lusor.getAgentStatus(id, { abortSignal })),
     );
-    onLiveView(status.liveViewUrl);
+    onLiveView?.(status.liveViewUrl);
     if (AGENT_TERMINAL_STATUSES.has(status.status)) return status;
     lastStatus = status.status;
     if (Date.now() + SEARCH_POLL_MS > deadlineMs) throw timedOut();
@@ -471,24 +496,25 @@ async function watchCloudScrape(
   lusor: LusorClient,
   url: string,
   request: Omit<Lusor.ScrapeTaskInput, "url">,
-  onLiveView: (url: string | undefined) => void,
+  onLiveView?: (url: string | undefined) => void,
 ): Promise<Record<string, unknown>> {
   const started = await lusor.startScrape({ ...request, url });
-  onLiveView(started.liveViewUrl);
+  const id = startedId("scrape", started);
+  onLiveView?.(started.liveViewUrl);
   const deadlineMs = Date.now() + SCRAPE_WAIT_TIMEOUT_SECONDS * 1000;
   let lastStatus: string | undefined;
   const timedOut = () =>
     new LusorTimeoutError(
-      `Scrape ${started.id} is still ${lastStatus ?? "processing"} after ${SCRAPE_WAIT_TIMEOUT_SECONDS}s; read it with getScrapeStatus(${JSON.stringify(started.id)}).`,
+      `Scrape ${id} is still ${lastStatus ?? "processing"} after ${SCRAPE_WAIT_TIMEOUT_SECONDS}s; read it with getScrapeStatus(${JSON.stringify(id)}).`,
     );
   for (;;) {
     const status = await readBeforeDeadline(deadlineMs, timedOut, (abortSignal) =>
-      lusor.getScrapeStatus(started.id, { abortSignal }),
+      readStarted("scrape", "/v1/scrape", id, () => lusor.getScrapeStatus(id, { abortSignal })),
     );
-    onLiveView(status.liveViewUrl);
+    onLiveView?.(status.liveViewUrl);
     if (status.status === "completed") {
       if (!status.metadata || !("scrapeId" in status.metadata)) {
-        throw new LusorError({ message: `Scrape ${started.id} completed without a document.` });
+        throw new LusorError({ message: `Scrape ${id} completed without a document.` });
       }
       return {
         ...(status.markdown !== undefined ? { markdown: status.markdown } : {}),
@@ -500,7 +526,7 @@ async function watchCloudScrape(
     }
     if (status.status === "failed" || status.status === "cancelled") {
       throw new LusorError({
-        message: status.error ?? `Scrape ${started.id} ended ${status.status}; read it with getScrapeStatus(${JSON.stringify(started.id)}).`,
+        message: status.error ?? `Scrape ${id} ended ${status.status}; read it with getScrapeStatus(${JSON.stringify(id)}).`,
       });
     }
     lastStatus = status.status;
@@ -513,21 +539,22 @@ async function watchCloudCrawl(
   lusor: LusorClient,
   url: string,
   request: Omit<Lusor.CrawlTaskInput, "url">,
-  onLiveView: (url: string | undefined) => void,
+  onLiveView?: (url: string | undefined) => void,
 ): Promise<Lusor.CrawlTaskStatus> {
   const started = await lusor.startCrawl(url, request);
-  onLiveView(started.liveViewUrl);
+  const id = startedId("crawl", started);
+  onLiveView?.(started.liveViewUrl);
   const deadlineMs = Date.now() + CRAWL_WAIT_TIMEOUT_SECONDS * 1000;
   let lastStatus: string | undefined;
   const timedOut = () =>
     new LusorTimeoutError(
-      `Crawl ${started.id} is still ${lastStatus ?? "processing"} after ${CRAWL_WAIT_TIMEOUT_SECONDS}s; read it with getCrawlStatus(${JSON.stringify(started.id)}).`,
+      `Crawl ${id} is still ${lastStatus ?? "processing"} after ${CRAWL_WAIT_TIMEOUT_SECONDS}s; read it with getCrawlStatus(${JSON.stringify(id)}).`,
     );
   for (;;) {
     const status = await readBeforeDeadline(deadlineMs, timedOut, (abortSignal) =>
-      lusor.getCrawlStatus(started.id, { abortSignal }),
+      readStarted("crawl", "/v1/crawl", id, () => lusor.getCrawlStatus(id, { abortSignal })),
     );
-    onLiveView(status.liveViewUrl);
+    onLiveView?.(status.liveViewUrl);
     if (CRAWL_TERMINAL_STATUSES.has(status.status)) return status;
     lastStatus = status.status;
     if (Date.now() + CRAWL_POLL_MS > deadlineMs) throw timedOut();
@@ -680,10 +707,7 @@ async function cloudCall(command: CloudCommand, positionals: string[], values: V
       if (!prompt) throw new Refusal("bad_request", 'run needs a task, for example lusor run "Turn on Wi-Fi" --cloud');
       const watch = switches.has("watch");
       return async (lusor) => {
-        const onLiveView = createLiveViewWatcher(watch);
-        const task = onLiveView
-          ? await watchCloudAgent(lusor, { prompt, ...device }, onLiveView)
-          : await lusor.agent({ prompt, ...device });
+        const task = await watchCloudAgent(lusor, { prompt, ...device }, createLiveViewWatcher(watch));
         return { body: task, completed: task.status === "completed" };
       };
     }
@@ -696,15 +720,10 @@ async function cloudCall(command: CloudCommand, positionals: string[], values: V
         maxScreens: wholeNumber(values["max-screens"], "max-screens"),
       };
       const watch = switches.has("watch");
-      return async (lusor) => {
-        const onLiveView = createLiveViewWatcher(watch);
-        return {
-          body: onLiveView
-            ? await watchCloudScrape(lusor, url, request, onLiveView)
-            : await lusor.scrape(url, request),
-          completed: true,
-        };
-      };
+      return async (lusor) => ({
+        body: await watchCloudScrape(lusor, url, request, createLiveViewWatcher(watch)),
+        completed: true,
+      });
     }
     case "crawl": {
       const url = oneAddress(positionals, command);
@@ -718,10 +737,7 @@ async function cloudCall(command: CloudCommand, positionals: string[], values: V
       };
       const watch = switches.has("watch");
       return async (lusor) => {
-        const onLiveView = createLiveViewWatcher(watch);
-        const crawl = onLiveView
-          ? await watchCloudCrawl(lusor, url, request, onLiveView)
-          : await lusor.crawl(url, request);
+        const crawl = await watchCloudCrawl(lusor, url, request, createLiveViewWatcher(watch));
         return { body: crawl, completed: crawl.status === "completed" };
       };
     }

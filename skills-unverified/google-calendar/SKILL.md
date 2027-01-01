@@ -77,3 +77,42 @@ Observed on `sdk_gphone64_x86_64` with Google Calendar `2024.13.0-620698557-rele
 - For a weekly draft, tap `Does not repeat`, choose `Every week`, and verify that the editor shows `Every week`. Stop before `Save` unless the user has explicitly authorized saving. To clean up only a draft created for this exercise, tap the editor's `Cancel` button by a fresh ref, then `Discard` in the `Discard this event?` dialog. A text-label tap on `Cancel` returned `not_found` in the baseline. Never discard a pre-existing draft.
 - Use `Show Calendar List and Settings drawer` to select Schedule, Day, or Week. In Week view, a week spanning two months may show the preceding month in the collapsed header. For a nearby future date, swipe left one week at a time, verify the visible date headers, then tap the desired day header. This reached a future date when a screenshot of the expanded header picker was black. The header picker's day numbers were also absent from both `snapshot` and a raw Android UI dump in another run. If a usable screenshot is available, visual selection is another option; verify the resulting date in a fresh snapshot. Use `Jump to Today` to return.
 - After a screen transition, take a fresh snapshot before tapping an element ref. Two baseline attempts returned `stale_ref` after the screen changed. For safe navigation, refresh the snapshot and select the intended control again. In the drawer, the Week ref shifted repeatedly even after refresh; tapping its uniquely visible text label succeeded. Use a unique label when refs keep changing. Do not retry a save automatically.
+## iQOO Z7 Pro 5G real-phone notes
+Tested on a physical iQOO Z7 Pro 5G connected over USB, running Android 15 (Funtouch OS 15), Google Calendar version 2026.48.0-1037621101-release, and phone-cli 0.7.5.
+
+These notes cover creating, editing, searching for, and deleting a test event.
+
+Event creation and date verification
+
+Before saving an event, inspect the editor snapshot line beginning with New event:. It displays the event title, start date, and end date together. Verify both dates and times before saving.
+
+During testing, one saved event unexpectedly started on 31 December and ended on 1 January. The underlying cause could not be confirmed, so the event summary should be checked before every save.
+
+Editing an existing event
+
+To edit a saved event:
+1. Open the relevant calendar day.
+2. Select the event.
+3. Open Edit.
+4. Modify the required fields.
+5. Recheck the New event: summary to verify the updated details.
+6. Save only after confirming the changes.
+Saving or deleting events must only be performed with explicit user approval.
+
+Multi-day event verification
+
+Calendar search displays a multi-day event separately for each day, using indicators such as (Day 1 of 2) and (Day 2 of 2).
+
+This provides an additional way to detect an unintended end date. After deleting an event, search for its title again to independently verify that it has been removed.
+
+Element reference reliability
+
+Numbered element references returned stale_ref errors on the Month screen and inside the event editor.
+
+After screen transitions, take a fresh snapshot and re-identify the required element rather than reusing an outdated reference. If references continue changing, identify the control using its unique visible text.
+
+Clear search interaction
+
+The Clear search control was successfully identified using its accessibility description. Text-based matching consistently returned not_found across all 20 attempts.
+
+Use the control's accessibility description to identify it rather than relying on its visible text.

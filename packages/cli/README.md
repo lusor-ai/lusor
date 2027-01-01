@@ -215,7 +215,7 @@ npx lusor-ai doctor --wda-url http://127.0.0.1:8100 --model openai/gpt-4o-mini
 - `ffmpeg` availability for `--formats video` and iPhone `--record`
 - Model provider API key presence for the configured model (and local video reader and transcriber keys) without printing key values
 - Read-only Lusor Cloud `LUSOR_API_KEY` check against `GET /v1/devices`
-- Lusor MCP server reachability and configured AI clients
+- Lusor MCP server reachability and configured AI clients, including a server that `claude mcp add` saved for the current project only
 
 Run `lusor init` to configure Lusor's remote MCP server (`https://mcp.lusor.ai/mcp`) in Claude Code, Cursor, Codex, and Pi:
 

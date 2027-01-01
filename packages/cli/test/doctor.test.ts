@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DoctorRefusal, runDoctor, runDoctorCommand, type ExecFn } from "../src/doctor.js";
@@ -1087,5 +1087,88 @@ describe("runDoctor summary local readiness", () => {
     expect(report.summary).toBe(
       "Not ready: MCP is configured, but sign-in is completed inside your AI client (or export LUSOR_API_KEY for API-key auth); for local runs set a model key.",
     );
+  });
+});
+
+describe("runDoctor with a server added by claude mcp add", () => {
+  // `claude mcp add` without --scope writes ~/.claude.json like this (captured from Claude Code 2.1.354).
+  const added = { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } };
+
+  async function inspect(cwd: string, projects: Record<string, unknown>) {
+    const home = makeTempDir();
+    writeFileSync(join(home, ".claude.json"), JSON.stringify({ projects }));
+    const report = await runDoctor({
+      homeDir: home,
+      cwd,
+      nodeVersion: "22.20.0",
+      env: {},
+      whichImpl: () => undefined,
+      execImpl: makeExec({}),
+      fetchImpl: mockFetch({
+        "http://127.0.0.1:8100/status": { status: 503, error: new Error("ECONNREFUSED") },
+        "https://mcp.lusor.ai/.well-known/oauth-protected-resource": { status: 200, body: {} },
+      }),
+    });
+    const check = report.checks.find((c) => c.id === "mcp_auth");
+    return { report, check, configured: check?.meta?.configuredClients as Array<Record<string, unknown>> };
+  }
+
+  function makeDir(...path: string[]): string {
+    const dir = join(...path);
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  test("finds it from the project's directory and does not suggest lusor init", async () => {
+    const project = realpathSync(makeTempDir());
+    const { report, check, configured } = await inspect(project, { [project]: { mcpServers: added } });
+
+    expect(report.ready.mcpConfigured).toBe(true);
+    expect(configured).toHaveLength(1);
+    expect(configured[0]).toMatchObject({ client: "claude-code", scope: "local", serverName: "lusor", authMode: "oauth" });
+    expect(check?.detail).toContain("configured for OAuth in Claude Code");
+    expect(check?.fix).toContain("Finish OAuth sign-in");
+  });
+
+  test("finds it from a subdirectory, a symlink and a linked worktree of the repository", async () => {
+    const base = realpathSync(makeTempDir());
+    const repo = makeDir(base, "repo");
+    const gitDir = makeDir(repo, ".git", "worktrees", "feature");
+    writeFileSync(join(gitDir, "commondir"), "../..\n");
+    const worktree = makeDir(base, "feature");
+    writeFileSync(join(worktree, ".git"), `gitdir: ${gitDir}\n`);
+
+    const link = join(base, "link");
+    symlinkSync(repo, link);
+
+    for (const cwd of [makeDir(repo, "src", "deep"), link, worktree, makeDir(worktree, "src")]) {
+      const { configured } = await inspect(cwd, { [repo]: { mcpServers: added } });
+      expect(configured.map((entry) => entry.scope)).toEqual(["local"]);
+    }
+  });
+
+  test("leaves out servers of other projects, as Claude Code does", async () => {
+    const base = realpathSync(makeTempDir());
+    const repo = makeDir(base, "repo");
+    makeDir(repo, ".git", "modules", "lib");
+    const submodule = makeDir(repo, "lib");
+    writeFileSync(join(submodule, ".git"), "gitdir: ../.git/modules/lib\n");
+    const plainChild = makeDir(base, "plain", "child");
+
+    for (const [cwd, other] of [[submodule, repo], [plainChild, join(base, "plain")], [repo, base]] as const) {
+      const { report, configured } = await inspect(cwd, { [other]: { mcpServers: added } });
+      expect(configured).toEqual([]);
+      expect(report.ready.mcpConfigured).toBe(false);
+    }
+  });
+
+  test("never echoes a literal key saved by --header", async () => {
+    const project = realpathSync(makeTempDir());
+    const literalToken = "lusor_literal_token_never_echo_me";
+    const { report, configured } = await inspect(project, {
+      [project]: { mcpServers: { lusor: { ...added.lusor, headers: { Authorization: `Bearer ${literalToken}` } } } },
+    });
+    expect(configured[0]).toMatchObject({ scope: "local", authMode: "api-key", validEnvRef: false });
+    expect(JSON.stringify(report)).not.toContain(literalToken);
   });
 });

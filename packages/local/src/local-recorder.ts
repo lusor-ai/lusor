@@ -380,6 +380,7 @@ function startScreenRecord(options: LocalRecordingOptions, serial: string, onEar
   const finished = (failure: string | undefined) => {
     if (exited) return;
     exited = true;
+    process.off("exit", onProcessExit);
     pidSeen();
     exitSeen();
     if (stopping || failure === undefined) return;
@@ -387,7 +388,14 @@ function startScreenRecord(options: LocalRecordingOptions, serial: string, onEar
     onEarlyExit();
   };
 
-  const child = spawn(adbPath, ["-s", serial, "shell", "sh", "-c", script, "_", remotePath], { stdio: ["ignore", "pipe", "pipe"] });
+  // A terminal sends Ctrl-C to its whole foreground group. In a group of its own, adb stays connected until the phone
+  // has written the MP4 index. On Windows `detached` would open a console window instead.
+  const child = spawn(adbPath, ["-s", serial, "shell", "sh", "-c", script, "_", remotePath], {
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: process.platform !== "win32",
+  });
+  const onProcessExit = () => void child.kill();
+  process.once("exit", onProcessExit);
   let stdout = "";
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
     if (stdout.includes("\n")) return;

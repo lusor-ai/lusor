@@ -125,7 +125,8 @@ skills lists and installs Lusor core skills, app skills, and Kits in one languag
 or --lang ko) so your agent never loads two copies of the same skill.
 
 Every command prints JSON. A failure's "error" reads "<code>: <detail>".
-Exit codes: 0 completed, 1 the run failed, 2 the request was refused before anything ran.
+Exit codes: 0 completed, 1 the run failed, 2 the request was refused before anything ran. A local run stopped by
+Ctrl-C (130) or SIGTERM (143) saves its recording and steps first; a second Ctrl-C quits at once.
 `;
 
 const FLAGS = {

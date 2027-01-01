@@ -19,6 +19,7 @@ import { isVideoFormat, parseAddress, SCRAPE_MAX_SCREENS_LIMIT, type ScrapeForma
 import { codedFailure } from "./task-error.js";
 import { resolveSkillLanguage, type SkillLanguage } from "./skill-paths.js";
 import type { RunConfig } from "./types.js";
+import { trapStopSignals } from "./stop-signals.js";
 import type { ReadMode } from "@lusor/local/read-gate";
 
 const DEFAULT_WDA_URL = "http://127.0.0.1:8100";
@@ -54,7 +55,8 @@ when a WebDriverAgent runner answers at LUSOR_WDA_URL, or at ${DEFAULT_WDA_URL} 
 It prints [] when it finds none. devices --wda-url <url> asks that address only. When adb cannot
 run and no iPhone answers, devices prints an error object and exits 2. run, scrape and crawl each
 print one JSON object. A failure's "error" reads "<code>: <detail>".
-Exit codes: 0 completed, 1 the run failed, 2 the request was refused before anything ran.
+Exit codes: 0 completed, 1 the run failed, 2 the request was refused before anything ran, 130 stopped by Ctrl-C
+(SIGINT), 143 stopped by SIGTERM. A stopped run saves its recording and steps first; a second Ctrl-C quits at once.
 --device may be left out when exactly one phone is found. It takes an adb serial, or the address
 of an iPhone's WebDriverAgent runner. --wda-url <url> drives the iPhone whose runner answers at
 that address, for example ${DEFAULT_WDA_URL} after iproxy 8100 8100 forwards the port of an
@@ -714,7 +716,7 @@ async function artifactsOf(p: Parsed): Promise<string> {
 export async function runOn(
   target: Target,
   artifactDir: string,
-  run: { task: string; request: Partial<RunConfig>; record: boolean; humanize?: boolean; sessionId?: string; maxSecondsPerVideo?: number },
+  run: { task: string; request: Partial<RunConfig>; record: boolean; humanize?: boolean; sessionId?: string; maxSecondsPerVideo?: number; signal?: AbortSignal },
   driverOverride?: DeviceDriver,
 ): Promise<LocalRunOutcome> {
   const { runLocal } = await import("./run-local.js");
@@ -800,15 +802,21 @@ async function run(parsed: Parsed, local: LocalRequest): Promise<number> {
   }
   const request = requestFor(target.platform);
   const artifactDir = await artifactsOf(parsed);
-  const outcome = await runOn(target, artifactDir, {
-    task: local.task,
-    request,
-    record: parsed.flags.record === true,
-    humanize,
-  });
-  const { body, ok } = apiShape(local.kind, outcome, artifactDir);
-  print(body);
-  return ok ? 0 : 1;
+  const stop = trapStopSignals();
+  try {
+    const outcome = await runOn(target, artifactDir, {
+      task: local.task,
+      request,
+      record: parsed.flags.record === true,
+      humanize,
+      signal: stop.signal,
+    });
+    const { body, ok } = apiShape(local.kind, outcome, artifactDir);
+    print(body);
+    return ok ? 0 : stop.exitCode() ?? 1;
+  } finally {
+    stop.release();
+  }
 }
 
 const INTERACT_ID = /^local-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -1525,14 +1533,20 @@ async function interact(p: Parsed): Promise<number> {
       ...(saved ? { is_continuation: true } : {}),
       ...modelOf(p),
     };
-    const outcome = await runOn(target, artifactDir, {
-      task: turn.kind === "prompt" ? turn.prompt : `interact ${url ?? sessionId}`, request, record: p.flags.record === true, humanize, sessionId,
-      ...(video?.maxSecondsPerVideo !== undefined ? { maxSecondsPerVideo: video.maxSecondsPerVideo } : {}),
-    });
-    const { body, completed } = interactShape(sessionId, turn, outcome, artifactDir);
-    await saveInteract(artifactDir, session);
-    print(body);
-    return completed ? 0 : 1;
+    const stop = trapStopSignals();
+    try {
+      const outcome = await runOn(target, artifactDir, {
+        task: turn.kind === "prompt" ? turn.prompt : `interact ${url ?? sessionId}`, request, record: p.flags.record === true, humanize, sessionId,
+        ...(video?.maxSecondsPerVideo !== undefined ? { maxSecondsPerVideo: video.maxSecondsPerVideo } : {}),
+        signal: stop.signal,
+      });
+      const { body, completed } = interactShape(sessionId, turn, outcome, artifactDir);
+      await saveInteract(artifactDir, session);
+      print(body);
+      return completed ? 0 : stop.exitCode() ?? 1;
+    } finally {
+      stop.release();
+    }
   };
   return id === undefined ? runTurn() : withInteractLock(artifactDir, id, runTurn);
 }

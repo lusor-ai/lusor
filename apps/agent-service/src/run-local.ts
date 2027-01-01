@@ -227,6 +227,10 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function stoppedResult(signal: AbortSignal) {
+  return { status: "failed", message: errorText(signal.reason), failure_class: "cancelled" };
+}
+
 function completionError(completion: CompletionOutcome): string | undefined {
   if (completion.status === "rejected") return completion.reason;
   const payload = completion.payload as { status?: unknown; message?: unknown } | null | undefined;
@@ -365,7 +369,7 @@ async function runVideoAlone(opts: LocalRunOptions, config: LocalRunConfig): Pro
   };
   const payload = result.status === "completed"
     ? { status: "completed", output_mode: "official", answer }
-    : { status: "failed", message: result.error };
+    : opts.signal?.aborted ? stoppedResult(opts.signal) : { status: "failed", message: result.error };
   const outcome: LocalRunOutcome = { status: "resolved", payload, crawlPages, ...(result.stepsPath ? { stepsPath: result.stepsPath } : {}) };
   if (!opts.silent) console.log(JSON.stringify(outcome));
   return outcome;
@@ -429,21 +433,29 @@ async function runAlone(opts: LocalRunOptions, read: string, config: LocalRunCon
       signal,
     });
     let failed = false;
+    const abortSession = () => void session.abort().catch(() => undefined);
+    signal.addEventListener("abort", abortSession, { once: true });
+    // `abort` does nothing while a prompt is still being prepared, so a stop that came then ends the run as it starts.
+    const unsubscribe = session.subscribe((event) => {
+      if (event.type === "agent_start" && signal.aborted) abortSession();
+    });
     try {
       if (opts.record) {
         recorder = startLocalRunRecording({ config, sessionId: id, driver: opts.driver, signal, tuning: opts.recording }, session);
       }
       await runTurn(req, session, { signal, readTool });
       const pending = getPendingFailure(id);
-      await transport.resolve("", id, pending?.result ?? {
+      await transport.resolve("", id, pending?.result ?? (signal.aborted ? stoppedResult(signal) : {
         status: "failed",
         message: pending?.message ?? "the run ended without a result",
         failure_class: pending?.failureClass,
-      });
+      }));
     } catch (err) {
       failed = true;
       throw err;
     } finally {
+      signal.removeEventListener("abort", abortSession);
+      unsubscribe();
       await recorder?.stop();
       clearAwakeableOutcome(id);
       endAnalytics?.(failed);
@@ -452,7 +464,8 @@ async function runAlone(opts: LocalRunOptions, read: string, config: LocalRunCon
       session.dispose();
     }
   } catch (err) {
-    await transport.reject("", id, runFailureMessage(err));
+    if (signal.aborted) await transport.resolve("", id, stoppedResult(signal));
+    else await transport.reject("", id, runFailureMessage(err));
   } finally {
     dropSink();
     unregisterSessionEgress(id);

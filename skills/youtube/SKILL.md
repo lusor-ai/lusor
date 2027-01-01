@@ -14,6 +14,7 @@ bundle_id: com.google.ios.youtube
 - The bottom bar holds Home, Shorts, the Create button (+), Subscriptions and You. Pick tabs by label, not position.
 - Search is the magnifying glass at the top right. Type the query and press Enter.
 - On Android, read [references/android-search-and-filters.md](references/android-search-and-filters.md) before applying Search filters, skipping Sponsored results, sorting a channel's Videos tab or checking the contents of a creator playlist.
+- On iPhone, read [references/ios-search-and-filters.md](references/ios-search-and-filters.md) for the four-tab pivot bar, full-screen Search filters (no Apply button), space-drop verification after typing, and transient accessibility label degradation.
 - You holds the history, playlists, Watch later and the account switcher.
 
 ## Watching a video
@@ -25,6 +26,7 @@ bundle_id: com.google.ios.youtube
 - On Android, read [references/android-description-and-player.md](references/android-description-and-player.md) before expanding the description sheet, opening Chapters or Show transcript, or catching the auto-hiding player Settings sheet.
 - On Android, use [references/android-cli-reliability.md](references/android-cli-reliability.md) for cold CLI recovery, verified media-key playback, chapter selection with missing labels, scrim occlusion, channel tabs and transcript discovery when accessibility output disagrees with the screen.
 - On Android, read [references/android-comments.md](references/android-comments.md) before sorting comments or expanding reply threads.
+- On iPhone, read [references/ios-player-comments-and-shorts.md](references/ios-player-comments-and-shorts.md) for the unnamed Subscribe button trap, warm-daemon overlay capture, sticky footer occlusion, single-tap Close on Transcript, Comments sorting, mini player, and Shorts controls.
 
 ## Ads
 - An ad shows "Sponsored" or "Ad" and a countdown. When "Skip" or "Skip ad" appears at the lower right, tap it. On Android 21.51.x, two overlapping "Skip ad" accessibility nodes share the button bounds, so target the first match by index or resource ID. If no Skip button appears, wait for the ad to end.
@@ -52,6 +54,8 @@ bundle_id: com.google.ios.youtube
 - [references/android-cli-reliability.md](references/android-cli-reliability.md): Android emulator and real-phone findings for live selectors, full snapshots, ad-aware playback verification, visible but unlabeled chapter rows, explicit panel dismissal and read-only channel navigation.
 - [references/android-comments.md](references/android-comments.md): collapsed comment count, Top and Newest sorting, unnamed reply toggles and read-only sheet dismissal on Android.
 - [references/android-shorts.md](references/android-shorts.md): starting a Short from Search or in Incognito, reading unnamed counts, the covered Next Video control, comments and exact stats on Android.
+- [references/ios-search-and-filters.md](references/ios-search-and-filters.md): four-tab pivot bar, full-screen Search filters with no Apply button, multi-word typing verification, and transient accessibility degradation on iPhone.
+- [references/ios-player-comments-and-shorts.md](references/ios-player-comments-and-shorts.md): unnamed Subscribe safety trap, warm-daemon overlay capture, pre-roll ad panels, sticky footer occlusion, Transcript single-tap Close, Comments sort state, mini player, and Shorts on iPhone.
 
 ## Before reporting
 Report counts as the screen shows them (for example 1.2M views or 114,068 views), with the video title or Short handle they belong to. When a child text node disagrees with the accessibility description inside an animated sheet, prefer the settled screenshot or full description label.

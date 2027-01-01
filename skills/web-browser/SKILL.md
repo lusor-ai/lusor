@@ -44,6 +44,7 @@ Never run a blind loop of `scroll("up")` calls without checking `phone_snapshot`
 Before scrolling up, check whether the page is already at the top, such as a visible header, first message, or "Scroll to bottom" button. Stop as soon as one upward scroll reveals no new content.
 
 ## Reference guides
+- Read [Chrome section links and Forward](references/chrome-section-links.md) on Android to compare linked sections or restore a page after Back.
 - [references/android-chrome.md](references/android-chrome.md): read this on Android before you use Incognito, close tabs, check Desktop site or use Find in page in Chrome, or when a page looks empty in the snapshot.
 
 ## Before reporting

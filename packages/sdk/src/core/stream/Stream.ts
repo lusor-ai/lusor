@@ -149,6 +149,7 @@ export class Stream<T> implements AsyncIterable<T> {
         while (true) {
             const stream = readableStreamAsyncIterable<any>(currentStream);
             let buf = "";
+            let eventType: string | undefined;
             let dataValue: string | undefined;
 
             for await (const chunk of stream) {
@@ -165,11 +166,12 @@ export class Stream<T> implements AsyncIterable<T> {
                                 return;
                             }
                             const data = await this.parse(fromJson(dataValue));
-                            yield { data, id: lastId, retry: lastRetry, event: undefined };
+                            yield { data, id: lastId, retry: lastRetry, event: eventType };
                             lastDispatchedId = lastId;
                             reconnectAttempts = 0;
                             dataValue = undefined;
                         }
+                        eventType = undefined;
                         continue;
                     }
 
@@ -190,6 +192,10 @@ export class Stream<T> implements AsyncIterable<T> {
                     }
 
                     if (this.prefix != null) {
+                        if (line.startsWith(EVENT_PREFIX)) {
+                            eventType = line.slice(EVENT_PREFIX.length).trim();
+                            continue;
+                        }
                         const prefixIndex = line.indexOf(this.prefix);
                         if (prefixIndex === -1) {
                             continue;
@@ -213,7 +219,7 @@ export class Stream<T> implements AsyncIterable<T> {
                     return;
                 }
                 const data = await this.parse(fromJson(dataValue));
-                yield { data, id: lastId, retry: lastRetry, event: undefined };
+                yield { data, id: lastId, retry: lastRetry, event: eventType };
                 lastDispatchedId = lastId;
                 reconnectAttempts = 0;
             }

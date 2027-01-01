@@ -41,6 +41,7 @@ If the task needs X and you see this screen, stop and ask the person to sign in.
 - A post with a sensitive content warning: stop and ask the person before revealing it.
 
 ## Reference guides
+- [references/android-signed-in-reading.md](references/android-signed-in-reading.md): signed in on Android, reaching search, reading the query back before Enter, and reading posts, profiles, threads and trends.
 - [references/sign-in-and-guest-gates.md](references/sign-in-and-guest-gates.md): the iPhone notifications onboarding, the signed-out welcome screen on each platform and what to do there.
 
 ## Before reporting

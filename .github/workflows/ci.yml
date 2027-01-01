@@ -62,9 +62,9 @@ jobs:
         working-directory: packages/cli
         run: bun install --frozen-lockfile && bun run build && bun run typecheck
 
-      - name: Install and typecheck the TypeScript SDK
+      - name: Install, typecheck and test the TypeScript SDK
         working-directory: packages/sdk
-        run: npm ci --ignore-scripts && npm run typecheck
+        run: npm ci --ignore-scripts && npm run typecheck && bun test
 
       - name: Install, typecheck and test the Pi extension and Roam plugin
         working-directory: packages/pi

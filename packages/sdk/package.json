@@ -50,6 +50,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit && node scripts/check-readme.mjs",
+    "test": "bun test",
     "prepublishOnly": "npm run build"
   },
   "engines": {

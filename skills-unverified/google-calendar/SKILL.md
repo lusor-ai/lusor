@@ -4,7 +4,7 @@ description: Navigate months, search entries, preview a blank event or check nex
 keywords: [calendar, availability, meeting, scheduling, search, month, preview]
 platform: android
 app_package: com.google.android.calendar
-author: towt u
+author: towtu
 ---
 
 # Google Calendar

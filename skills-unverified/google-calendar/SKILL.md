@@ -149,3 +149,52 @@ Do not infer that other recurrence patterns work identically without inspecting 
 For a test draft created by the current task, select Cancel and inspect the confirmation dialog. Select Discard only after confirming that it refers to the test draft. Verify that Calendar returns to its normal view.
 
 Never discard an unrelated existing draft or delete an existing event without explicit authorization.
+
+
+## Android 12 • Draft checks across midnight and weekly reminders
+
+Tested on a Samsung Galaxy M01 (SM-M015G), Android 12, Google Calendar 2026.48.1-1045062891-release, English, 24-hour clock, India Standard Time, `phone-cli` 0.7.7.
+
+Use an unsaved test draft. Stop before Save. Do not invite guests or change notification settings.
+
+### Verify both dates when a draft crosses midnight
+
+1. Verify the Calendar editor and the intended test draft. If a reference goes stale, inspect a fresh snapshot before retrying. Check whether the action already took effect. Do not type twice.
+
+2. For an empty title, use the unique `com.google.android.calendar:id/title` resource ID. For a time field, use its current complete accessibility description, for example `Start time: 23:00`. Reject hidden or ambiguous controls.
+
+3. Check the month and year in the picker header. A January 2027 cell exposed `Tuesday, 5 January` without a year. Match the whole day number and the full description. Accept a missing year only when the header resolves it. Searching for the substring `5 January` also matched 15 and 25 January.
+
+4. For a one-hour draft, set the start to 23:30 and reread the editor before changing the end. For 5 January 2027 at 23:30, verify 6 January 2027 at 00:30. Check both dates, both times, timezone and recurrence. Report unexpected values before attempting a correction. Clock labels alone cannot establish the duration.
+
+### Inspect a weekly reminder without adding a duplicate
+
+1. Verify the weekday from the start date. Choose `Every week` and confirm it appears in the editor.
+
+2. Swipe up to the reminder section. Read `phone snapshot` without `-i`. In this draft, the interactive snapshot showed Add and Remove controls but omitted the static `30 minutes before` text.
+
+3. If the notification picker is open, dismiss only the picker and verify the editor is visible. Its available options cannot establish which reminder is active.
+
+4. Check the offset in the editor beside the removal control. If missing, repeated or ambiguous, report the state. Leave all reminders unchanged.
+
+### Stale reference recovery
+
+- Capture a fresh snapshot after every screen transition.
+- Resolve element references using the latest snapshot sequence.
+- If `stale_ref` occurs, refresh the screen and locate the target again.
+- Verify the intended action has not already succeeded before retrying.
+- Avoid hardcoded element references across screen transitions.
+- Stop safely if multiple matching elements are detected.
+
+### Final verification
+
+Before presenting an event draft for approval, verify:
+
+- Event title
+- Start and end dates
+- Start and end times
+- Timezone
+- Recurrence configuration
+- Existing notification settings
+
+Stop before saving or performing any external action.

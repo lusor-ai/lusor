@@ -45,6 +45,7 @@ bundle_id: com.google.Maps
 - Never write a review, add a photo or edit a place from Contribute unless the task asks.
 
 ## Reference guides
+- [Older Android layout and slow screen recovery](references/android-old-layout-recovery.md): read when a search hint fails selection, a screen transition interrupts the tree, Reviews is hidden behind tabs, or multi-stop distance needs verification.
 - [Read reviews on Android](references/android-reviews.md) before searching inside one place's reviews, sorting them or changing topics. A previous topic can stay active across sorts.
 - [Wheelchair access on Android](references/wheelchair-access.md) explains how to check entrances, parking and toilets when comparing venues.
 - [references/android-filters-and-layers.md](references/android-filters-and-layers.md): read this on Android before you filter a search, report a filtered result or change map layers.

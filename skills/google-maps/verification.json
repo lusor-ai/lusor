@@ -53,6 +53,42 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "26.49.0"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Search cafes near London Victoria Station, apply 4.5+ and Open now, verify checked chips, scroll past Sponsored cards, and inspect the first organic card in a screenshot when omitted from the accessibility tree. Upper Crust Victoria Station: 4.8 stars, 380 reviews, open, closes 11 PM.",
+      "platform": "android",
+      "device": "Samsung SM-A315F (Galaxy A31)",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open a driving route from Waterloo Station through The British Museum to King's Cross; verify all stops and selected driving mode, total duration 18 min and total distance 2.8 mi without starting navigation.",
+      "platform": "android",
+      "device": "Samsung SM-A315F (Galaxy A31)",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Compare public transport and walking from Paddington to The National Gallery. Verify public transport selected at 22 min, recover from stale references using a current description selector, and verify walking selected at 55 min and 2.4 mi.",
+      "platform": "android",
+      "device": "Samsung SM-A315F (Galaxy A31)",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open Tate Modern, expand the place sheet, select Reviews, use screenshot to verify the unobstructed Newest chip and select it, confirm the checkmark and review two recent cards with dates and ratings without posting.",
+      "platform": "android",
+      "device": "Samsung SM-A315F (Galaxy A31)",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
     }
   ]
 }

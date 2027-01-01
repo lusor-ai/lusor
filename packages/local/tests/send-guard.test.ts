@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { sendCheckTaskFits } from "../src/judge-steering.js";
 import {
   combineSendCheckTask,
+  compareDestination,
+  destinationRefuses,
   isBareUserSendConfirmation,
   isUserSendConfirmation,
   refusedSendRetry,
@@ -1137,5 +1139,54 @@ describe("combineSendCheckTask", () => {
     expect(sendCheckTaskFits(bothTrimmed)).toBe(true);
     expect(bothTrimmed.startsWith('Send "Hello" to Alex at +1 555-0101.')).toBe(true);
     expect(bothTrimmed).toContain("\nUser reply: Confirming destination +1 555-0102.");
+  });
+});
+
+describe("compareDestination phone numbers", () => {
+  test("matches a US number with or without its country code", () => {
+    for (const task of ["415 555 0123", "1 415 555 0123", "+1 415 555 0123"]) {
+      expect(compareDestination(task, "+1 (415) 555-0123"), task).toEqual({ result: "match", kind: "phone" });
+    }
+  });
+
+  test("does not refuse a number that only lacks its country code or leading 0", () => {
+    const same = [
+      ["98765 43210", "+91 98765 43210"],
+      ["098765 43210", "0091 98765 43210"],
+      ["919876543210", "+91 98765 43210"],
+      ["098765 43210", "98765 43210"],
+      ["138 0013 8000", "+86 138 0013 8000"],
+      ["07700 900123", "+44 7700 900123"],
+      ["+44 (0)7700 900123", "+44 7700 900123"],
+      ["010-1234-5678", "+82 10-1234-5678"],
+      ["06 1234 5678", "+39 06 1234 5678"],
+      ["050 123 4567", "+971 50 123 4567"],
+    ] as const;
+    for (const [a, b] of same) {
+      for (const [task, screen] of [[a, b], [b, a]] as const) {
+        const compare = compareDestination(task, screen);
+        expect(compare, `${task} / ${screen}`).toEqual({ result: "unknown", kind: "phone" });
+        expect(destinationRefuses(compare)).toBe(false);
+      }
+    }
+  });
+
+  test("still refuses a different number", () => {
+    const different = [
+      ["415 555 0123", "+1 415-555-0199"],
+      ["415 555 0123", "+1 212-555-0123"],
+      ["98765 43210", "+91 98765 43211"],
+      ["07700 900123", "+44 7700 900124"],
+      ["138 0013 8000", "+86 138 0013 8001"],
+      ["+1 987-654-3210", "+91 98765 43210"],
+      ["4567 8901", "+1 234 567 8901"],
+    ] as const;
+    for (const [a, b] of different) {
+      for (const [task, screen] of [[a, b], [b, a]] as const) {
+        const compare = compareDestination(task, screen);
+        expect(compare, `${task} / ${screen}`).toEqual({ result: "mismatch", kind: "phone" });
+        expect(destinationRefuses(compare)).toBe(true);
+      }
+    }
   });
 });

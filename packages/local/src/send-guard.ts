@@ -873,6 +873,23 @@ function samePhone(a: string, b: string): boolean {
   const [explicit, national] = x.explicit ? [x, y] : [y, x];
   return explicit.digits === DEFAULT_COUNTRY_CODE + national.digits;
 }
+/** No country code is the start of another, so a number in international form has exactly one. */
+const COUNTRY_CODE_RE = /^(?:1|7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|\d{3})/;
+/**
+ * Whether two numbers differ only by a missing country code or the 0 dialed before a local number. Two countries can
+ * share the same local digits, so this never proves a match. It only means the numbers cannot be called different.
+ */
+function maybeSamePhone(a: string, b: string): boolean {
+  const split = (raw: string) => {
+    const { digits } = phoneParts(raw);
+    // Only "+" or "00" proves a country code: a Chinese mobile number is also 11 digits starting with 1.
+    const code = /^(?:\+|00)/.test(raw) ? COUNTRY_CODE_RE.exec(digits)?.[0] ?? "" : "";
+    return { digits, code, national: digits.slice(code.length).replace(/^0/, "") };
+  };
+  const [x, y] = [split(a), split(b)];
+  if (x.digits === y.digits) return true;
+  return x.national === y.national && (!x.code || !y.code || x.code === y.code);
+}
 const phonesIn = (s: string) => [...s.matchAll(PHONE_RE)].map((m) => m[0]).filter((p) => p.replace(/\D/g, "").length >= 7);
 const emailsIn = (s: string) => [...s.matchAll(EMAIL_RE)].map((m) => m[0].toLowerCase());
 
@@ -891,7 +908,8 @@ export function compareDestination(task: string | null, screen: string | null): 
   const [tp, sp] = [phonesIn(task), phonesIn(screen)];
   if (tp.length || sp.length) {
     if (!tp.length || !sp.length) return { result: "unknown", kind: "mixed" };
-    return { result: tp.some((a) => sp.some((b) => samePhone(a, b))) ? "match" : "mismatch", kind: "phone" };
+    const anyPair = (same: (a: string, b: string) => boolean) => tp.some((a) => sp.some((b) => same(a, b)));
+    return { result: anyPair(samePhone) ? "match" : anyPair(maybeSamePhone) ? "unknown" : "mismatch", kind: "phone" };
   }
   const [a, b] = [nameWords(task), nameWords(screen)];
   if (!a.length || !b.length) return { result: "unknown", kind: "none" };

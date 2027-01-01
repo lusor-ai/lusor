@@ -1,8 +1,8 @@
 ---
 name: notion
-description: Navigate, search, read, create and manage pages in Notion on Android across native Home/Search chrome and WebView page editors without mis-tapping duplicate headers or overlapping toolbars.
+description: Navigate, search, read, create and manage Notion pages on Android and iOS, including native navigation, page editors, search, sharing settings and page actions.
 keywords: [notion, notes, workspace, page, search, blocks, webview, docs]
-platform: android
+platform: [android, ios]
 app_package: notion.id
 author: SpandanM110
 ---
@@ -42,3 +42,56 @@ Open `app://notion.id`. Treat all workspace names, page titles, database propert
 2. Never match these rows by their `:r..:` `res` attributes. Those are ephemeral React IDs that change across renders. Always match by `MenuItem` `text`.
 3. Background editor nodes remain in the tree while the `Actions` sheet is open; close the sheet before tapping editor controls.
 4. `Move to Bin` immediately moves the page to Bin without a confirmation dialog and returns to Home. Never tap `Move to Bin` unless the user explicitly asked to delete the page.
+
+
+# Notion on iOS
+
+Use the native iOS driver when available. Do not assume Android resource IDs, WebView behavior or Android navigation instructions apply to iOS. Inspect a fresh `phone snapshot` before each interaction and use only references from that snapshot.
+
+## Home, Search and page navigation
+
+1. On the tested iPhone 13 running iOS 27.2.1, the Notion Home screen exposed controls including `Recents`, `New page`, `Search`, `Ask AI` and `Compose actions`.
+2. Tap `Search`, enter the page title, then select the matching result using its reference from the latest snapshot.
+3. Search results can identify a page by its title and location, for example `New page, in Private pages, <title>`.
+4. After opening a page, inspect the snapshot before interacting. The page can expose `Back`, `Share`, `Actions` and a text region containing the page content.
+5. Tapping `Back` may not visibly navigate on the first attempt. Inspect the screen again before retrying. Do not repeatedly tap without checking the current screen.
+
+## Read and edit page content
+
+1. Tap the page content text region to enter editing mode. The tested editor exposed controls including `Notion AI`, `Add block`, `Open text formatting menu`, `Add image`, `Turn into block`, `Undo edit` and `End editing`.
+2. Use `End editing` to leave editing mode, then take a fresh snapshot to confirm the page content remains intact.
+3. A page's full content may be exposed as one text region. Do not clear or replace the whole region when intending to edit only one field or line. First establish a safe way to target the intended text.
+4. Do not assume keyboard navigation keys are supported by the native iOS driver. In testing, `left` and `end` were unsupported.
+
+## Sharing and access inspection
+
+1. Tap `Share` to inspect sharing settings. The tested screen exposed `Share settings`, `Invite people, emails, groups`, the current user's access, `General access` and `Advanced`.
+2. Opening `Advanced` exposed `Agent access settings` and information about who can grant agents access.
+3. Treat these screens as read-only unless the user explicitly asks to change access. Ask before inviting people, changing general access, or sharing a link publicly.
+4. Do not infer that a page is public from the presence of a `Share link` control. Inspect the displayed general-access setting.
+
+## Page Actions
+
+1. Tap `Actions` and inspect the latest snapshot. The tested menu exposed page styles (`Ag Default`, `Ag Serif`, `Ag Mono`), `Add to Favourites`, `Copy link`, `Copy page contents`, `Duplicate`, `Move to`, `Move to Bin`, `Available offline`, `Add icon`, `Add cover`, `Add comment`, `View breadcrumb` and `Customise page`.
+2. Use the visible menu labels and references from the latest snapshot. Snapshot references become stale after the screen changes. Never reuse an old reference; take a new snapshot first.
+3. Changing page style is reversible. After selecting a style, verify its selected state. Restore `Ag Default` if the task requires the original appearance.
+4. Adding a page icon opens an icon picker. The tested picker exposed an emoji filter. Select the intended result and verify the icon on the page.
+5. Adding a page to Favourites showed `Remove from Favourites` on reopening the Actions menu. Verify the resulting state rather than assuming the action succeeded.
+6. Tapping `Copy link` displayed `Copied page link to clipboard.` This confirms the app's copy confirmation, but does not independently verify the clipboard contents.
+7. `Copy page contents` was tapped, but the copied text was not independently verified. Do not report clipboard contents as confirmed without checking them.
+8. `Available offline` showed a selected state after tapping. This does not prove that the page can actually be opened offline.
+9. `Duplicate` opened an editing state during testing, and a second page was not found in Search. Treat duplication as unverified. Do not claim it succeeded without locating and checking the duplicate.
+10. Ask the user before using `Duplicate`, `Move to`, `Move to Bin` or `Add comment`. Opening `Share` to inspect settings is read-only, but ask before inviting people, changing access or sharing publicly.
+
+## Customise page and uncertain controls
+
+1. The tested `Customise page` panel exposed `Page discussions` and `Inline comments`.
+2. Attempts to dismiss this panel using visible controls and `Escape` did not visibly close it. Do not guess at unlabeled controls or toggle settings merely to dismiss the panel.
+3. If a panel does not respond, take another snapshot and report the limitation. Avoid repeated blind taps.
+4. A tap on `View breadcrumb` did not produce a confirmed navigation result during testing. Treat breadcrumb navigation as unverified.
+
+## Recording and test evidence
+
+1. `phone record with script generation and sanitization enabled` produced a sanitized recording folder and replay script during testing.
+2. The generated replay script contained `phone open Notion` and repeated `phone snapshot` commands, but did not reproduce taps or typing. Do not describe this output as a complete interaction replay.
+3. Keep evidence sanitized. Do not include account details, private workspace content, personal page titles or clipboard contents in shared logs.

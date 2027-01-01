@@ -25,6 +25,8 @@ bundle_id: com.linkedin.LinkedIn
 ## Detailed Android reference
 - For a tested real-phone guide to navigating to the Jobs tab, submitting queries in the Compose AI job search bar, using multi-filter bottom sheets, reading job cards, resetting filters, and stopping at pre-apply gates on Android, read `references/android-jobs-search-and-filters.md`.
 - It covers the omitted `home_bottom_bar` on Home, the `Searches must include letters` rejection from non-humanized text input, auto-scrolling chip rows hiding `All filters`, disabled `Show results` taps that return `ok` silently, and false occluders bleeding through on job detail screens.
+- For finding and reading a conversation, preparing a reply without sending it, preparing a connection invite with a note, and checking pending invitations on Android, read `references/android-messaging-and-invites.md`.
+- It covers the newest first message order in the thread tree, the `Connect` row that sends with no note, the note screen send button labeled `Connect`, the 300 character counter that the snapshot does not report as disabled, and top bar taps lost to the OnePlus wireless debugging notification.
 
 ## Do not act for the person
 Connect, Follow, Message, Post, Like, Easy Apply and Apply act in the person's name. Tap them only when the task asks for that action on that person, post or job. Opening a profile can tell its owner who viewed it, so open only the profiles the task needs.

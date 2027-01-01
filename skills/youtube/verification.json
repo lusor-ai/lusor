@@ -44,6 +44,15 @@
       "device": "vivo 1935",
       "os_version": "Android 10",
       "app_version": "21.51.370"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Verify signed-out YouTube iOS on a disposable staging clone: 4-tab bottom pivot bar, search input (id.navigation.search.text_field) and Clear search (id.search.cleartext.button), organic eml.vwc cards, full-screen flat Search filters with no Apply button and Back return, watch controls (id.player.scrubber.slider, id.video.like.button exact count, id.ui.compact_channel_bar, id.ui.carousel_header), Description exact stats, Comments Top/Newest chip selected state and Close (id.ui.browse.close.button), floating mini player Close (id.miniplayer.close.button), and all 5 Shorts accessibility IDs",
+      "platform": "ios",
+      "device": "iPhone 16 (iPhone17,3)",
+      "os_version": "iOS 27.3.0",
+      "app_version": "21.49.5"
     }
   ]
 }

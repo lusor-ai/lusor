@@ -107,7 +107,7 @@ export function registerEngine(mobile: MobileSession) {
         if (readPolicy.base === "tree") throw new Error(TREE_READS_NO_PICTURE);
         if (screenshotsBlocked()) throw new Error(screenshotExposureError);
         const sig = signal ?? AbortSignal.timeout(STREAM_CAPTURE_TIMEOUT_MS);
-        const frame = await captureForScreen(sig, { settle: true, probe: true, nonTerminal: true });
+        const frame = await captureForScreen(sig, { settle: true, probe: true, nonTerminal: true, throwOnLocked: true });
         gotFrame = Boolean(frame);
         if (screenshotsBlocked()) throw new Error(screenshotExposureError);
         if (frame) return formatFrame(frame);

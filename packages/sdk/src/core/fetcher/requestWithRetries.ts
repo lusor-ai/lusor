@@ -48,17 +48,44 @@ function getRetryDelayFromHeaders(response: Response, retryAttempt: number): num
     return addSymmetricJitter(Math.min(INITIAL_RETRY_DELAY * 2 ** retryAttempt, MAX_RETRY_DELAY));
 }
 
+// Modified by Lusor: an abort ends the wait before a retry, and no attempt is sent after it. It rejects with the
+// signal's reason, as fetch does.
+function throwIfAborted(signal: AbortSignal | undefined): void {
+    if (signal?.aborted) {
+        // Any reason but undefined is the caller's own, null included.
+        throw signal.reason === undefined
+            ? new DOMException("This operation was aborted", "AbortError")
+            : signal.reason;
+    }
+}
+
+function waitForRetry(delay: number, signal: AbortSignal | undefined): Promise<void> {
+    return new Promise((resolve) => {
+        const done = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", done);
+            resolve();
+        };
+        const timer = setTimeout(done, delay);
+        signal?.addEventListener("abort", done, { once: true });
+    });
+}
+
 export async function requestWithRetries(
     requestFn: () => Promise<Response>,
     maxRetries: number = DEFAULT_MAX_RETRIES,
+    abortSignal?: AbortSignal,
 ): Promise<Response> {
+    throwIfAborted(abortSignal);
     let response: Response = await requestFn();
 
     for (let i = 0; i < maxRetries; ++i) {
         if (isRetryableStatusCode(response.status)) {
             const delay = getRetryDelayFromHeaders(response, i);
 
-            await new Promise((resolve) => setTimeout(resolve, delay));
+            throwIfAborted(abortSignal);
+            await waitForRetry(delay, abortSignal);
+            throwIfAborted(abortSignal);
             response = await requestFn();
         } else {
             break;

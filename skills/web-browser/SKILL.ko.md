@@ -1,7 +1,7 @@
 ---
 name: web-browser
-description: "Android 또는 iPhone의 Safari, Chrome, Brave, Samsung Internet, Firefox, Edge, Opera, DuckDuckGo 같은 모바일 웹 브라우저에서 웹사이트를 엽니다. 작업에서 웹사이트, 웹 주소, URL(예: example.com)을 지정하거나 브라우저에서 사이트를 열고 탐색할 때, 또는 Android Chrome에서 시크릿(Incognito) 사용, 탭 닫기, 데스크톱 사이트 확인, 페이지 내 텍스트 찾기를 할 때 사용합니다."
-keywords: [browser, website, url, address, web page, new tab, safari, chrome, brave, samsung internet, firefox, edge, opera, 브라우저, 웹사이트, 웹페이지, 새 탭, 크롬, 사파리]
+description: "Android 또는 iPhone의 Safari, Chrome, Brave, Samsung Internet, Firefox, Edge, Opera, DuckDuckGo 같은 모바일 웹 브라우저에서 웹사이트를 엽니다. 작업에서 웹사이트, 웹 주소, URL(예: example.com)을 지정하거나 브라우저에서 사이트를 열고 탐색할 때, 또는 Android Chrome에서 시크릿(Incognito) 사용, 탭 닫기, 데스크톱 사이트 확인, 페이지 내 텍스트 찾기, 북마크, 읽기 목록, 방문 기록, 다운로드 관리를 할 때 사용합니다."
+keywords: [browser, website, url, address, web page, new tab, safari, chrome, brave, samsung internet, firefox, edge, opera, bookmark, reading list, history, download, 브라우저, 웹사이트, 웹페이지, 새 탭, 크롬, 사파리, 북마크, 읽기 목록, 방문 기록, 다운로드]
 platform: [android, ios]
 app_package: [com.android.chrome, com.brave.browser, com.sec.android.app.sbrowser, org.mozilla.firefox, com.microsoft.emmx, com.opera.browser, com.duckduckgo.mobile.android]
 bundle_id: [com.apple.mobilesafari, com.google.chrome.ios]
@@ -12,7 +12,7 @@ bundle_id: [com.apple.mobilesafari, com.google.chrome.ios]
 ## 다른 도메인 사이트 열기
 Android에서 시크릿(Incognito) 또는 개인 정보 보호 탐색을 할 때는 `phone_open({url})`을 절대 사용하지 않습니다. 이 호출은 표준 탭을 열고 주소를 방문 기록에 저장합니다. 대신 [references/android-chrome.ko.md](references/android-chrome.ko.md)를 따릅니다.
 
-Android에서 작업이 특정 브라우저를 지정하지 않았다면 해당 주소로 `phone_open({url})`을 호출합니다. 현재 열려 있는 탭을 건드리지 않고 새 Chrome 탭에서 사이트를 열며, 로드되면 주소를 반환합니다.
+Android에서 작업이 특정 브라우저를 지정하지 않았다면 해당 주소로 `phone_open({url})`을 호출합니다. 현재 열려 있는 탭을 건드리지 않고 새 Chrome 탭에서 사이트를 열며, 로드되면 주소를 반환합니다. 그 페이지를 떠나려고 뒤로가기를 누르지 않습니다. Chrome에서는 새 탭이 닫힙니다. 이전 탭으로 돌아가려면 탭 전환기를 사용합니다.
 
 이 호출이 실패하거나 사용할 수 없을 때는 다음 순서를 따릅니다.
 1. 먼저 새 탭을 엽니다. 탭 전환기(탭 개수가 표시된 버튼)를 탭한 뒤 새 탭 버튼("+" 또는 "New tab")을 누르거나, 브라우저 메뉴에서 "New tab"을 선택합니다. 둘 다 보이지 않으면 Home을 누르고 브라우저 아이콘을 길게 눌러 "New tab"을 선택합니다.
@@ -45,6 +45,7 @@ Lusor 앱이나 사이트(`lusor.ai` 또는 모든 하위 도메인)가 열린 �
 
 ## 참고 가이드
 - [references/android-chrome.ko.md](references/android-chrome.ko.md): Android에서 Chrome의 시크릿(Incognito) 사용, 탭 닫기, 데스크톱 사이트 확인, 페이지 내 찾기(Find in page)를 하기 전에, 또는 스냅샷에서 페이지가 비어 보일 때 읽습니다.
+- [references/android-saved-pages-and-downloads.ko.md](references/android-saved-pages-and-downloads.ko.md): Android에서 Chrome의 북마크, 읽기 목록 페이지, 방문 기록 항목, 다운로드를 저장하거나 찾거나 삭제하기 전에, 또는 이전 탭으로 돌아가야 할 때 읽습니다.
 
 ## 보고 전 확인
 페이지 로드를 기다린 뒤 주소창이 요청한 사이트인지 확인하고, 화면 내용을 읽어 그대로 보고합니다.

@@ -444,3 +444,104 @@ fn all_press_keys_roundtrip_and_preserve_core_press_keys() {
         );
     }
 }
+
+#[test]
+fn format_elements_falls_back_to_content_desc_when_text_is_whitespace_only() {
+    let mut back = sample_node("back", "android.widget.Button", 100);
+    back.text = Some("   ".to_owned());
+    back.content_desc = Some("Back".to_owned());
+    back.flags.clickable = true;
+
+    let mut blank_both = sample_node("blank", "android.widget.Button", 200);
+    blank_both.text = Some("\n\t".to_owned());
+    blank_both.content_desc = Some("   ".to_owned());
+    blank_both.flags.clickable = true;
+
+    let mut padded = sample_node("padded", "android.widget.TextView", 300);
+    padded.text = Some("  Hello  ".to_owned());
+    padded.content_desc = Some("Ignored".to_owned());
+
+    let result = format_elements(&[back, blank_both, padded], &FormatOptions::default());
+    assert_eq!(
+        result.elements,
+        [
+            "    [1]<Button /> \"Back\"  [0,100][1080,200]",
+            "    [2]<Button />  [0,200][1080,300]",
+            "    <TextView /> \"  Hello  \"  [0,300][1080,400]",
+        ]
+        .join("\n")
+    );
+    assert!(!result.elements.contains("Text escapes:"));
+}
+
+#[test]
+fn format_elements_uses_exact_ecmascript_trim_for_display_text() {
+    let mut bom_text = sample_node("bom_text", "android.widget.Button", 100);
+    bom_text.text = Some("\u{FEFF}".to_owned());
+    bom_text.content_desc = Some("Back".to_owned());
+    bom_text.flags.clickable = true;
+
+    let mut nel_text = sample_node("nel_text", "android.widget.Button", 200);
+    nel_text.text = Some("\u{0085}".to_owned());
+    nel_text.content_desc = Some("Ignored".to_owned());
+    nel_text.flags.clickable = true;
+
+    let mut bom_both = sample_node("bom_both", "android.widget.Button", 300);
+    bom_both.text = Some("\u{FEFF}\u{00A0}\u{2028}".to_owned());
+    bom_both.content_desc = Some("\u{FEFF}".to_owned());
+    bom_both.flags.clickable = true;
+
+    let mut nel_desc = sample_node("nel_desc", "android.widget.Button", 400);
+    nel_desc.text = Some("   ".to_owned());
+    nel_desc.content_desc = Some("\u{0085}".to_owned());
+    nel_desc.flags.clickable = true;
+
+    let result = format_elements(
+        &[bom_text, nel_text, bom_both, nel_desc],
+        &FormatOptions::default(),
+    );
+    assert_eq!(
+        result.elements,
+        [
+            "    [1]<Button /> \"Back\"  [0,100][1080,200]",
+            "    [2]<Button /> \"\u{0085}\"  [0,200][1080,300]",
+            "    [3]<Button />  [0,300][1080,400]",
+            "    [4]<Button /> \"\u{0085}\"  [0,400][1080,500]",
+        ]
+        .join("\n")
+    );
+    assert!(!result.elements.contains("Text escapes:"));
+}
+
+#[test]
+fn format_elements_escapes_double_quotes_in_resource_id() {
+    let mut quoted = sample_node("quoted", "android.widget.Button", 200);
+    quoted.resource_id = Some(r#"com.app:id/btn"1"#.to_owned());
+    quoted.text = Some(r#"Say "Hi""#.to_owned());
+    quoted.flags.clickable = true;
+
+    let default_out = format_elements(&[quoted.clone()], &FormatOptions::default());
+    let default_lines: Vec<&str> = default_out
+        .elements
+        .lines()
+        .filter(|line| !line.starts_with("Text escapes:"))
+        .collect();
+    assert_eq!(
+        default_lines,
+        vec![r#"    [1]<Button id="btn&quot;1" /> "Say \"Hi\""  [0,200][1080,300]"#]
+    );
+
+    let full_out = format_elements(
+        &[quoted],
+        &FormatOptions {
+            verbosity: Some(Verbosity::Full),
+            only: None,
+        },
+    );
+    let full_lines: Vec<&str> = full_out
+        .elements
+        .lines()
+        .filter(|line| !line.starts_with("Text escapes:"))
+        .collect();
+    assert!(full_lines[0].contains(r#"id="btn&quot;1""#));
+}

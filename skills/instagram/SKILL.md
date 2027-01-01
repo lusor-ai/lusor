@@ -9,6 +9,8 @@ bundle_id: com.burbn.instagram
 
 # Instagram App: Navigation & Automation
 
+For newer Android builds (search tabs and Meta AI pill, 4 profile tabs, pinned posts, collab Likes sheets, Comments sheet keyboard/occlusion quirks, and Reels viewer), read [references/android-search-reels-comments.md](references/android-search-reels-comments.md) first.
+
 ## App Launch
 - Package: `com.instagram.android`
 - Launch via verb: `open_app({ app: "com.instagram.android", activity: ".activity.MainTabActivity" })`

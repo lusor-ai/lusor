@@ -67,7 +67,8 @@ the Overflow menu and tap "Edit stops".
    Read the screen. If it shows suggestions instead of the stop list, tap
    the matching one.
 2. The new place goes last, so it is now the destination. Swipe from its
-   "Drag stop" handle to the handle of the row it should replace.
+   "Drag stop" handle to a point a third of a row past the handle of the row
+   it should replace. Ending exactly on that handle can leave the order as is.
 3. Read the order again, then tap Done.
 
 Tap Preview only when the task asks to step through the route.

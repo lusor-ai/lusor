@@ -76,10 +76,22 @@ function targetAct(tool: string, target: Target | null, extraKey = ""): DeviceAc
   return act(tool, key, target?.shown ?? "");
 }
 
+function firstNum(a: Record<string, unknown>, ...keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = a[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+  return undefined;
+}
+
 function pathOf(a: Record<string, unknown>): string {
   if (typeof a.direction === "string") return lower(a.direction);
-  if (typeof a.startX === "number" || typeof a.endX === "number") {
-    return `${bucket(a.startX)},${bucket(a.startY)}>${bucket(a.endX)},${bucket(a.endY)}`;
+  const startX = firstNum(a, "startX", "x1", "start_x");
+  const startY = firstNum(a, "startY", "y1", "start_y");
+  const endX = firstNum(a, "endX", "x2", "end_x");
+  const endY = firstNum(a, "endY", "y2", "end_y");
+  if (startX !== undefined || endX !== undefined) {
+    return `${bucket(startX)},${bucket(startY)}>${bucket(endX)},${bucket(endY)}`;
   }
   return "";
 }
@@ -134,7 +146,7 @@ export function canonicalDeviceAction(toolName: string, args: unknown): DeviceAc
     case "phone_press":
     case "device_press":
     case "key": {
-      const key = squash(a.key ?? a.keyCode);
+      const key = squash(a.key ?? a.keyCode ?? a.key_code);
       const target = targetOf(a.selector);
       return act(toolName, [key.toLowerCase(), target?.key ?? ""].filter(Boolean).join("|"), key);
     }

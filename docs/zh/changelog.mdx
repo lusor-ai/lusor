@@ -163,7 +163,7 @@ rss: true
 **覆盖 9 个平台的 23 个 `/v1/data/*` 端点已在 `api.lusor.ai`、`mcp.lusor.ai`（167 个 OpenAPI 路径）和 npm 上的 `@lusor/sdk@2.3.0` 上线。**
 
 - 请求不占用手机会话，也不计费手机分钟数。被拦截、超时和无效输入均计 0 积分。
-- 响应缓存 5 至 15 分钟，并包含 `webUrl` 和 `appUrl` 交接链接，当工作流需要实时手机控制时，可直接转入 [`/v1/interact`](/zh/interact) 或 [`/v1/scrape`](/zh/core/scrape)。
+- 响应缓存 5 至 15 分钟，并在端点返回时包含 `webUrl` 和 `appUrl` 交接链接，当工作流需要实时手机控制时，可直接转入 [`/v1/interact`](/zh/interact) 或 [`/v1/scrape`](/zh/core/scrape)。Apple App Store `reviews` 等端点不返回这些链接。
 
 ## Tier 1 快速 HTTP 端点
 

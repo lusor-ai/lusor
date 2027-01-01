@@ -1906,30 +1906,132 @@ fn wsl_windows_user_root_under(
     Some(mnt_root.join(drive).join(users_dir).join(user))
 }
 
-fn find_adb_executable_with_roots(
-    path_var: Option<&std::ffi::OsStr>,
-    #[cfg_attr(windows, allow(unused_variables))] wsl_mnt_root: &std::path::Path,
-) -> Option<(std::path::PathBuf, bool)> {
-    let paths = path_var?;
-    let primary_names: &[&str] = if cfg!(windows) {
+/// Discovered `adb` executable location and whether it was found directly on `PATH`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedAdb {
+    /// Path to the discovered `adb` executable.
+    pub path: std::path::PathBuf,
+    /// `true` when found as the primary `adb` executable directly on `PATH`; `false` when
+    /// resolved via `ANDROID_HOME`, `ANDROID_SDK_ROOT`, an OS default SDK path, or WSL2 fallback.
+    pub on_path: bool,
+}
+
+#[derive(Clone, Copy)]
+enum HostOs {
+    MacOs,
+    Linux,
+    Windows,
+    Other,
+}
+
+impl HostOs {
+    const fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "linux") {
+            Self::Linux
+        } else if cfg!(windows) {
+            Self::Windows
+        } else {
+            Self::Other
+        }
+    }
+}
+
+fn primary_adb_names() -> &'static [&'static str] {
+    if cfg!(windows) {
         &["adb.exe", "adb"]
     } else {
         &["adb"]
-    };
-    for dir in std::env::split_paths(paths) {
-        for name in primary_names {
-            let candidate = dir.join(name);
-            if is_executable_file(&candidate) {
+    }
+}
+
+fn find_adb_in_dir(dir: &std::path::Path, names: &[&str]) -> Option<std::path::PathBuf> {
+    if dir.as_os_str().is_empty() {
+        return None;
+    }
+    for name in names {
+        let candidate = dir.join(name);
+        if is_executable_file(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn find_adb_in_sdk_root(sdk_root: &std::path::Path, names: &[&str]) -> Option<std::path::PathBuf> {
+    if sdk_root.as_os_str().is_empty() {
+        return None;
+    }
+    find_adb_in_dir(&sdk_root.join("platform-tools"), names)
+}
+
+fn default_android_sdk_roots_for_os(
+    os: HostOs,
+    home: Option<&std::path::Path>,
+    local_app_data: Option<&std::path::Path>,
+) -> Vec<std::path::PathBuf> {
+    let mut roots = Vec::new();
+    match os {
+        HostOs::MacOs => {
+            if let Some(home) = home.filter(|p| !p.as_os_str().is_empty()) {
+                roots.push(home.join("Library").join("Android").join("sdk"));
+            }
+        }
+        HostOs::Linux => {
+            if let Some(home) = home.filter(|p| !p.as_os_str().is_empty()) {
+                roots.push(home.join("Android").join("Sdk"));
+            }
+        }
+        HostOs::Windows => {
+            if let Some(local) = local_app_data.filter(|p| !p.as_os_str().is_empty()) {
+                roots.push(local.join("Android").join("Sdk"));
+            }
+        }
+        HostOs::Other => {}
+    }
+    roots
+}
+
+fn find_adb_executable_with_roots(
+    path_var: Option<&std::ffi::OsStr>,
+    android_home: Option<&std::path::Path>,
+    android_sdk_root: Option<&std::path::Path>,
+    default_sdk_roots: &[std::path::PathBuf],
+    #[cfg_attr(windows, allow(unused_variables))] wsl_mnt_root: &std::path::Path,
+) -> Option<(std::path::PathBuf, bool)> {
+    let primary_names = primary_adb_names();
+
+    if let Some(paths) = path_var.filter(|p| !p.is_empty()) {
+        for dir in std::env::split_paths(paths) {
+            if let Some(candidate) = find_adb_in_dir(&dir, primary_names) {
                 return Some((candidate, true));
             }
         }
     }
 
-    #[cfg(not(windows))]
+    if let Some(candidate) =
+        android_home.and_then(|sdk_root| find_adb_in_sdk_root(sdk_root, primary_names))
     {
+        return Some((candidate, false));
+    }
+
+    if let Some(candidate) =
+        android_sdk_root.and_then(|sdk_root| find_adb_in_sdk_root(sdk_root, primary_names))
+    {
+        return Some((candidate, false));
+    }
+
+    for sdk_root in default_sdk_roots {
+        if let Some(candidate) = find_adb_in_sdk_root(sdk_root, primary_names) {
+            return Some((candidate, false));
+        }
+    }
+
+    #[cfg(not(windows))]
+    if let Some(paths) = path_var.filter(|p| !p.is_empty()) {
         for dir in std::env::split_paths(paths) {
-            let candidate = dir.join("adb.exe");
-            if is_executable_file(&candidate) {
+            if let Some(candidate) = find_adb_in_dir(&dir, &["adb.exe"]) {
                 return Some((candidate, false));
             }
         }
@@ -1958,24 +2060,54 @@ fn find_adb_executable_with_roots(
     None
 }
 
-/// Locates the `adb` executable on `PATH`, falling back on WSL2 to `adb.exe` on `PATH` or the
-/// active Windows user's default Android Studio SDK `platform-tools` directory.
+/// Locates the `adb` executable and reports whether it was found directly on `PATH`.
+///
+/// Searches in order: `PATH`, `$ANDROID_HOME/platform-tools`, `$ANDROID_SDK_ROOT/platform-tools`,
+/// OS default Android SDK locations (`~/Library/Android/sdk` on macOS, `~/Android/Sdk` on Linux,
+/// `%LOCALAPPDATA%\Android\Sdk` on Windows), and on non-Windows hosts the WSL2 `adb.exe` and
+/// Windows user SDK fallback.
 #[must_use]
-pub fn find_adb_executable() -> Option<std::path::PathBuf> {
+pub fn resolve_adb_executable() -> Option<ResolvedAdb> {
+    let path_var = std::env::var_os("PATH");
+    let android_home = std::env::var_os("ANDROID_HOME").map(std::path::PathBuf::from);
+    let android_sdk_root = std::env::var_os("ANDROID_SDK_ROOT").map(std::path::PathBuf::from);
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let local_app_data = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+    let default_sdk_roots = default_android_sdk_roots_for_os(
+        HostOs::current(),
+        home.as_deref(),
+        local_app_data.as_deref(),
+    );
     find_adb_executable_with_roots(
-        std::env::var_os("PATH").as_deref(),
+        path_var.as_deref(),
+        android_home.as_deref(),
+        android_sdk_root.as_deref(),
+        &default_sdk_roots,
         std::path::Path::new("/mnt"),
     )
-    .map(|(path, _)| path)
+    .map(|(path, on_path)| ResolvedAdb { path, on_path })
 }
 
-fn resolve_default_adb_path() -> String {
-    match find_adb_executable_with_roots(
-        std::env::var_os("PATH").as_deref(),
-        std::path::Path::new("/mnt"),
-    ) {
-        Some((_, true)) | None => "adb".to_string(),
-        Some((path, false)) => path.to_string_lossy().into_owned(),
+/// Locates the `adb` executable across `PATH`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, OS default
+/// Android SDK directories, and WSL2 fallback paths.
+#[must_use]
+pub fn find_adb_executable() -> Option<std::path::PathBuf> {
+    resolve_adb_executable().map(|resolved| resolved.path)
+}
+
+/// Returns the `adb` program string to pass to [`std::process::Command::new`].
+///
+/// Uses `"adb"` when primary `adb` is on `PATH` (or when no binary is discovered so process spawn
+/// reports a standard not-found error), and the resolved executable path when `adb` was discovered
+/// outside `PATH`.
+#[must_use]
+pub fn resolve_adb_program() -> String {
+    match resolve_adb_executable() {
+        Some(ResolvedAdb { on_path: true, .. }) | None => "adb".to_string(),
+        Some(ResolvedAdb {
+            path,
+            on_path: false,
+        }) => path.to_string_lossy().into_owned(),
     }
 }
 
@@ -2043,9 +2175,7 @@ impl AdbClient {
     }
 
     fn effective_adb_path(&self) -> String {
-        self.adb_path
-            .clone()
-            .unwrap_or_else(resolve_default_adb_path)
+        self.adb_path.clone().unwrap_or_else(resolve_adb_program)
     }
 
     /// Overrides the per-command timeout applied to blocking `adb` invocations.
@@ -6138,7 +6268,14 @@ exit 1"#,
         let empty_bin = tmp.path().join("empty-bin");
         std::fs::create_dir_all(&empty_bin).expect("empty bin");
 
-        assert!(find_adb_executable_with_roots(Some(empty_bin.as_os_str()), &mnt_root).is_none());
+        assert!(find_adb_executable_with_roots(
+            Some(empty_bin.as_os_str()),
+            None,
+            None,
+            &[],
+            &mnt_root,
+        )
+        .is_none());
 
         let win_apps = mnt_root
             .join("c")
@@ -6165,7 +6302,7 @@ exit 1"#,
         );
         let wsl_path = std::env::join_paths([&empty_bin, &win_apps]).expect("join paths");
         let (resolved_wsl_sdk, is_primary) =
-            find_adb_executable_with_roots(Some(wsl_path.as_os_str()), &mnt_root)
+            find_adb_executable_with_roots(Some(wsl_path.as_os_str()), None, None, &[], &mnt_root)
                 .expect("find wsl sdk adb.exe");
         assert!(!is_primary);
         assert_eq!(resolved_wsl_sdk, win_sdk_adb);
@@ -6182,9 +6319,14 @@ exit 1"#,
         let path_adb_exe = write_named_stub(&path_exe_dir, "adb.exe", "exit 0");
         let path_with_exe =
             std::env::join_paths([&path_exe_dir, &win_apps]).expect("join exe paths");
-        let (resolved_exe, is_primary_exe) =
-            find_adb_executable_with_roots(Some(path_with_exe.as_os_str()), &mnt_root)
-                .expect("find path adb.exe");
+        let (resolved_exe, is_primary_exe) = find_adb_executable_with_roots(
+            Some(path_with_exe.as_os_str()),
+            None,
+            None,
+            &[],
+            &mnt_root,
+        )
+        .expect("find path adb.exe");
         assert!(!is_primary_exe);
         assert_eq!(resolved_exe, path_adb_exe);
 
@@ -6192,10 +6334,101 @@ exit 1"#,
         let native_adb = write_named_stub(&native_dir, "adb", "exit 0");
         let path_with_native =
             std::env::join_paths([&native_dir, &path_exe_dir, &win_apps]).expect("join native");
-        let (resolved_native, is_primary_native) =
-            find_adb_executable_with_roots(Some(path_with_native.as_os_str()), &mnt_root)
-                .expect("find native adb");
+        let (resolved_native, is_primary_native) = find_adb_executable_with_roots(
+            Some(path_with_native.as_os_str()),
+            None,
+            None,
+            &[],
+            &mnt_root,
+        )
+        .expect("find native adb");
         assert!(is_primary_native);
         assert_eq!(resolved_native, native_adb);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolves_adb_precedence_env_vars_os_defaults_and_empty_path() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mnt_root = tmp.path().join("mnt");
+        let empty_bin = tmp.path().join("empty-bin");
+        std::fs::create_dir_all(&empty_bin).expect("empty bin");
+
+        let home_dir = tmp.path().join("home");
+        let mac_sdk = default_android_sdk_roots_for_os(HostOs::MacOs, Some(&home_dir), None);
+        assert_eq!(mac_sdk, vec![home_dir.join("Library/Android/sdk")]);
+
+        let linux_sdk = default_android_sdk_roots_for_os(HostOs::Linux, Some(&home_dir), None);
+        assert_eq!(linux_sdk, vec![home_dir.join("Android/Sdk")]);
+
+        let local_app_data = tmp.path().join("localappdata");
+        let win_sdk =
+            default_android_sdk_roots_for_os(HostOs::Windows, None, Some(&local_app_data));
+        assert_eq!(win_sdk, vec![local_app_data.join("Android/Sdk")]);
+
+        assert!(default_android_sdk_roots_for_os(
+            HostOs::Linux,
+            Some(std::path::Path::new("")),
+            None
+        )
+        .is_empty());
+
+        let default_adb = write_named_stub(&linux_sdk[0].join("platform-tools"), "adb", "exit 0");
+        let (found_default, on_path) =
+            find_adb_executable_with_roots(None, None, None, &linux_sdk, &mnt_root)
+                .expect("find default SDK adb when PATH is unset");
+        assert!(!on_path);
+        assert_eq!(found_default, default_adb);
+
+        let (found_empty_path, on_path_empty) = find_adb_executable_with_roots(
+            Some(std::ffi::OsStr::new("")),
+            None,
+            None,
+            &linux_sdk,
+            &mnt_root,
+        )
+        .expect("find default SDK adb when PATH is empty");
+        assert!(!on_path_empty);
+        assert_eq!(found_empty_path, default_adb);
+
+        let sdk_root_dir = tmp.path().join("sdk-root");
+        let sdk_root_adb = write_named_stub(&sdk_root_dir.join("platform-tools"), "adb", "exit 0");
+        let (found_sdk_root, on_path_sdk_root) = find_adb_executable_with_roots(
+            Some(empty_bin.as_os_str()),
+            Some(std::path::Path::new("")),
+            Some(&sdk_root_dir),
+            &linux_sdk,
+            &mnt_root,
+        )
+        .expect("ANDROID_SDK_ROOT beats OS default and skips empty ANDROID_HOME");
+        assert!(!on_path_sdk_root);
+        assert_eq!(found_sdk_root, sdk_root_adb);
+
+        let android_home_dir = tmp.path().join("android-home");
+        let android_home_adb =
+            write_named_stub(&android_home_dir.join("platform-tools"), "adb", "exit 0");
+        let (found_home, on_path_home) = find_adb_executable_with_roots(
+            None,
+            Some(&android_home_dir),
+            Some(&sdk_root_dir),
+            &linux_sdk,
+            &mnt_root,
+        )
+        .expect("ANDROID_HOME beats ANDROID_SDK_ROOT even with unset PATH");
+        assert!(!on_path_home);
+        assert_eq!(found_home, android_home_adb);
+
+        let path_dir = tmp.path().join("path-bin");
+        let path_adb = write_named_stub(&path_dir, "adb", "exit 0");
+        let (found_path, on_path_flag) = find_adb_executable_with_roots(
+            Some(path_dir.as_os_str()),
+            Some(&android_home_dir),
+            Some(&sdk_root_dir),
+            &linux_sdk,
+            &mnt_root,
+        )
+        .expect("PATH beats ANDROID_HOME");
+        assert!(on_path_flag);
+        assert_eq!(found_path, path_adb);
     }
 }

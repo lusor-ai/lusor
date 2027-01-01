@@ -11,13 +11,14 @@ bundle_id: com.google.ios.youtube
 
 ## 앱 실행 및 이동
 - Android에서는 `phone_open({app: "com.google.android.youtube"})`, iPhone에서는 `phone_open({app: "com.google.ios.youtube"})`로 앱을 엽니다.
-- 하단 바에는 Home, Shorts, Create 버튼(+), Subscriptions, You가 있습니다. 위치가 아니라 라벨로 탭을 선택합니다.
+- 하단 바에는 Home, Shorts, Create 버튼(+), Subscriptions, You가 있습니다. 최신 Android 16 빌드(YouTube 21.51.370)에서는 하단 바에 4개 탭(Home, Shorts, Create, You)이 표시되고 Subscriptions는 상단 가로 바의 "Subs"로 이동합니다. 위치가 아니라 라벨로 탭을 선택합니다.
 - 검색은 오른쪽 상단의 돋보기 아이콘입니다. 검색어를 입력하고 Enter를 누릅니다.
 - Android에서 검색 필터를 적용하거나, Sponsored 결과를 건너뛰거나, 채널의 Videos 탭을 정렬하거나, 제작자 재생목록의 내용을 확인하기 전에 [references/android-search-and-filters.ko.md](references/android-search-and-filters.ko.md)를 읽습니다.
+- iPhone에서 4개 탭 피벗 바, Apply 버튼이 없는 전체 화면 Search filters, 입력 후 공백 누락 검증, 일시적인 접근성 라벨 저하를 확인하기 전에 [references/ios-search-and-filters.ko.md](references/ios-search-and-filters.ko.md)를 읽습니다.
 - You 탭에는 시청 기록, 재생목록, Watch later, 계정 전환기가 있습니다.
 
 ## 동영상 시청
-- 결과의 썸네일이나 제목을 탭해 플레이어를 엽니다. Android 21.51.x에서는 제목 아래에 @handle, 축약 조회수, 좋아요, 업로드 경과 시간, "more"가 한 줄로 배치되고, 그 아래 채널 행에 Subscribe, 엄지 위, Dislike, Share, Ask Gemini, 더보기 메뉴 "More actions"(Save는 "More actions" 안에 있음)가 이어집니다.
+- 결과의 썸네일이나 제목을 탭해 플레이어를 엽니다. Android 21.51.x에서는 제목 아래에 @handle, 축약 조회수, 좋아요, 업로드 경과 시간, "more"가 한 줄로 배치되고, 그 아래 채널 행에 Subscribe, 엄지 위, Dislike, Share, Ask Gemini(en-IN 등 일부 로케일에서는 "Ask"로 표시), 더보기 메뉴 "More actions"(Save는 "More actions" 안에 있음)가 이어집니다.
 - 메타데이터 줄의 "more"를 탭하면 정확한 날짜, 조회수, 좋아요 수, 챕터, 스크립트가 포함된 전체 설명 시트가 열립니다.
 - 댓글은 작업 버튼 행 아래에 전체 댓글 수가 표시되는 접힌 미리보기 카드로 놓입니다.
 - 동영상을 한 번 탭하면 컨트롤이 나타납니다. 중앙에 재생/일시정지, 하단에 탐색 막대와 시간, 오른쪽 하단에 전체 화면, 화질·속도·자막용 설정 톱니바퀴(Android에서는 "More options" 라벨)가 표시됩니다. 컨트롤은 몇 초 뒤 다시 숨겨집니다.
@@ -25,6 +26,8 @@ bundle_id: com.google.ios.youtube
 - Android에서 설명 시트를 펼치거나 Chapters, Show transcript를 열거나 자동으로 숨겨지는 플레이어 Settings 시트를 열기 전에 [references/android-description-and-player.ko.md](references/android-description-and-player.ko.md)를 읽습니다.
 - Android에서 접근성 출력이 화면과 다를 때 콜드 CLI 복구, 검증된 미디어 키 재생, 라벨이 없는 챕터 선택, 스크림 가림, 채널 탭 및 스크립트 탐색에 [references/android-cli-reliability.ko.md](references/android-cli-reliability.ko.md)를 사용합니다.
 - Android에서 댓글을 정렬하거나 답글 스레드를 펼치기 전에 [references/android-comments.ko.md](references/android-comments.ko.md)를 읽습니다.
+- Android 16 또는 en-IN/en-GB 로케일에서는 라벨이 없는 2열 Shorts 검색 그리드, 중첩된 Quality·Playback speed 시트, 가로로 넘치는 채널 탭, 현지화된 버튼 라벨을 처리하기 전에 [references/android-16-stress-and-nested-sheets.ko.md](references/android-16-stress-and-nested-sheets.ko.md)를 읽습니다.
+- iPhone에서 이름 없는 Subscribe 버튼 함정, 웜 데몬 오버레이 캡처, 고정 푸터 가림, Transcript 한 번 탭 Close, Comments 정렬, 미니 플레이어, Shorts 컨트롤을 확인하기 전에 [references/ios-player-comments-and-shorts.ko.md](references/ios-player-comments-and-shorts.ko.md)를 읽습니다.
 
 ## 광고
 - 광고에는 "Sponsored" 또는 "Ad"와 카운트다운이 표시됩니다. 오른쪽 하단에 "Skip" 또는 "Skip ad"가 나타나면 탭합니다. Android 21.51.x에서는 두 개의 겹치는 "Skip ad" 접근성 노드가 버튼 영역을 공유하므로 인덱스 또는 리소스 ID로 첫 번째 항목을 선택합니다. 건너뛰기 버튼이 없으면 광고가 끝날 때까지 기다립니다.
@@ -52,6 +55,9 @@ bundle_id: com.google.ios.youtube
 - [references/android-cli-reliability.ko.md](references/android-cli-reliability.ko.md): 라이브 선택자, 전체 스냅샷, 광고를 고려한 재생 검증, 보이지만 라벨이 없는 챕터 행, 명시적 패널 닫기, 읽기 전용 채널 탐색에 관한 Android 에뮬레이터 및 실제 기기 결과입니다.
 - [references/android-comments.ko.md](references/android-comments.ko.md): Android의 접힌 댓글 수 확인, Top 및 Newest 정렬, 이름 없는 답글 토글, 읽기 전용 시트 닫기 안내입니다.
 - [references/android-shorts.ko.md](references/android-shorts.ko.md): Android에서 Search 또는 Incognito로 Short 시작하기, 이름 없는 수치 읽기, 가려진 Next Video 컨트롤, 댓글 및 정확한 통계 안내입니다.
+- [references/android-16-stress-and-nested-sheets.ko.md](references/android-16-stress-and-nested-sheets.ko.md): 라벨이 없는 2열 Shorts 검색 그리드, Clear 후 필터 초기화, 중첩된 Quality·Playback speed 시트, en-IN/en-GB 라벨 차이, 채널 탭 넘침, SystemUI 포커스 복구에 관한 Android 16 실제 기기 결과입니다.
+- [references/ios-search-and-filters.ko.md](references/ios-search-and-filters.ko.md): iPhone의 4개 탭 피벗 바, Apply 버튼이 없는 전체 화면 Search filters, 여러 단어 입력 검증, 일시적인 접근성 저하 안내입니다.
+- [references/ios-player-comments-and-shorts.ko.md](references/ios-player-comments-and-shorts.ko.md): iPhone의 이름 없는 Subscribe 안전 함정, 웜 데몬 오버레이 캡처, 프리롤 광고 패널, 고정 푸터 가림, Transcript 한 번 탭 Close, Comments 정렬 상태, 미니 플레이어, Shorts 안내입니다.
 
 ## 보고 전 확인
 화면에 표시된 수치 그대로(예: 1.2M views 또는 114,068 views) 해당 동영상 제목 또는 Short 핸들과 함께 보고합니다. 애니메이션 중인 시트 내부에서 하위 텍스트 노드가 접근성 설명과 다르면 안정화된 스크린샷 또는 전체 설명 라벨을 우선 사용합니다.

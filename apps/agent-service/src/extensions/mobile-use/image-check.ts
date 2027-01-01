@@ -4,8 +4,10 @@ import {
   IMAGE_CHECK_MAX_CHECKS, IMAGE_CHECK_MAX_CRITERIA, IMAGE_CHECK_MAX_IMAGES, parseImageCheck,
   refuseChecksUsing, type Rect as ImageCheckRect,
 } from "@lusor/local/image-regions";
+import { PHONE_LOCKED } from "../../screen-guard.js";
 import { toolSnippet } from "./prompt.js";
 import { ProgressField, type ProgressFieldInput } from "./arguments.js";
+import { isScreenLockedError } from "./screen.js";
 import type { MobileSession } from "./session.js";
 
 type ImageCheckSpec = { criteria?: Record<string, string> };
@@ -120,7 +122,7 @@ export function registerImageCheck(mobile: MobileSession): void {
       refuseChecksUsing(parsed);
       if (!Object.keys(parsed.checks).length) return noneLeft();
       try {
-        const image = await captureForScreen(signal ?? AbortSignal.timeout(DEVICE_REPLY_CEILING_MS), { settle: true });
+        const image = await captureForScreen(signal ?? AbortSignal.timeout(DEVICE_REPLY_CEILING_MS), { settle: true, throwOnLocked: true });
         if (screenshotsBlocked()) return screenshotExposureResult();
         if (!image) return fail("fresh device capture unavailable");
         const cut = await imageCheckCrops(image, rects);
@@ -161,8 +163,10 @@ export function registerImageCheck(mobile: MobileSession): void {
           details: { fresh: true, images: Object.fromEntries(sent.map(([n, r]) =>
             [n, { width: r.width, height: r.height, source: r.source, scale: r.scale, padded: r.padded }])), checks: results, ...refused },
         };
-      } catch {
-        return screenshotsBlocked() ? screenshotExposureResult() : fail("capture or classification unavailable, timed out or cancelled");
+      } catch (err) {
+        if (screenshotsBlocked()) return screenshotExposureResult();
+        if (isScreenLockedError(err)) return fail(PHONE_LOCKED);
+        return fail("capture or classification unavailable, timed out or cancelled");
       }
     },
   });

@@ -163,7 +163,7 @@ rss: true
 **23 `/v1/data/*` endpoints across 9 platforms are live on `api.lusor.ai`, `mcp.lusor.ai` (167 OpenAPI paths), and `@lusor/sdk@2.3.0` on npm.**
 
 - Requests hold no phone session and bill 0 phone minutes. Blocks, timeouts, and invalid inputs charge 0 credits.
-- Responses cache for 5 to 15 minutes and include `webUrl` and `appUrl` handoff links so you can move directly into [`/v1/interact`](/interact) or [`/v1/scrape`](/core/scrape) when a workflow needs live phone control.
+- Responses cache for 5 to 15 minutes and include `webUrl` and `appUrl` handoff links when returned by the endpoint so you can move directly into [`/v1/interact`](/interact) or [`/v1/scrape`](/core/scrape) when a workflow needs live phone control. Endpoints such as Apple App Store `reviews` omit those links.
 
 ## Tier 1 fast HTTP endpoints
 

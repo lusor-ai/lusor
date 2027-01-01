@@ -77,6 +77,9 @@ export async function runAgentTask(
     return waitForAgentTask(tasks, { id: started.id, workspaceId: request.workspaceId }, options);
 }
 
+/** The longest delay setTimeout takes, about 24.8 days. It fires at once for a longer one. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /**
  * Run one request, but give up on it at `deadlineMs`: the request's own
  * timeout and retries can last longer than the wait has left. At the deadline
@@ -98,10 +101,15 @@ export async function readBefore<T>(
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         const expired = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-                reject(timedOut());
-                controller.abort();
-            }, remainingMs);
+            const arm = (ms: number) => {
+                timer = setTimeout(() => {
+                    const leftMs = deadlineMs - Date.now();
+                    if (leftMs > 0) return arm(leftMs);
+                    reject(timedOut());
+                    controller.abort();
+                }, Math.min(ms, MAX_TIMER_MS));
+            };
+            arm(remainingMs);
         });
         return await Promise.race([read(controller.signal), expired]);
     } finally {

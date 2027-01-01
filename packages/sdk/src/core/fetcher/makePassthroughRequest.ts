@@ -188,6 +188,7 @@ export async function makePassthroughRequest(
                       : undefined,
             ),
         maxRetries,
+        abortSignal,
     );
 
     if (logger.isDebug()) {

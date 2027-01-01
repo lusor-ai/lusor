@@ -26,9 +26,9 @@ import {
   iosScreenApp, sanitizeScreenTitle, stableChromeFingerprint, type FingerprintElement,
 } from "@lusor/local/app-map";
 import { normalizeReadProjection, parseReadProjection } from "@lusor/local/interact-engine";
-import type { DeviceDetails, ScreenshotReply } from "@lusor/local/device-driver";
+import type { DeviceDetails, FrameFailureReason, ScreenshotReply } from "@lusor/local/device-driver";
 import {
-  deviceLockStateFromDetails, inlineScreenshotImage, nodesHaveSystemUi,
+  deviceLockStateFromDetails, inlineScreenshotImage, nodesHaveSystemUi, PHONE_LOCKED,
   type AndroidLockJudgment, type GuardedPhoneDriver,
 } from "../../screen-guard.js";
 import {
@@ -69,6 +69,35 @@ export function hasNativeScreenshotFallback(capture: object): boolean {
 
 function isReadRefusedError(error: unknown): boolean {
   return error instanceof Error && error.name === "ReadRefused";
+}
+
+export class ScreenLockedError extends Error {
+  constructor(message = PHONE_LOCKED) {
+    super(message);
+    this.name = "ScreenLockedError";
+  }
+}
+
+export function isScreenLockedError(error: unknown): boolean {
+  return error instanceof ScreenLockedError || (error instanceof Error && error.name === "ScreenLockedError");
+}
+
+function isScreenLockedFrameOutcome(
+  outcome: { status: number; body: string },
+  miss: string,
+  reason?: FrameFailureReason,
+): boolean {
+  if (reason === "screen_locked" || miss === "screen_locked") return true;
+  if (outcome.status !== 409) return false;
+  try {
+    const parsed: unknown = JSON.parse(outcome.body);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
+    const error = "error" in parsed ? parsed.error : undefined;
+    const parsedReason = "reason" in parsed ? parsed.reason : undefined;
+    return (error === "stream_refused" && parsedReason === "screen_locked") || error === "screen_locked";
+  } catch {
+    return false;
+  }
 }
 
 function positiveSize(width: unknown, height: unknown): Size | null {
@@ -210,7 +239,7 @@ interface ScreenReads {
   imageCheckCrops(image: Captured, rects: Record<string, ImageCheckRect | null>): ReturnType<typeof cutRegions>;
   iosPointSize: (() => Size) | null;
   iosReadPoints: (() => Size | null) | null;
-  captureForScreen(signal: AbortSignal, opts: { settle: boolean | "required" | "transition"; sinceMs?: number; newerThanMs?: number; probe?: true; nonTerminal?: true }): Promise<Captured | null>;
+  captureForScreen(signal: AbortSignal, opts: { settle: boolean | "required" | "transition"; sinceMs?: number; newerThanMs?: number; probe?: true; nonTerminal?: true; throwOnLocked?: true }): Promise<Captured | null>;
   frameTakenAt: WeakMap<JevImage, number>;
   frameAfter(placed: JevImage, signal?: AbortSignal): Promise<JevImage | null>;
   NO_SCREEN_READER: string;
@@ -390,7 +419,7 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
       if (readMode === "tree") return treeOnly;
       if (screenshotsBlocked()) return screenshotExposureResult();
       try {
-        const image = await captureForScreen(signal ?? AbortSignal.timeout(STREAM_CAPTURE_TIMEOUT_MS), { settle: true });
+        const image = await captureForScreen(signal ?? AbortSignal.timeout(STREAM_CAPTURE_TIMEOUT_MS), { settle: true, throwOnLocked: true });
         if (screenshotsBlocked()) return screenshotExposureResult();
         if (!image && readPolicy.base === "tree") return treeOnly;
         if (!image) {
@@ -434,6 +463,12 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
         });
         return screenshotResult;
       } catch (err) {
+        if (isScreenLockedError(err)) {
+          return {
+            content: [{ type: "text", text: PHONE_LOCKED }],
+            details: { error: true, reason: "screen_locked", message: PHONE_LOCKED },
+          };
+        }
         const msg = err instanceof Error ? err.message : String(err);
         return { content: [{ type: "text", text: `screenshot error: ${msg}` }], details: { error: true, message: msg } };
       }
@@ -452,7 +487,7 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
     getMutationSeq: () => mobile.deviceMutationSeq,
   };
   type CaptureFrameMiss = FrameMiss & { probeAborted?: true };
-  async function captureForScreen(signal: AbortSignal, opts: { settle: boolean | "required" | "transition"; sinceMs?: number; newerThanMs?: number; probe?: true; nonTerminal?: true }): Promise<Captured | null> {
+  async function captureForScreen(signal: AbortSignal, opts: { settle: boolean | "required" | "transition"; sinceMs?: number; newerThanMs?: number; probe?: true; nonTerminal?: true; throwOnLocked?: true }): Promise<Captured | null> {
     for (;;) {
       if (config.deviceless || screenshotsBlocked() || mobile.streamStop || mobile.picturesGone || treeReads()) return null;
       const seq = mobile.deviceMutationSeq;
@@ -465,7 +500,12 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
         mobile.pictureMissed = false;
         return shot;
       }
-      if (opts.probe || seq !== mobile.deviceMutationSeq || screenshotsBlocked() || mobile.streamStop || mobile.picturesGone || treeReads()) return null;
+      if (screenshotsBlocked()) return null;
+      if (shot.reason === "screen_locked") {
+        if (opts.throwOnLocked) throw new ScreenLockedError();
+        return null;
+      }
+      if (opts.probe || seq !== mobile.deviceMutationSeq || mobile.streamStop || mobile.picturesGone || treeReads()) return null;
       if (signal.aborted) {
         if (shot.probeAborted && !opts.nonTerminal && !servedFromTree(shot.miss, shot.reason)) {
           noteStreamMiss();
@@ -539,6 +579,7 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
       console.warn(`[stream-frame] ${JSON.stringify({ session_id: config.session_id, status: r.status, reason: egress.scrub(r.body).slice(0, 120) })}`);
       let { reason } = r;
       let miss = r.miss ?? `http_${r.status}`;
+      if (isScreenLockedFrameOutcome(r, miss, reason)) return { miss: "screen_locked", reason: "screen_locked" };
       if (signal.aborted) return { miss, reason };
       const isUnsettledOnly = reason === "unsettled" && miss !== "decoding" && !/\bdecoding\b/.test(r.body);
       if (!isUnsettledOnly) {
@@ -579,6 +620,7 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
               if (signal.aborted) return { miss, reason, probeAborted: true };
               reason = recheck.reason;
               miss = recheck.miss ?? `http_${recheck.status}`;
+              if (isScreenLockedFrameOutcome(recheck, miss, reason)) return { miss: "screen_locked", reason: "screen_locked" };
               if (screenshotsBlocked() || mobile.streamStop || mobile.picturesGone || treeReads()) return { miss, reason };
             }
           }
@@ -630,7 +672,7 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
       readScreen: (request, signal) => driver.guardedScreenRead({ kind: "read_screen", request, signal }),
       workspaceId: config.workspace_id || "default",
       sessionId: config.session_id,
-      capture: captureForScreen,
+      capture: (sig, o) => captureForScreen(sig, { ...o, throwOnLocked: true }),
       taken: (shot, takenAtMs) => { frameTakenAt.set(shot, takenAtMs); },
       pointSize: () => iosPointSize?.() ?? null,
       seq: () => mobile.readCacheSeq?.() ?? mobile.deviceMutationSeq,
@@ -735,7 +777,18 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
   }
   async function byokScreenSnapshot(signal: AbortSignal | undefined, ctx: ExtensionToolContext | undefined) {
     if (screenshotsBlocked()) return screenshotExposureResult();
-    const frame = await captureForScreen(signal ?? AbortSignal.timeout(8_000), { settle: true });
+    let frame: Captured | null;
+    try {
+      frame = await captureForScreen(signal ?? AbortSignal.timeout(8_000), { settle: true, throwOnLocked: true });
+    } catch (err) {
+      if (isScreenLockedError(err)) {
+        return {
+          content: [{ type: "text" as const, text: PHONE_LOCKED }],
+          details: { error: true, source: "screenshot", reason: "screen_locked" } as Record<string, unknown>,
+        };
+      }
+      throw err;
+    }
     if (screenshotsBlocked()) return screenshotExposureResult();
     if (!frame) {
       return { content: [{ type: "text" as const, text: `screenshot failed: ${mobile.streamStop?.message ?? "the phone did not supply a fresh frame"}` }],
@@ -773,6 +826,12 @@ export function createScreenReads(mobile: MobileSession): ScreenReads {
       };
     } catch (e) {
       if (signal?.aborted) throw e;
+      if (isScreenLockedError(e)) {
+        return {
+          content: [{ type: "text", text: PHONE_LOCKED }],
+          details: { error: true, source: "screenshot", reason: "screen_locked" },
+        };
+      }
       console.info(`[screen] ${JSON.stringify({ session_id: config.session_id, read: "failed", error: e instanceof Error ? e.message.slice(0, 120) : "error" })}`);
       return { content: [{ type: "text", text: SCREEN_READ_FAILED_TEXT }], details: { error: true, source: "screenshot", reason: "screen_unread" } };
     }

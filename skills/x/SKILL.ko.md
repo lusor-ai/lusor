@@ -42,6 +42,7 @@ X가 필요한 작업에서 이 화면이 보이면 멈추고 사용자에게 �
 
 ## 참고 가이드
 - [references/sign-in-and-guest-gates.ko.md](references/sign-in-and-guest-gates.ko.md): iPhone 알림 온보딩과 각 플랫폼의 로그아웃 환영 화면 대처 방법 안내입니다.
+- [references/android-navigation-and-recovery.ko.md](references/android-navigation-and-recovery.ko.md): Android에서 화면 이동과 놓친 탭 복구 방법 안내입니다. 스크롤 시 숨겨지는 하단 바, 안정화 애니메이션 사이에 낡는 ref, 텍스트 선택자를 피해가는 아이콘 전용 탭, 성공으로 보고하지만 빗나가는 좌표 탭, 포커스 전에는 라벨이 없는 검색 상자, 첫 답글을 가리는 답글 작성기, Home 탭의 피드 재새로고침을 다룹니다.
 
 ## 보고 전 확인
 화면에 표시된 수치 그대로(예: 12.4K) 해당 게시물의 @handle 및 본문 첫머리와 함께 각 값을 보고합니다.

@@ -9,6 +9,8 @@ bundle_id: com.burbn.instagram
 
 # Instagram 앱 탐색 및 자동화
 
+최신 Android 빌드(검색 탭과 Meta AI 알약, 프로필 탭 4개, 고정 게시물, 협업 게시물 Likes 시트, 댓글 시트 키보드/가림 문제, 릴스 뷰어)에서는 먼저 [references/android-search-reels-comments.ko.md](references/android-search-reels-comments.ko.md)를 읽습니다.
+
 ## 앱 실행
 - 패키지: `com.instagram.android`
 - 실행 호출: `open_app({ app: "com.instagram.android", activity: ".activity.MainTabActivity" })` (LAUNCHER 인텐트를 쓰려면 `activity`를 생략합니다.)

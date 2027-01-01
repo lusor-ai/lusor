@@ -1,4 +1,4 @@
-import { pause } from "./agent.js";
+import { pause, readBefore } from "./agent.js";
 import type * as Lusor from "./api/index.js";
 import type { ScrapeTasksClient } from "./api/resources/scrapeTasks/client/Client.js";
 import type { BaseRequestOptions } from "./BaseClient.js";
@@ -7,7 +7,7 @@ import { LusorError, LusorTimeoutError } from "./errors/index.js";
 export interface ScrapeWaitOptions extends BaseRequestOptions {
     /** Seconds between status reads. Default 2. */
     pollIntervalSeconds?: number;
-    /** Seconds to wait for a document. Default 900; 0 waits for as long as the task runs. */
+    /** Seconds to wait for a document once the scrape has started, status reads included. Default 900; 0 waits for as long as the task runs. */
     timeoutSeconds?: number;
 }
 
@@ -36,8 +36,22 @@ export async function waitForScrape(
     const { pollIntervalSeconds = 2, timeoutSeconds = 900, ...requestOptions } = options;
     const intervalMs = Math.max(pollIntervalSeconds, 1) * 1000;
     const deadlineMs = timeoutSeconds > 0 ? Date.now() + timeoutSeconds * 1000 : null;
+    let lastStatus: string | undefined;
+    const timedOut = () =>
+        new LusorTimeoutError(
+            `Scrape ${id} ${lastStatus === undefined ? "has not returned a status" : `is still ${lastStatus}`} after ${timeoutSeconds}s; ` +
+                `read it with getScrapeStatus(${JSON.stringify(id)}).`,
+        );
     for (;;) {
-        const status = await scrape.get({ id }, requestOptions);
+        const status =
+            deadlineMs === null
+                ? await scrape.get({ id }, requestOptions)
+                : await readBefore(
+                      deadlineMs,
+                      timedOut,
+                      (abortSignal) => scrape.get({ id }, { ...requestOptions, abortSignal }),
+                      requestOptions.abortSignal,
+                  );
         if (status.status === "completed") {
             if (!status.metadata || !("scrapeId" in status.metadata)) {
                 throw new LusorError({ message: `Scrape ${id} completed without a document.` });
@@ -57,11 +71,8 @@ export async function waitForScrape(
                     `Scrape ${id} ended ${status.status}; read it with getScrapeStatus(${JSON.stringify(id)}).`,
             });
         }
-        if (deadlineMs !== null && Date.now() + intervalMs > deadlineMs) {
-            throw new LusorTimeoutError(
-                `Scrape ${id} is still ${status.status} after ${timeoutSeconds}s; read it with getScrapeStatus(${JSON.stringify(id)}).`,
-            );
-        }
+        lastStatus = status.status;
+        if (deadlineMs !== null && Date.now() + intervalMs > deadlineMs) throw timedOut();
         await pause(intervalMs, requestOptions.abortSignal);
     }
 }

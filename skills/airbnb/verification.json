@@ -17,6 +17,15 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "26.48"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Verify signed-out Airbnb Android stays search guide flows (dismissing launch sheets and promo/legend overlays, setting Lisbon dates and child-plus-adult guests, switching Filters to Nightly price with Minimum and Maximum fields, and using Show all amenities search for alarm) without booking",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "26.51.1"
     }
   ]
 }

@@ -26,6 +26,15 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "Safari (iOS 27.0.1)"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Verify signed-out Chrome Android controls: com.android.chrome:id/tab_switcher_button and menu_button, top-row Bookmark and Download actions vs lower-row History, Delete browsing data, Downloads, Bookmarks, and Recent tabs, Mobile bookmarks and Reading list folders, History Search and title/site rows, Downloads toolbar, and Back closing a URL-opened first page back to Home",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "150.0.7871.124"
     }
   ]
 }

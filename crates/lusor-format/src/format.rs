@@ -2,6 +2,7 @@
 
 use std::fmt::Write as _;
 
+use crate::app_names::trim_js_whitespace;
 use crate::filter::{is_actionable, is_editable, is_interactive, matches_only};
 use crate::sanitize::sanitize_for_prompt;
 use crate::types::{
@@ -35,12 +36,12 @@ fn short_resource_id(resource_id: &str) -> &str {
 
 fn display_text(node: &StructuredNode) -> String {
     if let Some(text) = node.text.as_deref() {
-        if !text.is_empty() {
+        if !trim_js_whitespace(text).is_empty() {
             return sanitize_for_prompt(text);
         }
     }
     if let Some(desc) = node.content_desc.as_deref() {
-        if !desc.is_empty() {
+        if !trim_js_whitespace(desc).is_empty() {
             return sanitize_for_prompt(desc);
         }
     }
@@ -262,8 +263,15 @@ fn write_indent(buf: &mut String, depth: usize) {
 fn write_id_attr(buf: &mut String, resource_id: Option<&str>) {
     if let Some(res) = resource_id {
         if !res.is_empty() {
+            let sanitized = sanitize_for_prompt(short_resource_id(res));
             buf.push_str(" id=\"");
-            buf.push_str(&sanitize_for_prompt(short_resource_id(res)));
+            let mut rest = sanitized.as_str();
+            while let Some(idx) = rest.find('"') {
+                buf.push_str(&rest[..idx]);
+                buf.push_str("&quot;");
+                rest = &rest[idx + 1..];
+            }
+            buf.push_str(rest);
             buf.push('"');
         }
     }

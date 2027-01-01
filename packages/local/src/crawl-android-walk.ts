@@ -88,6 +88,25 @@ function vScrollers(ns: AN[], i: number): number[] {
   }
   return out;
 }
+function directKids(ns: AN[], p: number): number[] {
+  return subtree(ns, p).filter((j) => ns[j]!.d === ns[p]!.d + 1);
+}
+
+function contentRoot(ns: AN[], li: number): number {
+  const k0 = directKids(ns, li), c0 = k0.length === 1 ? ns[k0[0]!]! : null;
+  return !LIST_CLASS.test(ns[li]!.cls) && c0 && !c0.click && !c0.check && !label(c0) ? k0[0]! : li;
+}
+
+function siblingLists(ns: AN[], scrollerIdx: number): number[] {
+  if (LIST_CLASS.test(ns[scrollerIdx]!.cls) || ns[scrollerIdx]!.ax === "h" || !V_SCROLL_CLASS.test(ns[scrollerIdx]!.cls)) return [];
+  const rp = contentRoot(ns, scrollerIdx);
+  return directKids(ns, rp).filter((j) => !ns[j]!.scroll && LIST_CLASS.test(ns[j]!.cls) && directKids(ns, j).length > 0);
+}
+
+function multiListScrollView(ns: AN[], i: number): boolean {
+  return siblingLists(ns, i).length >= 2;
+}
+
 function nestedWords(ns: AN[], li: number): AN[] {
   const up = vScrollers(ns, li);
   if (!up.length) return ns;
@@ -104,23 +123,38 @@ function screen(full: string): AScreen {
   let li = -1, best: [number, number, number] | null = null;
   nodes.forEach((n, i) => {
     if (n.ax === "h") return;
-    const kids = subtree(nodes, i).filter((j) => nodes[j]!.d === n.d + 1).length, list = LIST_CLASS.test(n.cls);
-    if (!n.scroll && !(list && kids > 0 && vScrollers(nodes, i).length)) return;
+    const kids = directKids(nodes, i).length, list = LIST_CLASS.test(n.cls);
+    const up = list && !n.scroll ? vScrollers(nodes, i) : [];
+    if (!n.scroll && !(list && kids > 0 && up.length)) return;
+    if (list && !n.scroll && up.some((p) => multiListScrollView(nodes, p))) return;
     const score: [number, number, number] = [list ? (n.scroll ? 2 : 1) : 0, kids, area(n.b)];
     if (!best || score[0] > best[0] || (score[0] === best[0] && (score[1] > best[1] || (score[1] === best[1] && score[2] > best[2])))) { best = score; li = i; }
   });
-  let s = build(li >= 0 ? nestedWords(nodes, li) : nodes, li);
+  let s = build(li >= 0 && !multiListScrollView(nodes, li) ? nestedWords(nodes, li) : nodes, li);
   if (s.L && s.nodes[li]!.back === false && s.nodes[li]!.fwd === false && allShown(s)) s.inPlace = true;
-  if (li < 0 || !LIST_CLASS.test(nodes[li]!.cls) || !nodes[li]!.scroll) {
-    let alt = -1, altBest: [number, number] | null = null;
-    nodes.forEach((n, i) => {
-      if (n.scroll || !LIST_CLASS.test(n.cls)) return;
-      const score: [number, number] = [subtree(nodes, i).filter((j) => nodes[j]!.d === n.d + 1).length, area(n.b)];
-      if (score[0] > 0 && (!altBest || score[0] > altBest[0] || (score[0] === altBest[0] && score[1] > altBest[1]))) { altBest = score; alt = i; }
-    });
-    if (alt >= 0) {
-      const t = build(nodes.map((n, i) => (i === alt ? { ...n, back: false, fwd: false } : n)), alt);
-      if (allShown(t)) s = { ...t, inPlace: true };
+  if (li < 0 || (!multiListScrollView(nodes, li) && (!LIST_CLASS.test(nodes[li]!.cls) || !nodes[li]!.scroll))) {
+    if (!s.inPlace) {
+      let multi = -1, multiBest: [number, number] | null = null;
+      nodes.forEach((n, i) => {
+        if (n.scroll || !multiListScrollView(nodes, i)) return;
+        const score: [number, number] = [siblingLists(nodes, i).length, area(n.b)];
+        if (!multiBest || score[0] > multiBest[0] || (score[0] === multiBest[0] && score[1] > multiBest[1])) { multiBest = score; multi = i; }
+      });
+      if (multi >= 0) {
+        const t = build(nodes.map((n, i) => (i === multi ? { ...n, back: false, fwd: false } : n)), multi);
+        if (allShown(t)) s = { ...t, inPlace: true };
+      } else {
+        let alt = -1, altBest: [number, number] | null = null;
+        nodes.forEach((n, i) => {
+          if (n.scroll || !LIST_CLASS.test(n.cls) || vScrollers(nodes, i).some((p) => multiListScrollView(nodes, p))) return;
+          const score: [number, number] = [directKids(nodes, i).length, area(n.b)];
+          if (score[0] > 0 && (!altBest || score[0] > altBest[0] || (score[0] === altBest[0] && score[1] > altBest[1]))) { altBest = score; alt = i; }
+        });
+        if (alt >= 0) {
+          const t = build(nodes.map((n, i) => (i === alt ? { ...n, back: false, fwd: false } : n)), alt);
+          if (allShown(t)) s = { ...t, inPlace: true };
+        }
+      }
     }
     if (!s.inPlace) {
       const top = nodes[0] ? area(nodes[0].b) : 0;
@@ -171,10 +205,17 @@ function build(nodes: AN[], li: number): AScreen {
       if (n.click) s.obs.push(n.b);
       if (n.b[2] - n.b[0] >= 0.8 * (L[2] - L[0]) && n.b[1] > L[1] + 0.6 * (L[3] - L[1])) s.limit = Math.min(s.limit, n.b[1]);
     });
-    const kids = (p: number) => subtree(nodes, p).filter((j) => nodes[j]!.d === nodes[p]!.d + 1);
-    const k0 = kids(li), c0 = k0.length === 1 ? nodes[k0[0]!]! : null;
-    const rp = !LIST_CLASS.test(nodes[li]!.cls) && c0 && !c0.click && !c0.check && !label(c0) ? k0[0]! : li;
-    for (const j of kids(rp)) {
+    const rp = contentRoot(nodes, li);
+    const hasSiblingLists = multiListScrollView(nodes, li);
+    const rowNodes = hasSiblingLists
+      ? directKids(nodes, rp).flatMap((j) => {
+        if (!nodes[j]!.scroll && LIST_CLASS.test(nodes[j]!.cls)) return directKids(nodes, j);
+        const sub = [j, ...subtree(nodes, j)];
+        const hasContent = sub.some((k) => !!label(nodes[k]!) || nodes[k]!.click || nodes[k]!.check);
+        return hasContent ? [j] : [];
+      })
+      : directKids(nodes, rp);
+    for (const j of rowNodes) {
       const sub = [j, ...subtree(nodes, j)], r = nodes[j]!.b, ra = Math.max(1, area(r));
       const texts = [...new Set(sub.map((k) => label(nodes[k]!)).filter(Boolean))];
       const plain = sub.map((k) => nodes[k]!.text).filter(Boolean);

@@ -80,6 +80,62 @@ describe("formatElements", () => {
     expect(out[0]).toStartWith("    [1]<TextView />");
     expect(out[0]).not.toContain("[9]<Button");
   });
+
+  test("falls back to content_desc when text is whitespace-only", () => {
+    const back = node("back", "android.widget.Button", 100, {
+      text: "   ", content_desc: "Back", flags: { ...FLAGS, clickable: true },
+    });
+    const blankBoth = node("blank", "android.widget.Button", 200, {
+      text: "\n\t", content_desc: "   ", flags: { ...FLAGS, clickable: true },
+    });
+    const padded = node("padded", "android.widget.TextView", 300, {
+      text: "  Hello  ", content_desc: "Ignored",
+    });
+    const result = formatElements([back, blankBoth, padded]);
+    expect(result.elements).toBe([
+      '    [1]<Button /> "Back"  [0,100][1080,200]',
+      '    [2]<Button />  [0,200][1080,300]',
+      '    <TextView /> "  Hello  "  [0,300][1080,400]',
+    ].join("\n"));
+    expect(result.elements).not.toContain("Text escapes:");
+  });
+
+  test("displayText uses exact ECMAScript whitespace trim (U+FEFF vs U+0085)", () => {
+    const bomText = node("bom_text", "android.widget.Button", 100, {
+      text: "\uFEFF", content_desc: "Back", flags: { ...FLAGS, clickable: true },
+    });
+    const nelText = node("nel_text", "android.widget.Button", 200, {
+      text: "\u0085", content_desc: "Ignored", flags: { ...FLAGS, clickable: true },
+    });
+    const bomBoth = node("bom_both", "android.widget.Button", 300, {
+      text: "\uFEFF\u00A0\u2028", content_desc: "\uFEFF", flags: { ...FLAGS, clickable: true },
+    });
+    const nelDesc = node("nel_desc", "android.widget.Button", 400, {
+      text: "   ", content_desc: "\u0085", flags: { ...FLAGS, clickable: true },
+    });
+    const result = formatElements([bomText, nelText, bomBoth, nelDesc]);
+    expect(result.elements).toBe([
+      '    [1]<Button /> "Back"  [0,100][1080,200]',
+      '    [2]<Button /> "\u0085"  [0,200][1080,300]',
+      '    [3]<Button />  [0,300][1080,400]',
+      '    [4]<Button /> "\u0085"  [0,400][1080,500]',
+    ].join("\n"));
+    expect(result.elements).not.toContain("Text escapes:");
+  });
+
+  test("escapes double quotes in resource_id so id attributes remain parseable", () => {
+    const quoted = node("quoted", "android.widget.Button", 200, {
+      resource_id: 'com.app:id/btn"1',
+      text: 'Say "Hi"',
+      flags: { ...FLAGS, clickable: true },
+    });
+    expect(lines(formatElements([quoted]).elements)).toEqual([
+      '    [1]<Button id="btn&quot;1" /> "Say \\"Hi\\""  [0,200][1080,300]',
+    ]);
+    expect(lines(formatElements([quoted], { verbosity: "full" }).elements)[0]).toContain(
+      'id="btn&quot;1"',
+    );
+  });
 });
 
 describe("isValidAppId", () => {

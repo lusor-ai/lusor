@@ -19,8 +19,9 @@ bundle_id: com.etsy.etsyforios
 2. 결과 화면에 상품 개수(예: 10,000+ items)와 매물 그리드가 표시됩니다.
 
 ## 필터
-- 결과 페이지에서 Filters를 탭합니다. 패널은 Sort by와 Etsy's best로 시작해 Category, Item type, Item format, Estimated delivery, Price, Shipping, Ships to, Ships from이 이어지며, 그 아래에는 상품에 따라 Material, Color, Occasion 같은 섹션이 나옵니다. 스크롤해 원하는 섹션으로 이동합니다.
-- 패널 하단 버튼으로 필터를 적용한 뒤 결과 개수가 바뀌었는지 확인합니다.
+- 결과 페이지에서 필터 패널을 엽니다. Android에서는 설명이 `Filter`인 아이콘입니다. 패널은 Sort by와 Etsy's best로 시작해 Category, Item type, Item format, Estimated delivery, Price, Shipping, Ships to, Ships from이 이어지며, 그 아래에는 상품에 따라 Material, Color, Occasion 같은 섹션이 나옵니다. 스크롤해 원하는 섹션으로 이동합니다.
+- 패널 하단 버튼으로 필터를 적용한 뒤 결과 위에 표시되는 선택된 칩을 확인합니다. 개수는 10,000+ items 그대로일 수 있습니다.
+- Android에서는 정렬하거나 가격 범위를 설정하거나 가격을 비교하거나 매물의 가격, 평점, 배송을 보고하기 전에 [references/android-search-filters-and-real-prices.ko.md](references/android-search-filters-and-real-prices.ko.md)를 엽니다.
 
 ## 매물 정보 읽기
 - 매물의 사진이나 제목을 탭해 엽니다. 카드의 하트를 누르면 Favorites에 저장되므로 요청받지 않았다면 누르지 않습니다.

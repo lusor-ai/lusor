@@ -58,10 +58,11 @@ export function redactUrl(url: string): string {
 
     if (queryString.length === 0) return url;
 
-    // FAST PATH: Quick check if any sensitive keywords present
+    // FAST PATH: Quick check if any sensitive keywords or percent-encoded keys are present
     // Using indexOf is faster than regex for simple substring matching
     const lower = queryString.toLowerCase();
     const hasSensitive =
+        lower.includes("%") ||
         lower.includes("token") ||
         lower.includes("key") ||
         lower.includes("password") ||

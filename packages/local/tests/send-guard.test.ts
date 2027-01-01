@@ -813,6 +813,60 @@ describe("sendLikeCall multilingual backstop and irreversible flag", () => {
     expect(sendLikeCall("tap_element", { index: 3 }, dePayTree)).toBe("Zahlen");
   });
 
+  test("classifies Hindi send, reply, post, share, and payment actions while excluding read-only labels", () => {
+    const button = (label: string) => `<FrameLayout />  [0,0][1080,2400]\n    [1]<Button /> "${label}"  [40,2100][1040,2240]`;
+    const tapLabel = (label: string) => sendLikeCall("tap_element", { index: 1 }, button(label));
+
+    for (const label of [
+      "भेजें", "संदेश भेजें", "फिर भी भेजें", "फिर से भेजें या हटाएं", "जवाब दें", "SMS के द्वारा उत्तर दें",
+      "पोस्ट करें", "ट्वीट करें", "प्रकाशित करें", "सबमिट करें", "शेयर करें", "साझा करें",
+      "भुगतान करें", "₹1,499.00 का भुगतान करें", "पे करें", "पैसे ट्रांसफ़र करें", "अभी खरीदें", "ऑर्डर करें", "दान करें",
+    ]) {
+      expect(tapLabel(label)).toBe(label);
+    }
+    expect(tapLabel("अभी \u0916\u093C\u0930\u0940\u0926\u0947\u0902")).not.toBeNull();
+    expect(tapLabel("अभी \u0959\u0930\u0940\u0926\u0947\u0902")).not.toBeNull();
+
+    for (const label of [
+      "भेजे गए", "भेजा जा रहा है...", "संदेश नहीं भेजा गया", "जवाब", "फ़ोन कॉल का जवाब दें", "पोस्ट", "भुगतान इतिहास",
+      "भुगतान का तरीका", "ऑर्डर ट्रैक करें", "मेरे ऑर्डर", "खरीदारी का इतिहास", "शेयर बाज़ार", "रद्द करें",
+      "कल शाम को मुझे याद दिलाना कि दुकान वाले को पैसे भेजें",
+    ]) {
+      expect(tapLabel(label)).toBeNull();
+    }
+  });
+
+  test("guards Enter and unlabelled icons in Hindi composers but not in Hindi search fields", () => {
+    const composer = (hint: string) => [
+      `<FrameLayout />  [0,0][1080,2400]`,
+      `    [1]<EditText id="input" focused="true" /> "${hint}"  [40,2200][900,2320]`,
+      `    [2]<ImageButton />  [920,2200][1060,2320]`,
+    ].join("\n");
+    for (const hint of ["संदेश", "मैसेज लिखें", "टिप्पणी जोड़ें", "जवाब लिखें"]) {
+      expect(sendLikeCall("key", { keyCode: 66 }, composer(hint))).toBe("Enter");
+      expect(sendLikeCall("tap_element", { index: 2 }, composer(hint))).toContain("unlabelled icon");
+    }
+    expect(sendLikeCall("key", { keyCode: 66 }, composer("खोजें"))).toBeNull();
+    expect(sendLikeCall("tap_element", { index: 2 }, composer("खोजें"))).toBeNull();
+  });
+
+  test("guards the confirm button on Hindi payment screens while leaving navigation free", () => {
+    const screen = (title: string, label: string) => [
+      `<FrameLayout />  [0,0][1080,2400]`,
+      `    <TextView /> "${title}"  [320,140][900,220]`,
+      `    [1]<Button /> "${label}"  [40,2100][1040,2240]`,
+    ].join("\n");
+    for (const title of ["कार्ड नंबर", "यूपीआई पिन डालें", "भुगतान की पुष्टि करें"]) {
+      for (const label of ["जारी रखें", "पुष्टि करें", "आगे ब\u095Dें", "आगे ब\u0922\u093Cें"]) {
+        expect(sendLikeCall("tap_element", { index: 1 }, screen(title, label))).toBe(label);
+      }
+      for (const label of ["वापस जाएं", "रद्द करें", "बंद करें", "बदलें", "सहायता"]) {
+        expect(sendLikeCall("tap_element", { index: 1 }, screen(title, label))).toBeNull();
+      }
+    }
+    expect(sendLikeCall("tap_element", { index: 1 }, screen("सेटिंग", "जारी रखें"))).toBeNull();
+  });
+
   test("excludes Korean Restore Purchases while keeping Korean purchase buttons send-like", () => {
     const koStoreTree = [
       `<FrameLayout />  [0,0][1080,2400]`,
@@ -1012,6 +1066,15 @@ describe("isUserSendConfirmation", () => {
       "打开好友列表",
     ];
     for (const reply of negatives) {
+      expect(isUserSendConfirmation(reply)).toBe(false);
+    }
+  });
+
+  test("accepts Hindi confirmations and rejects Hindi refusals, questions, and redirects", () => {
+    for (const reply of ["हाँ", "हां", "जी हाँ", "ठीक है", "भेजें", "भेज दो", "हाँ, भेज दीजिए", "कृपया भेज दें", "जारी रखें", "हाँ। भेजो।"]) {
+      expect(isUserSendConfirmation(reply)).toBe(true);
+    }
+    for (const reply of ["नहीं", "जी नहीं", "मत भेजो", "भेज दो मत", "हाँ लेकिन अभी नहीं", "भेजें?", "रवि को भेजो", "कृपया"]) {
       expect(isUserSendConfirmation(reply)).toBe(false);
     }
   });

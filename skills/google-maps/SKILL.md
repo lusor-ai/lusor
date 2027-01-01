@@ -51,6 +51,8 @@ bundle_id: com.google.Maps
 - [references/filters-and-layers.md](references/filters-and-layers.md): on iPhone, the layers sheet, Explore chips, category filter chips and the full Filters sheet.
 - [references/directions-and-routes.md](references/directions-and-routes.md): the place sheet, directions controls, travel modes and the computed route screen.
 - [references/android-directions.md](references/android-directions.md): directions on Android, with route links, saved route options, transit times and stops.
+- [references/android-place-tabs-and-directory.md](references/android-place-tabs-and-directory.md): on Android, expanding taller place cards, jumping to About for Phone and Plus Code, avoiding tab and action button `ambiguous_match` errors, filtering venue Directories, reading Menu sub-tab prices, checking negative About attributes and gating Share or Reserve controls.
+
 
 ## Before reporting
 Report the place name with each value you read: rating, review count, category, status and hours as the screen shows them.

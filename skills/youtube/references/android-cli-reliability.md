@@ -127,9 +127,9 @@ YouTube 21.51.370 and phone-cli 0.7.7.
 - Element references became stale between CLI invocations
   when the snapshot sequence advanced.
 - Retrying with an older sequence did not work.
-- Selecting a suggestion with a text selector, without
-  combining it with --seq, succeeded:
-  `phone-cli tap --text "zoro vs mihawk full episode" --platform android`
+- Selecting a suggestion by its visible text while targeting
+  Android succeeded. The text-based selector must not be combined
+  with a snapshot sequence constraint.
 - The following snapshot confirmed that the search query
   had changed to the selected suggestion.
 - The results area was still loading in that observation.

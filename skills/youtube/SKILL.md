@@ -13,7 +13,7 @@ bundle_id: com.google.ios.youtube
 - Open it with `phone_open({app: "com.google.android.youtube"})` on Android or `phone_open({app: "com.google.ios.youtube"})` on iPhone.
 - The bottom bar holds Home, Shorts, the Create button (+), Subscriptions and You. Pick tabs by label, not position.
 - Search is the magnifying glass at the top right. Type the query and press Enter.
-- On Android, read [references/android-search-and-filters.md](references/android-search-and-filters.md) before applying Search filters, skipping Sponsored results, sorting a channel's Videos tab or checking the contents of a creator playlist.
+- On Android, read [references/android-search-and-filters.md](references/android-search-and-filters.md) for the tablet Filter button and read-only playlist menu checks, and before applying Search filters, skipping Sponsored results, sorting a channel's Videos tab or checking the contents of a creator playlist.
 - You holds the history, playlists, Watch later and the account switcher.
 
 ## Watching a video

@@ -1,6 +1,6 @@
 ---
 name: google-calendar
-description: Navigate months, search entries, preview a blank event or check next-week meeting availability in Google Calendar for Android.
+description: Switch between Schedule and Day, jump to a month, search entries, preview a blank event or check meeting availability in Google Calendar for Android.
 keywords: [calendar, availability, meeting, scheduling, search, month, preview]
 platform: android
 app_package: com.google.android.calendar
@@ -8,6 +8,24 @@ author: towtu
 ---
 
 # Google Calendar
+
+## Schedule shortcuts on Android 17
+
+Tested in English on a Motorola Edge 70 Pro+ with Calendar 2026.48.0-1037621101-release. Check the foreground package and use a fresh tree after each action. Stop for sign-in or account recovery. Ask before saving, inviting, deleting or changing account settings.
+
+### Jump to another month and return
+
+In Schedule, look for dated rows ending in `Open Day View`. Tap the toolbar month once and let the picker settle. A month button such as `Feb` has the full month as its description. Use the unique target button, checking the year before crossing a year boundary. Verify the toolbar and the first dated Schedule row together. The expanded picker can also show dated cells with item counts. Ignore those when checking the Schedule position.
+
+Tap `Jump to Today` and verify today's full date. The picker can stay open. Collapse it with the toolbar month only if picker controls remain. Verify the dated rows are still present and picker controls are gone.
+
+### Inspect one day and keep your place
+
+Tap the requested full date ending in `Open Day View`. Verify the same date now offers `Open Schedule View`. These labels name the destination. Android Back left Calendar here and reopening reset the date to today. Instead tap the dated `Open Schedule View` header, then verify the requested date in Schedule before moving on.
+
+### Verify an empty search
+
+After Search opens, check for one focused, empty `com.google.android.calendar:id/search_text` input. A ref from the first frame went stale even though the same ref number reappeared. Target the resource ID with the submit option of `type`. Use a full snapshot for the result. The interactive tree showed the query and focused Back button but omitted the empty result text. Require `No entries found for` with the exact query before reporting no matches in this view. Tap the in-app Back button and verify Schedule. Search history may retain the query.
 
 ## Month navigation, search and blank previews on Android 13
 

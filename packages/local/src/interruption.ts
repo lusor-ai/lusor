@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { JevAnswer, JevImage, JevQuestion } from "./checker.js";
 import { JevError } from "./checker.js";
-import { BOX_TH, JEV_YES } from "./frame-box.js";
+import { BOX_TH, isTouchPoint, JEV_YES } from "./frame-box.js";
 import type { IosRead, IosWalkIo } from "./crawl-walk.js";
 
 export type InterruptionKind = "passcode" | "faceid" | "modal";
@@ -85,7 +85,9 @@ function boxedClose(a: Record<string, JevAnswer>, W: number, H: number): Interru
   if (typeof conf === "number" && conf < BOX_TH) return null;
   const { left: l, right: r, top: t, bottom: btm } = b;
   if (![l, r, t, btm].every((v) => typeof v === "number" && Number.isFinite(v)) || !(r! > l! && btm! > t!)) return null;
-  return { x: Math.round(((l! + r!) / 2) * W), y: Math.round(((t! + btm!) / 2) * H), box: [l! * W, t! * H, r! * W, btm! * H] };
+  const x = Math.round(((l! + r!) / 2) * W), y = Math.round(((t! + btm!) / 2) * H);
+  if (!(W > 0 && H > 0) || !isTouchPoint({ x, y }, { width: W, height: H })) return null;
+  return { x, y, box: [l! * W, t! * H, r! * W, btm! * H] };
 }
 
 /** One frame the checker judges, with its size in the tap units a press is sent in. */

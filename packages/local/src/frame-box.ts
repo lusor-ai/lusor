@@ -10,6 +10,13 @@ export async function cropFrames(image: JevImage, frames: Record<string, readonl
 }
 export const BOX_TH = 0.33;
 
+/** Whether the phone can take a touch at `point` once rounded to the pixel sent. Of an unknown size, only the lower bounds are checked. */
+export function isTouchPoint(point: { x: number; y: number }, size: { width: number; height: number } | null): boolean {
+  const x = Math.round(point.x), y = Math.round(point.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return false;
+  return !size || !(size.width > 0 && size.height > 0) || (x < size.width && y < size.height);
+}
+
 interface FrameBox {
   verdict: "found" | "unsure" | "hidden";
   x: number; y: number;
@@ -27,7 +34,8 @@ export async function boxOnFrame(ask: (purpose: string, images: Record<string, J
   const okBox = [b.left, b.right, b.top, b.bottom].every((v) => typeof v === "number" && Number.isFinite(v));
   const x = okBox ? Math.round(((b.left! + b.right!) / 2) * W * 10) / 10 : NaN, y = okBox ? Math.round(((b.top! + b.bottom!) / 2) * H * 10) / 10 : NaN;
   const w = okBox ? (b.right! - b.left!) * W : NaN, h = okBox ? (b.bottom! - b.top!) * H : NaN;
-  const sure = okBox && confidence !== null && confidence >= BOX_TH;
+  const usable = okBox && w > 0 && h > 0 && isTouchPoint({ x, y }, { width: W, height: H });
+  const sure = usable && confidence !== null && confidence >= BOX_TH;
   return { verdict: sure ? "found" : "unsure", x, y, w, h, confidence, noul };
 }
 export const JEV_YES = 0.5;

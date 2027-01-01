@@ -15,6 +15,7 @@ import {
   type DeviceRoute,
   type ProfileReadMode,
 } from "./device-profile.js";
+import { isTouchPoint } from "./frame-box.js";
 import {
   kindOf,
   locate,
@@ -536,11 +537,7 @@ function hasValidFrame(frame: InteractFrame | null | undefined, size: InteractSi
   const [x, y, w, h] = frame;
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return false;
   if (w <= 0 || h <= 0) return false;
-  if (size && size.width > 0 && size.height > 0) {
-    const point = frameCenter(frame);
-    if (point.x < 0 || point.y < 0 || point.x >= size.width || point.y >= size.height) return false;
-  }
-  return true;
+  return isTouchPoint(frameCenter(frame), size);
 }
 
 const SLIDER_CLASS = /slider|seekbar/i;
@@ -1614,6 +1611,9 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
     }
 
     const words = target.words.trim();
+    if (target.frame && (!canCheck || !words) && !hasValidFrame(target.frame, this.knownSize())) {
+      return { ok: false, error: `target ${words ? JSON.stringify(words) : "frame"} has no usable bounds on this screen` };
+    }
     if (!canCheck) {
       if (target.frame) {
         const point = frameCenter(target.frame);
@@ -2667,6 +2667,23 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
           ref: extra.refGuard.ref,
           staleRef: stale,
           ...(stale.screen ? { screen: stale.screen } : {}),
+        };
+      }
+    }
+    if (wireVerb === "tap" || wireVerb === "set_value") {
+      const size = this.knownSize();
+      const point = { x: Number(params.x), y: Number(params.y) };
+      if (!isTouchPoint(point, size)) {
+        const where = size ? `outside the ${size.width}x${size.height} screen` : "not a point on the screen";
+        return {
+          ok: false,
+          verb: publicVerb,
+          error: `target point (${point.x}, ${point.y}) is ${where}; nothing was sent. Read the screen again if it has changed`,
+          point,
+          ...(extra.element ? { element: extra.element } : {}),
+          ...(extra.ref ? { ref: extra.ref } : {}),
+          ...(extra.semanticLabel ? { semanticLabel: extra.semanticLabel } : {}),
+          ...(extra.located ? { located: extra.located } : {}),
         };
       }
     }

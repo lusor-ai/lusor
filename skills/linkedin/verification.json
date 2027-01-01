@@ -8,6 +8,15 @@
       "device": "Samsung SM-S9310",
       "os_version": "Android 15",
       "app_version": "4.1.1280"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Navigate to Jobs, run a public job search in the Compose AI bar, apply Date posted and Easy Apply filters, inspect a listing up to the pre-apply gate, and reset filters cleanly",
+      "platform": "android",
+      "device": "Xiaomi Redmi Note 10 (M2101K7AG)",
+      "os_version": "Android 12",
+      "app_version": "4.1.1288"
     }
   ]
 }

@@ -113,3 +113,13 @@ The Settings tab lists Account, Chat Settings, Privacy & Security, Notifications
 
 ## Before reporting
 Report each message with the chat or channel it came from and the time as the screen shows it. Give counts exactly as displayed, for example "8.8M subscribers" or "1 of 430".
+
+
+## Additional Real-Phone Findings (Telegram v13.4.6 / Direct ADB)
+
+- **Tested environment:** Real Android device (`CPH2681`, `720x1604`), `org.telegram.messenger` v13.4.6 (7421) store bundled arm64-v8a, via Windows PowerShell + serverless **Direct ADB** over USB (no system `adb` installed on `PATH`).
+- **Direct ADB handshake quirk (Windows):** Running `phone-cli devices` alone leaves an unverified USB Android interface in the `unauthorized` state. Run a device-targeting command (such as `npx -y phone-cli snapshot -d <serial>`) while the phone screen is unlocked to trigger the USB debugging prompt and transition status to `device`.
+- **Dense unlabeled view hierarchy:** Snapshots contain many consecutive unlabeled `view` and `image` nodes. Filtering snapshots for `text|button|input` (e.g., `Select-String -Pattern "text|button|input"` on PowerShell) cleanly isolates actionable elements and bottom navigation tabs (`Chats`, `Contacts`, `Settings`, `Profile`, `Web tabs`).
+- **Settings search result labeling quirk:** After tapping `button "Search"` and typing `"Notifications"` into the focused input field, filtering the snapshot for `"Notification"` returned only the focused input node itself (`[e22] input "Notifications" [focused]`). Matching result rows did not expose text labels while the input held focus, causing naive `ref + offset` taps (e.g., `tap e24`) to hit unlabeled containers.
+- **`type` focus warning:** Calling `phone-cli type "<text>"` without an explicit `--ref` when the prior snapshot had no focused element emits a warning (`no element was focused in the last snapshot; keystrokes may be ignored`). Prefer `npx -y phone-cli type --ref <ref> "<text>" -d <serial>` after capturing a fresh snapshot.
+

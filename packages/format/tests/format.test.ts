@@ -80,6 +80,20 @@ describe("formatElements", () => {
     expect(out[0]).toStartWith("    [1]<TextView />");
     expect(out[0]).not.toContain("[9]<Button");
   });
+
+  test("escapes double quotes in resource_id so id attributes remain parseable", () => {
+    const quoted = node("quoted", "android.widget.Button", 200, {
+      resource_id: 'com.app:id/btn"1',
+      text: 'Say "Hi"',
+      flags: { ...FLAGS, clickable: true },
+    });
+    expect(lines(formatElements([quoted]).elements)).toEqual([
+      '    [1]<Button id="btn&quot;1" /> "Say \\"Hi\\""  [0,200][1080,300]',
+    ]);
+    expect(lines(formatElements([quoted], { verbosity: "full" }).elements)[0]).toContain(
+      'id="btn&quot;1"',
+    );
+  });
 });
 
 describe("isValidAppId", () => {

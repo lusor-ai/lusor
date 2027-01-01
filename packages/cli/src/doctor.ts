@@ -521,6 +521,17 @@ function toDefinedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return result;
 }
 
+function withVideoReaderProblem(check: DoctorCheck, problem: string | undefined): DoctorCheck {
+  if (!problem) return check;
+  const videoDetail = `Video reader config is incomplete (${problem})`;
+  const videoFix = `Set the missing video reader variable(s) (${problem.replace(/^missing /, "")}), or unset LUSOR_VIDEO_READER_* to use defaults.`;
+  return {
+    ...check,
+    detail: `${check.detail}. ${videoDetail}`,
+    fix: check.fix ? `${check.fix} ${videoFix}` : videoFix,
+  };
+}
+
 function checkModelKey(options: DoctorOptions, env: NodeJS.ProcessEnv): DoctorCheck {
   const modelSpec = options.model?.trim() || readConfiguredDefaultModel(options.configPath, env);
   const slashIndex = modelSpec.indexOf("/");
@@ -561,37 +572,39 @@ function checkModelKey(options: DoctorOptions, env: NodeJS.ProcessEnv): DoctorCh
     ...(video.videoReaderProblem ? { videoReaderProblem: video.videoReaderProblem } : {}),
   };
 
+  const report = (check: DoctorCheck): DoctorCheck => withVideoReaderProblem(check, video.videoReaderProblem);
+
   if (configured) {
     const sourceText = matchedEnvVars.length > 0 ? matchedEnvVars.join(", ") : `${provider} credentials`;
-    return {
+    return report({
       id: "model_key",
       label: "Model API key",
       status: "ok",
       detail: `Model ${modelSpec} key is set (${sourceText})`,
       meta,
-    };
+    });
   }
 
   const expectedLabel = expectedEnvVars.length > 0 ? expectedEnvVars[0] : `an API key for provider "${provider}"`;
   if (setKnownVars.length > 0) {
-    return {
+    return report({
       id: "model_key",
       label: "Model API key",
       status: "warn",
       detail: `No key for ${modelSpec} (${expectedLabel} is unset); other provider keys set: ${setKnownVars.join(", ")}`,
       fix: `Export ${expectedLabel}, or pass --model <provider/model> matching one of your configured keys (${setKnownVars.join(", ")}).`,
       meta,
-    };
+    });
   }
 
-  return {
+  return report({
     id: "model_key",
     label: "Model API key",
     status: "warn",
     detail: `No model API key found for ${modelSpec} (${expectedLabel} is unset)`,
     fix: `Export ${expectedLabel} (or pass --model with another provider key such as OPENAI_API_KEY, ANTHROPIC_API_KEY, or GEMINI_API_KEY).`,
     meta,
-  };
+  });
 }
 
 function countCloudDevices(payload: unknown): number | undefined {

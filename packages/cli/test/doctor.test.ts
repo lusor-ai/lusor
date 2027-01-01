@@ -863,3 +863,51 @@ describe("runDoctor adb recovery", () => {
     expect(check?.fix?.match(/Reconnect the offline Android phone/g)?.length).toBe(1);
   });
 });
+
+describe("runDoctor video reader diagnostics", () => {
+  test("surfaces partial video reader config in detail and fix even when model key is ok", async () => {
+    const report = await runDoctor({
+      homeDir: makeTempDir(),
+      cwd: makeTempDir(),
+      nodeVersion: "22.20.0",
+      env: {
+        DEEPSEEK_API_KEY: "sk-deepseek-test-secret",
+        LUSOR_VIDEO_READER_BASE_URL: "https://video.example.test/v1",
+      },
+      whichImpl: () => undefined,
+      execImpl: makeExec({}),
+      fetchImpl: mockFetch({}),
+    });
+
+    const modelCheck = report.checks.find((c) => c.id === "model_key");
+    expect(modelCheck?.status).toBe("ok");
+    expect(modelCheck?.meta?.videoReaderReady).toBe(false);
+    expect(modelCheck?.detail).toContain("Video reader config is incomplete (missing LUSOR_VIDEO_READER_API_KEY and LUSOR_VIDEO_READER_MODEL)");
+    expect(modelCheck?.fix).toContain("LUSOR_VIDEO_READER_API_KEY and LUSOR_VIDEO_READER_MODEL");
+    expect(modelCheck?.fix).toContain("LUSOR_VIDEO_READER_*");
+    expect(JSON.stringify(report)).not.toContain("sk-deepseek-test-secret");
+  });
+
+  test("appends video reader recovery advice when main model key is unset", async () => {
+    const report = await runDoctor({
+      homeDir: makeTempDir(),
+      cwd: makeTempDir(),
+      nodeVersion: "22.20.0",
+      env: {
+        LUSOR_VIDEO_READER_BASE_URL: "https://video.example.test/v1",
+        LUSOR_VIDEO_READER_API_KEY: "sk-video-secret-never-echo",
+      },
+      whichImpl: () => undefined,
+      execImpl: makeExec({}),
+      fetchImpl: mockFetch({}),
+    });
+
+    const modelCheck = report.checks.find((c) => c.id === "model_key");
+    expect(modelCheck?.status).toBe("warn");
+    expect(modelCheck?.detail).toContain("DEEPSEEK_API_KEY is unset");
+    expect(modelCheck?.detail).toContain("Video reader config is incomplete (missing LUSOR_VIDEO_READER_MODEL)");
+    expect(modelCheck?.fix).toContain("Export DEEPSEEK_API_KEY");
+    expect(modelCheck?.fix).toContain("LUSOR_VIDEO_READER_MODEL");
+    expect(JSON.stringify(report)).not.toContain("sk-video-secret-never-echo");
+  });
+});

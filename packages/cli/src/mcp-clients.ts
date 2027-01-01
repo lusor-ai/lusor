@@ -1,5 +1,5 @@
-import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { parse as parseToml } from "smol-toml";
 
 export type ClientId = "claude-code" | "cursor" | "codex" | "pi";
@@ -162,9 +162,12 @@ export function detectInstalledClients(
   });
 }
 
+/** `local` is Claude Code's own default scope: `claude mcp add` files the server under the current project in `~/.claude.json`. */
+export type InspectedScope = InitScope | "local";
+
 export interface InspectedClientConfig {
   readonly client: ClientId;
-  readonly scope: InitScope;
+  readonly scope: InspectedScope;
   readonly path: string;
   readonly serverName: string;
   readonly url: string;
@@ -289,9 +292,44 @@ function inspectAuthHeaderField(
   }
 }
 
+/**
+ * The directory Claude Code files `cwd`'s local-scope servers under: the repository's root, shared by its linked
+ * worktrees, or `cwd` itself outside a repository.
+ */
+function claudeProjectRoot(cwd: string): string {
+  const start = realpathSync(cwd);
+  for (let dir = start; ; dir = dirname(dir)) {
+    const dotGit = join(dir, ".git");
+    const stats = statSync(dotGit, { throwIfNoEntry: false });
+    if (stats?.isDirectory()) return dir;
+    if (stats?.isFile()) {
+      const gitDir = resolve(dir, readFileSync(dotGit, "utf8").replace(/^gitdir:/, "").trim());
+      const commonDirFile = join(gitDir, "commondir");
+      // Only a linked worktree has a commondir file. A submodule has none and is a project of its own.
+      if (!existsSync(commonDirFile)) return dir;
+      const commonDir = resolve(gitDir, readFileSync(commonDirFile, "utf8").trim());
+      return basename(commonDir) === ".git" ? dirname(commonDir) : commonDir;
+    }
+    if (dirname(dir) === dir) return start;
+  }
+}
+
+function claudeLocalServers(projects: unknown, cwd: string): unknown {
+  if (!isPlainObject(projects)) return undefined;
+  const withSlashes = (path: string) => path.split(sep).join("/");
+  let root: string;
+  try {
+    root = withSlashes(claudeProjectRoot(cwd));
+  } catch {
+    return undefined;
+  }
+  const project = Object.entries(projects).find(([path]) => withSlashes(path) === root)?.[1];
+  return isPlainObject(project) ? project.mcpServers : undefined;
+}
+
 function inspectJsonServerEntry(
   client: ClientId,
-  scope: InitScope,
+  scope: InspectedScope,
   path: string,
   serverName: string,
   matchedUrl: string,
@@ -397,14 +435,18 @@ export function inspectClientConfigs(
           malformed.push({ client, scope, path: configPath, reason: "Root JSON value is not an object" });
           continue;
         }
-        const servers = isPlainObject(parsed.mcpServers) ? parsed.mcpServers : undefined;
-        if (!servers) continue;
-
-        for (const [serverName, value] of Object.entries(servers)) {
-          if (!isPlainObject(value) || typeof value.url !== "string") continue;
-          const matchedUrl = matchTargetMcpUrl(value.url, targetMcpUrl);
-          if (!matchedUrl) continue;
-          configured.push(inspectJsonServerEntry(client, scope, configPath, serverName, matchedUrl, value, env));
+        const sources: [InspectedScope, unknown][] = [[scope, parsed.mcpServers]];
+        if (client === "claude-code" && scope === "user") {
+          sources.push(["local", claudeLocalServers(parsed.projects, cwd)]);
+        }
+        for (const [foundIn, servers] of sources) {
+          if (!isPlainObject(servers)) continue;
+          for (const [serverName, value] of Object.entries(servers)) {
+            if (!isPlainObject(value) || typeof value.url !== "string") continue;
+            const matchedUrl = matchTargetMcpUrl(value.url, targetMcpUrl);
+            if (!matchedUrl) continue;
+            configured.push(inspectJsonServerEntry(client, foundIn, configPath, serverName, matchedUrl, value, env));
+          }
         }
       } else {
         let parsed: unknown;

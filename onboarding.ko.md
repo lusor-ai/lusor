@@ -1,4 +1,4 @@
-[English](onboarding.md) | **한국어**
+[English](onboarding.md) | [简体中文](onboarding.zh-CN.md) | **한국어**
 
 # Lusor 에이전트 온보딩
 

@@ -4,6 +4,35 @@ description: "Lusor 应用、API、Lusor Phone 和 Lusor Mac 应用的新功能�
 rss: true
 ---
 
+<Update label="2026年12月31日" description="12月31日" tags={["Docs", "CLI", "MCP", "iOS", "Android", "Skills", "Web", "Community"]} rss={{ title: "2026年12月31日", description: "简体中文本地化上线 docs.lusor.ai/zh、lusor.ai/zh 及开源 README；browseapps.sh 扩展至 109 个技能、149 个真实手机 WebP 预览、data.browseapps.sh 数据集 CDN、创作者提交与 Hermes 发现端点；phone-cli v0.7.4 至 v0.7.6 发布 Windows x64 二进制、Cloud 映射、启动时锁定 MCP 路由以及 iOS/Android 遮挡修复；lusor-ai/lusor 扩展已验证与社区技能；Lusor 网页、iOS 26 配对与 Android 驱动可靠性改进。", date: "2026-12-31" }}>
+## 简体中文（`zh`）文档、站点与 README 本地化
+
+- [docs.lusor.ai/zh](https://docs.lusor.ai/zh) 现已上线完整的简体中文本地化，覆盖全部 132 个简体中文文档页面，并与英文、韩文按 `en`、`zh`、`ko` 顺序并列；同时在 `lusor-ai/lusor`、`lusor-ai/phone-cli` 和 `lusor-ai/blood-phone` 中加入了 `onboarding.zh-CN.md` 与 `README.zh-CN.md`。
+- 将 [lusor.ai](https://lusor.ai) 首页、导航、页脚、`/features`、`/pricing`、`/connect`、`/about` 及语言切换器 UI 本地化为简体中文（`/zh`）和韩文（`/ko`）。
+
+## BrowseApps（`browseapps.sh`）、`data.browseapps.sh` CDN 与代理技能发现
+
+- 将 [browseapps.sh](https://browseapps.sh/) 扩展至 109 个技能（38 个 Verified 应用技能和 55 个 Community 应用技能，带独立徽章与等级筛选，7 个 Core 技能，9 个可运行的 Kit），在 10 个交互式 App Map 中内置 149 个真实手机 WebP 预览，并升级 Map View：固定高度视口、连通的 2D 从左到右布局、方向箭头和结构化 Screen Inspector JSON。
+- 推出公开的 [data.browseapps.sh](https://data.browseapps.sh/) 数据集 CDN，提供直接 `Data CDN` 清单链接（`index.json`、每个地图的 `manifest.json` 和 `SHA256SUMS`）。
+- 为移动应用创作者升级 [browseapps.sh/submit](https://browseapps.sh/submit/)：在 3 步 `SKILL.md` PR 路径之外，提供无需 PR 的 GitHub 收录请求和预填的 `support@lusor.ai` 邮件；并发布带只读 CORS 的静态 `/.well-known/skills/index.json`、`/api/skills` 和 `/api/skills/<slug>` 发现端点，供 Hermes（`WellKnownSkillSource`）及兼容的代理技能中心使用。
+
+## 带 Windows x64 二进制与 Cloud 映射的 `phone-cli` `v0.7.4` 至 `v0.7.6`
+
+- **`phone-cli` `v0.7.6`。** 发布预构建 `win32-x64` Windows 二进制（`x86_64-pc-windows-msvc.zip`），修复 `phone doctor` 中的 Windows 1 MiB 栈溢出（由 [@Sameer200506](https://github.com/Sameer200506) 和 [@InfernoTJ](https://github.com/InfernoTJ) 报告），新增 iOS 快照遮挡提示（`[occluded by eN]`，`#58` 由 [@deepanshu1422](https://github.com/deepanshu1422)，由 [@rohitsux](https://github.com/rohitsux) 和 [@Christopher4113](https://github.com/Christopher4113) 报告），改进冷启动 iOS 27 触控就绪性（`#59` 由 [@deepanshu1422](https://github.com/deepanshu1422)）与混合视觉 ref 连续性（由 [@NoureddinBakir](https://github.com/NoureddinBakir) 报告），将 `phone map record` 路由到活跃的温守护进程（由 [@govindsain13](https://github.com/govindsain13) 报告），修复 Android 透传容器遮挡误报（由 [@BibekPathak](https://github.com/BibekPathak) 和 [@rishavnaskar](https://github.com/rishavnaskar) 报告），新增 macOS 陈旧会话锁回收（`#57` 由 [@deepanshu1422](https://github.com/deepanshu1422)），在 `phone record --sanitize` 中新增设备 ID 脱敏（`#61` 由 [@farazkhaf](https://github.com/farazkhaf)），并修复温守护进程混合模式与 ref 保留（`#64` 和 `#65` 由 [@farazkhaf](https://github.com/farazkhaf)）。将 [phone-cli 文档](/zh/core/phone-cli) 在 EN、KO、ZH 中更新至 `v0.7.6`。
+- **`phone-cli` `v0.7.5`。** 为所有 MCP 工具新增启动时锁定的本地与 `--cloud` MCP 路由，将 MCP `phone_screenshot` 默认切换为仅字节的内联 PNG，并提供可选的 fd 锚定 `--screenshot-dir` 隔离，同时更新了 Hermes Agent 插件指南（`0.7.5`）。
+- **`phone-cli` `v0.7.4` 与源码驱动修复。** 新增 `phone --cloud map record` 和 `phone --cloud walk`，以及带 17 屏 Android YouTube 地图的 `chrome:v1` 应用地图指纹（`#45` 由 [@jaggureddy11](https://github.com/jaggureddy11)），Android 粘性浮层遮挡提示（`#40`），`vphone-cli` `3.6.0` 兼容性，Live View 陈旧选择保护（`#48` 由 [@farazkhaf](https://github.com/farazkhaf)），无根容器 tarball 提取（`#47` 由 [@Sch476](https://github.com/Sch476)），还有 Android Helper DEX 显示尺寸和 `cmd media_session dispatch` 媒体按键，以及已合入源码的 WSL2 `adb.exe` 解析（`#80`）、键盘安全 Android 滚动（`#81`）、紧凑 `desc` 快照输出、无线 ADB 去重和 `phone open` 启动失败报告（`#70`）修复。
+
+## 已验证的社区技能与开源目录更新
+
+- **已验证的 Android 技能指南。** 在 `lusor-ai/lusor` 上发布经真实手机验证的 Android 指南：Google Maps 评论（`#219` 由 [@clintgalendez](https://github.com/clintgalendez)）、Amazon Shopping 搜索、筛选与购物车（`#225` 由 [@Sameer200506](https://github.com/Sameer200506)）、Android Chrome 与无痕模式（`#247` 由 [@ratishoberoi](https://github.com/ratishoberoi)）、YouTube Shorts（`#248` 由 [@msherazsadiq](https://github.com/msherazsadiq)）、Reddit 搜索修复、评论与社区（`#251` 由 [@maazmuhammad713](https://github.com/maazmuhammad713)）、Booking.com Android 16 住宿（`#257` 由 [@iamdpsingh](https://github.com/iamdpsingh)），并将 Samsung Display 验证指南（`#263` 由 [@kimtour](https://github.com/kimtour)）连同韩文对齐一起合入源码，以及 `XCUIElementTypeTextView`（`#237` 由 [@cayde-6](https://github.com/cayde-6)）和英文数量单位（`#223` 由 [@CodingMava](https://github.com/CodingMava)）格式修复。
+- **社区应用技能。** 在 `skills-unverified/` 中新增并镜像社区技能：Apple Reminders（`#217` 由 [@Christopher4113](https://github.com/Christopher4113)）、Resy（`#218` 由 [@clarity-digital-development](https://github.com/clarity-digital-development)）、Telegram（`#220` 由 [@BibekPathak](https://github.com/BibekPathak)）、Apple Calendar（`#221` 由 [@rohitsux](https://github.com/rohitsux)，`#236` 由 [@cayde-6](https://github.com/cayde-6)）、Google Calendar（`#228` 由 [@Prabhat1702002](https://github.com/Prabhat1702002)）、OpenTable（`#229` 由 [@govindsain13](https://github.com/govindsain13)，`#244` 由 [@NoureddinBakir](https://github.com/NoureddinBakir)）、Depop（`#233` 由 [@deepanshu1422](https://github.com/deepanshu1422)）、Facebook（`#235` 由 [@shivaml](https://github.com/shivaml)，`#262` 由 [@rafiq11235](https://github.com/rafiq11235)）、PayPal（`#258` 由 [@iamdpsingh](https://github.com/iamdpsingh)）、VLC（`#268` 由 [@BennyPerumalla](https://github.com/BennyPerumalla)）和 Apple Messages（`#270` 由 [@salogamer2002](https://github.com/salogamer2002)），并在 [lusor.ai/skills](https://lusor.ai/skills) 上与已验证技能一同同步。
+
+## Lusor 应用、iOS 26 配对与可靠性改进
+
+- **账户隐私、配对与 Live View。** 在 Lusor 网页应用的 `Settings > Privacy` 下新增自助 **Delete account**，连接原生 Windows `lusor-pair` CLI 以支持 iOS 26 配对，同时将浏览器 WebUSB 配对限制在 macOS 和 Linux，在已配对的主屏幕（TestFlight 构建 38）中新增 **Share diagnostics**，保持 LiveView 视频在 Steps 面板后不调暗，并让 `Cancel setup` 在释放失败后仍可重试。
+- **Android Launcher 与驱动可靠性。** 将 Android Launcher 更新至 `0.1.60` 和 `0.1.61`，新增 `AdbDriver.dumpXml` `--compressed` 重试诊断、Android Chrome 前台自愈、有界 `startApp` 超时、非折叠 Android Emulator 分类修复，以及可选精简 `<3.9 MiB` `blood-proxy` 构建（支持 Unix `SIGHUP` 和 `SIGPIPE` 处理）。
+</Update>
+
 <Update label="2026年12月30日" description="12月30日" tags={["API", "SDK", "Integrations", "CLI", "iOS", "Android", "Skills", "Cloud Phones", "Community"]} rss={{ title: "2026年12月30日", description: "托管 Web API 将 29 个端点迁移至 /v1/web/*，新增 6 个 AI Search 端点、@lusor/sdk 3.0.0、9 章节 API 参考与旧路径重定向；原生 Lusor Zapier 应用进入 Private Beta（v1.0.0）；browseapps.sh 扩展至 7 个应用的 10 个交互式 App Maps，chrome:v1 屏幕指纹一致性契约合入源码；开源 Lusor v0.7.26 至 v0.7.33 新增 MIT --humanize、4 个新 Kits、中日韩与印度数字解析、Rust CLI 0.2.12 回环安全修复、驱动修复与社区技能；发布 phone-cli v0.7.2 与 v0.7.3、blood-phone v0.4.0 及 Cloud 运行可靠性改进。", date: "2026-12-30" }}>
 ## 托管 Web API（`/v1/web/*`）、`@lusor/sdk` `3.0.0` 与全新 API Reference
 
@@ -25,7 +54,7 @@ rss: true
 **[browseapps.sh](https://browseapps.sh/) 现已发布 10 个经过验证的交互式 App Maps，覆盖 7 个应用，`chrome:v1` 屏幕指纹一致性契约也已合入源码。**
 
 - 将 [browseapps.sh](https://browseapps.sh/) 扩展至 10 个经过验证的交互式 App Maps，覆盖 7 个应用：Android 和 iOS 上的 Amazon Shopping、Android 和 iOS 上的 Airbnb、Android 上的 Uber Eats、Android 上的 YouTube、Android 上的 Google Maps、Android 上的 Spotify，以及 Android 和 iOS 上的 Settings；同时为 Map View 中无标题屏幕提供了更清晰的显示标签。
-- 将 `chrome:v1` 稳定版 Chrome 屏幕指纹及其 14 个跨语言一致性测试向量合入源码中的 `app_maps/SCHEMA.md`，作为 `@lusor/local` 和 `phone-cli` 的一致性契约（尚未在 `phone-cli` `v0.7.3` 中发布）。
+- 将 `chrome:v1` 稳定版 Chrome 屏幕指纹合入源码中的 `app_maps/SCHEMA.md`，并将 14 个跨语言黄金测试样例放在 `app_maps/fingerprint-vectors.json` 中，作为 `@lusor/local` 和 `phone-cli` 的一致性契约（尚未在 `phone-cli` `v0.7.3` 中发布）。
 
 ## 开源 Lusor `v0.7.26` 至 `v0.7.33`、Kits 与社区技能
 

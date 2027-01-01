@@ -335,8 +335,8 @@ npx lusor-ai interact --id "$TASK_ID" --stop
 | 已停用的路由 | `POST /v1/interact` 的 `direct` 替代写法 |
 | --- | --- |
 | `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/state` | `{ "type": "state" }` |
-| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }` |
-| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }` |
+| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`（已弃用的 `GET` 返回原始 PNG 字节，而 `direct` 会在已完成回合的 `output` 中返回 `screenshot` HTTPS URL 或内联 `data:image/png;base64,...` 数据 URL） |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`，或在迁移还需要 UI 树（`elements`）的感知捕获调用时使用 `[{ "type": "screenshot" }, { "type": "state" }]` |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/tap` | `{ "type": "tap", "ref": "e0" }`、`{ "type": "tap", "text": "..." }` 或 `{ "type": "tap", "x": 540, "y": 204 }` |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/swipe` | `{ "type": "swipe", "startX": 540, "startY": 1600, "endX": 540, "endY": 600 }` |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/type` | `{ "type": "type", "text": "..." }` 或 `{ "type": "fill", "ref": "e0", "text": "..." }` |

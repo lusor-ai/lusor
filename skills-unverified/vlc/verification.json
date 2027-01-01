@@ -1,0 +1,49 @@
+{
+  "runs": [
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Set playback speed to 1.5x for this video only, jump to exactly 3:00 and leave the video paused",
+      "platform": "android",
+      "device": "LAVA LXX504",
+      "os_version": "Android 15",
+      "app_version": "3.7.2"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Turn on the equalizer and select the Rock preset",
+      "platform": "android",
+      "device": "LAVA LXX504",
+      "os_version": "Android 15",
+      "app_version": "3.7.2"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Set a sleep timer for 1 hour 30 minutes, confirm it, then remove it and confirm it is gone",
+      "platform": "android",
+      "device": "LAVA LXX504",
+      "os_version": "Android 15",
+      "app_version": "3.7.2"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Make the video repeat, then report its resolution and video codec from Video information",
+      "platform": "android",
+      "device": "LAVA LXX504",
+      "os_version": "Android 15",
+      "app_version": "3.7.2"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Set a 20 minute sleep timer that waits for the current item to finish and report the end time VLC shows",
+      "platform": "android",
+      "device": "LAVA LXX504",
+      "os_version": "Android 15",
+      "app_version": "3.7.2"
+    }
+  ]
+}

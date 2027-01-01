@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { APP_NAMES, appIdFor, formatElements, isValidAppId, type NodeFlags, type StructuredNode } from "../src/index.js";
+import { APP_NAMES, appIdFor, formatElements, isEditable, isValidAppId, type NodeFlags, type StructuredNode } from "../src/index.js";
 
 const FLAGS: NodeFlags = {
   clickable: false, focusable: false, checkable: false, scrollable: false, long_clickable: false, focused: false, enabled: true,
@@ -45,6 +45,32 @@ describe("formatElements", () => {
     const { elements, interactive } = formatElements(SCREEN, { only: "editable" });
     expect(lines(elements)).toEqual(['    [1]<EditText /> "Search"  [0,500][1080,600]']);
     expect(interactive.map((e) => e.stable_id)).toEqual(["search"]);
+  });
+
+  test("iOS multiline text views are editable without treating Android text labels as inputs", () => {
+    const text = "x".repeat(4096);
+    const notes = node("notes", "XCUIElementTypeTextView", 100, {
+      text, flags: { ...FLAGS, focusable: true },
+    });
+    const label = node("label", "android.widget.TextView", 200, { text });
+    const staticText = node("static", "XCUIElementTypeStaticText", 300, { text });
+    const field = node("field", "android.widget.EditText", 400, {
+      text: "Title", flags: { ...FLAGS, focusable: true },
+    });
+    expect(isEditable(notes)).toBe(true);
+    expect(isEditable(label)).toBe(false);
+    expect(isEditable(staticText)).toBe(false);
+    const filtered = formatElements([notes, label, staticText, field], { only: "editable" });
+    expect(filtered.interactive.map((entry) => entry.stable_id)).toEqual(["notes", "field"]);
+    expect(filtered.elements).toContain("…[truncated]");
+    expect(filtered.elements).not.toContain(text);
+    for (const verbosity of ["default", "compact", "full"] as const) {
+      const rendered = formatElements([notes], { verbosity }).elements;
+      expect(rendered).toContain("…[truncated]");
+      expect(rendered).not.toContain(text);
+    }
+    expect(formatElements([label]).elements).toContain(text);
+    expect(formatElements([staticText]).elements).toContain(text);
   });
 
   test("screen text cannot add a line or forge an element", () => {

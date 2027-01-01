@@ -3,7 +3,7 @@ title: "phone-cli"
 description: "Control real iOS 27+ iPhones, Android phones, emulators, and Lusor Cloud Phones from your terminal or agent with flat CLI commands and stdio MCP."
 ---
 
-`phone-cli` (binary `phone`, alias `phone-cli`, source at [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)) gives coding agents a single command-line tool, a local stdio MCP server, and a hosted remote Streamable HTTP MCP endpoint (`https://mcp.phone-cli.dev/mcp`) for real iPhones, Android phones, emulators, and optional cloud phones. Local mode runs directly on your machine with no Lusor account, no model API key, and no telemetry. See the [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md) for the full upstream guide and release details.
+`phone-cli` (binary `phone`, alias `phone-cli`, source at [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)) gives coding agents a single command-line tool, a local stdio and loopback Streamable HTTP MCP server, and a hosted remote Streamable HTTP MCP endpoint (`https://mcp.phone-cli.dev/mcp`) for real iPhones, Android phones, emulators, simulators, macOS desktop apps, and optional cloud phones. Local mode runs directly on your machine with no Lusor account, no model API key, and no telemetry. See the [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md) for the full upstream guide and release details.
 
 ```bash
 npm install -g phone-cli
@@ -14,28 +14,40 @@ phone snapshot
 
 You can also run without installing globally via `npx -y phone-cli devices`. Global installation registers both the `phone` binary and the `phone-cli` alias.
 
-In `v0.4.0`, prebuilt npm release binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`). Windows and Linux (`arm64`) require building from source with Rust (`cd crates && cargo build --release -p phone-cli` from [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)).
+**Fast repeat calls.** Running `npx phone-cli` on every command adds roughly 3.5 s of package resolution overhead, which can miss auto-hiding overlays such as 2 to 3 s video player controls. Install globally with `npm install -g phone-cli` (about 12 ms binary startup) and start `phone daemon start` with `--daemon` (or `PHONE_CLI_DAEMON=1`) to keep device sessions warm (about 500 ms snapshots).
 
-## Included in v0.4.0
+In `v0.7.6`, prebuilt npm and GitHub Release binaries ship for macOS (`arm64`, `x64`), Linux (`x64`), and Windows (`x64`). Only Linux (`arm64`) requires building from source with Rust (`git clone https://github.com/lusor-ai/phone-cli && cd phone-cli/crates && cargo build --release -p phone-cli`).
 
-`phone-cli` `v0.4.0` ships all 19 flat CLI commands, `--format <compact|markdown|json>` (alias `md`), 4 embedded skill files (`SKILL.md`, `onboarding.md`, `install.md`, and `setup-prompt.md`), and 15 MCP tools returned by `tools/list` (16 accepted names including the backward-compatible `phone_cdp` alias):
+## Included in v0.7.6
 
-- **Core control and screen reading.** `devices`, `doctor`, `snapshot`/`tree`, `read [-i]` (Markdown output by default), `tap`, `type`, `swipe`, `scroll`, `press`, `open`, and `screenshot`.
+`phone-cli` `v0.7.6` ships all 28 flat CLI commands, `--format <compact|markdown|json>` (alias `md`), 4 embedded skill files (`SKILL.md`, `onboarding.md`, `install.md`, and `setup-prompt.md`), and 16 MCP tools returned by `tools/list` (17 accepted tool names including the backward-compatible `phone_cdp` alias) over both stdio and loopback Streamable HTTP:
+
+- **Core control, natural motion, and opt-in local hybrid vision.** `devices` (`rename`, `unname`, `wifi`, `pair-remote`, `unpair-remote`, plus `formFactor` and `deviceOs` classification), `doctor`, `snapshot`/`tree` (`-i`, `--read tree|hybrid`, `--som`, `--som-out`, `--screenshot`, `--base64`), `read` (Markdown output by default), `tap` (with `--long` / `long-tap`), `type`, `swipe`, `swipe-catch`, `scroll`, `press` (core, macOS chords, TV D-pad/media remote, and Wear OS/Watch keys), `open`, `no-thanks`, `screenshot`, `setup vision` (alias `vision <setup|status>`), and optional `--humanize` natural touch motion.
+- **Serverless zero-daemon transports, resident Helper DEX, and macOS WDA.** Pure-Rust Direct ADB (`--direct-adb` over `nusb` USB and Wireless ADB TLS 1.3) and `phone android pair` (TLS 1.3 + Ed25519 SPAKE2) require no external `adb` daemon. Embedded `usbmuxd` (`--embedded-usbmuxd`, auto-enabled on Linux when `/var/run/usbmuxd` is absent) removes the host `usbmuxd` requirement on Linux. Authenticated iOS 27+ RemotePairing (`phone devices pair-remote` and `--ios-host`) connects over direct Wi-Fi or Tailscale TCP without `usbmuxd` or Bonjour. On Android, an optional resident MIT Helper DEX (`PHONE_CLI_ANDROID_DEX`, piped `--stdio` by default) accelerates reads and actions and falls back to standard `adb` when absent. On macOS, `phone wda` automates Xcode WebDriverAgent setup and in-process `usbmuxd` forwarding for pre-iOS 27 iPhones and booted Simulators.
+- **Tier 3 native macOS desktop control (`--platform macos`).** Pass `--platform macos` (aliases `mac` and `desktop`, or `-d macos`) on macOS to read and drive local desktop apps via Apple's `AXUIElement`, `CGEvent`, and `/usr/sbin/screencapture` APIs with `{ ref, seq }` refs, `--som` overlays, and modifier key chords. Requires macOS Accessibility permission (plus Screen Recording for screenshots or `--som`), stays local-only (rejects `--cloud` and mobile transport flags), never hijacks implicit phone auto-selection, and requires Bearer authentication over Streamable HTTP MCP.
+- **Persistent warm daemon and single-driver device leases.** `phone daemon start|stop|status` (`--daemon`, `--daemon-sock`) keeps device sessions and Android Helper DEX channels warm over an owner-only Unix socket (loopback TCP with a 256-bit bearer token on Windows). Top-level `phone claim` / `phone release` and `phone lease acquire|renew|release|status` (`--lease`, `--wait-secs`) share `~/.phone-cli/leases.json` with monotonic fencing tokens and automatic dead-PID reaping for multi-agent coordination.
+- **Multi-device targets.** Preserves `xcrun simctl` `deviceTypeIdentifier` for renamed Apple Simulators (iPhone, iPad, Apple TV, Apple Watch, Vision Pro), auto-discovers local `vphone-cli` 3.x VMs (`vphone.sock`), auto-discovers optional out-of-process Linux `x86sim` simulators (zero GPL code linked or bundled), and classifies Android phones, tablets, Android TV, Fire TV, and Wear OS.
 - **Browser and WebView inspection.** `phone browser` (keeping `phone cdp` as an alias), `phone browser call` for raw JSON-RPC, and a loopback iOS 27+ Safari and WebView WebKit Inspector WebSocket bridge (`phone browser ws` with `--protocol <webkit|cdp>` and `--cdp-compat`).
-- **App maps, walking, and Live View.** `phone map <show|route|validate|sanitize|record>`, zero-LLM-key local BFS exploration with `phone walk` (which builds a separate local `app-map.json` file on your machine rather than updating your hosted Lusor Cloud workspace map), and local loopback browser Live View with `phone live`.
-- **Session recording and offline analysis.** `phone record` (timestamped `steps.json`, PNG keyframes, optional `recording.mp4`, `audio.wav`, `--sanitize`, and `replay.sh`) and `phone watch` (pure-Rust scene-change and stall or cycle loop detection, optional local `tesseract` OCR, optional local Whisper transcription, and opt-in BYOK vision OCR).
+- **App maps, walking, and Live View.** `phone map <show|route|validate|sanitize|record>`, zero-LLM-key local BFS exploration with `phone walk` (which builds a separate local `app-map.json` file on your machine rather than updating your hosted Lusor Cloud workspace map), and local loopback browser Live View with `phone live` (browser-only tap rings, swipe trails, top action banner, and one-click Stop button while screenshots stay clean).
+- **Session recording and offline analysis.** `phone record` (timestamped `steps.json`, PNG keyframes, optional `recording.mp4`, `audio.wav`, `--sanitize`, and `replay.sh`) and `phone watch` (pure-Rust scene-change and stall or period 2 to 4 cycle loop detection, optional local `tesseract` OCR, optional local Whisper transcription, and opt-in BYOK vision OCR).
+
+`v0.7.6` also publishes prebuilt Windows `x64` binaries as `phone-cli-v0.7.6-x86_64-pc-windows-msvc.zip`, with the Windows 1 MiB stack fix so `npx -y phone-cli` works out of the box on Windows `x64`. New in this release are iOS occlusion hints (`[occluded by eN]`), warm daemon `map record` routing, and iOS hybrid vision ref continuity.
 
 ## Supported platforms
 
-`phone-cli` combines native iOS 27+ accessibility tree and HID input, Android `adb` control across USB, Wi-Fi, and emulators, generational `{ ref, seq }` snapshot refs, built-in agent skills and MCP, and an optional `--cloud` flag in one CLI.
+`phone-cli` combines native iOS 27+ accessibility tree and HID input, older iOS and Simulator WDA, local `vphone-cli` 3.x VMs, Linux `x86sim`, Android `adb` and serverless Direct ADB, Tier 3 native macOS desktop control, generational `{ ref, seq }` snapshot refs, built-in agent skills and MCP, and an optional `--cloud` flag in one CLI.
 
 | Target | Connection and OS | Screen reading and input | Browser inspection | Account and cost |
 | --- | --- | --- | --- | --- |
-| Real iPhone (iOS 27+) | USB, Wi-Fi, or Tailscale built directly into the single `phone` binary. Prebuilt `v0.4.0` npm binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`); build from source with Rust on Windows and Linux (`arm64`). No Xcode, WebDriverAgent, Apple Developer signing, or separate `phone-ios` binary required. | Reads the iOS accessibility tree directly with native HID touch and keyboard input, without capturing a Mac iPhone Mirroring window or relying on Vision OCR (unlike screen-mirroring tools for personal iPhone control). | Safari and WebView WebKit Inspector with optional `--cdp-compat` bridge. | Free locally, no account, no model API key, no telemetry. |
-| Real Android and emulators | USB `adb`, Wireless Debugging or `adb connect` over Wi-Fi, and Android Emulators. Prebuilt `v0.4.0` npm binaries ship for macOS (`arm64`, `x64`) and Linux (`x64`); build from source with Rust on Windows and Linux (`arm64`). | Reads the Android UI accessibility tree with `{ ref, seq }` refs, plus ASCII and Unicode typing. | Chrome and WebView CDP, including `phone browser call`. | Free locally, no account, no model API key, no telemetry. |
+| Real iPhone (iOS 27+) | USB, Wi-Fi, or Tailscale built directly into the single `phone` binary (with automatic CLI Wi-Fi enablement on paired USB iPhones, authenticated RemotePairing via `phone devices pair-remote` and `--ios-host`, and embedded `usbmuxd` on Linux when `/var/run/usbmuxd` is absent or with `--embedded-usbmuxd`). Prebuilt `v0.7.6` binaries ship for macOS (`arm64`, `x64`), Linux (`x64`), and Windows (`x64`); build from source with Rust only on Linux (`arm64`). No Xcode, WebDriverAgent, Apple Developer signing, or separate `phone-ios` binary required. | Reads the iOS accessibility tree directly with native HID touch and keyboard input (plus optional local `--read hybrid` and `--som` overlays), without capturing a Mac iPhone Mirroring window. | Safari and WebView WebKit Inspector with optional `--cdp-compat` bridge. | Free locally, no account, no model API key, no telemetry. |
+| Real iPhone (pre-iOS 27) and Xcode Simulator | On macOS with Xcode, `phone wda start` (or `phone wda start --simulator`) builds, launches, and forwards Lusor's `apps/ios-wda` runner in-process (`usbmuxd`, zero `iproxy`). `phone devices` preserves `simctl` `deviceTypeIdentifier` for renamed iPhone, iPad, Apple TV, Apple Watch, and Vision Pro Simulators. `--wda-url <url>` connects to Lusor's `apps/ios-wda` runner (which exposes `/state` and `/inputs/launch`, not stock Appium WebDriverAgent) over an isolated tunnel, USB `iproxy`, or Simulator. | Reads the iOS accessibility tree with `{ ref, seq }` refs, tap, type, swipe, scroll, combined `snapshot --screenshot`, and optional local `--read hybrid` / `--som`. | Use native iOS 27+ or Android for browser/CDP inspection. | Free locally, no account, no model API key, no telemetry. |
+| Local `vphone-cli` 3.x virtual Apple device | On Apple Silicon Macs with Full SIP enabled and zero Xcode, `phone devices` auto-discovers running `vphone-cli` 3.x VMs from `~/.vphone/machines/*/vphone.sock` (and Launchpad sockets), or connects via `--vphone-sock <path>` or loopback `--vphone-url http://127.0.0.1:<port>` (`VPHONE_API_TOKEN`). | Reads the native iOS accessibility tree (`ui.tree`) with `{ ref, seq }` refs, HID touch, Unicode typing, hardware keys, FrontBoard URL open, and PNG screenshots. | Use physical iOS 27+ or Android for browser/CDP inspection. | Free locally, no account, no model API key, no telemetry. |
+| Linux `x86sim` Simulator (optional external tool) | On `x86_64` Linux, auto-discovers user-installed `x86sim` simulators (iOS, iPadOS, tvOS, watchOS, visionOS) via `X86SIM_BIN` or `x86sim` on `PATH` (or `--x86sim-bin`, loopback `--x86sim-url`, or `--x86sim-sock`), skipping cleanly when absent. Invoked strictly out-of-process with zero GPL code linked or bundled. | Reads the simulator accessibility tree with `{ ref, seq }` refs, touch, TV remote and Watch crown keys, app/URL open, and PNG screenshots. | Use physical iOS 27+ or Android for browser/CDP inspection. | Free locally, no account, no model API key, no telemetry. |
+| Real Android and emulators (phones, tablets, Android TV, Fire TV, Wear OS) | USB `adb`, Wireless Debugging or `adb connect` over Wi-Fi, Android Emulators, or serverless pure-Rust Direct ADB (`--direct-adb` over `nusb` USB + Wireless TLS 1.3 and `phone android pair` SPAKE2 with zero external `adb` daemon). Optional resident MIT Helper DEX accelerates reads and actions. Automatic `formFactor` and `deviceOs` detection (`android`, `android-tv`, `fire-tv`, `wear-os`). | Reads the Android UI accessibility tree with `{ ref, seq }` refs (plus optional local `--read hybrid` / `--som`), `[focused]` D-pad state, TV remote and Wear OS keys, and ASCII or Unicode typing. | Chrome and WebView CDP, including `phone browser call`. | Free locally, no account, no model API key, no telemetry. |
+| Native macOS desktop (`--platform macos`, Tier 3) | Explicit local-only targeting on macOS via `--platform macos` (aliases `mac`, `desktop`) or `-d macos`. Requires macOS Accessibility permission (plus Screen Recording for screenshots or `--som`), rejects `--cloud` and mobile transport flags, and requires Bearer auth over Streamable HTTP MCP. | Reads macOS app accessibility trees via `AXUIElement` with `{ ref, seq }` refs, drives `CGEvent` clicks, typing, scrolling, and modifier chords, and captures main-display PNG screenshots and `--som` overlays via `/usr/sbin/screencapture`. | Desktop apps via native Accessibility tree (use iOS 27+ or Android for mobile browser/CDP). | Free locally, no account, no model API key, no telemetry. |
 | Optional `--cloud` | Same flat control commands against hosted Lusor Cloud iPhones and Cloud Androids using `LUSOR_API_KEY`. | Same control commands, `{ ref, seq }` refs, and `phone mcp` tools for unattended or parallel runs. | `phone --cloud --device <id> browser ws` (or `cdp ws`) returns the Cloud Android CDP WebSocket URL (`tabs`, `eval`, `url`, and `call` are local-only). | Optional Lusor Cloud account and credits when you pass `--cloud`. |
 
-Native iOS 27+ accessibility tree and HID input are built directly into the single `phone` binary (no Xcode, no WebDriverAgent, and no separate `phone-ios` binary required). `PHONE_IOS_DRIVER_BIN` remains an optional override, and `--wda-url <url>` remains available for older iOS runners over an isolated tunnel or `iproxy`, or for iOS Simulator. For multi-page `scrape`, `crawl`, and built-in agent loops, see the [Local CLI (`npx lusor-ai`)](/core/local-cli).
+Native iOS 27+ accessibility tree and HID input are built directly into the single `phone` binary (no Xcode, no WebDriverAgent, and no separate `phone-ios` binary required). `PHONE_IOS_DRIVER_BIN` remains an optional override, `--wda-url <url>` and `phone wda` support older iOS runners and Xcode Simulators, and local `vphone-cli` 3.x VMs are auto-discovered over `vphone.sock`. For multi-page `scrape`, `crawl`, and built-in agent loops, see the [Local CLI (`npx lusor-ai`)](/core/local-cli).
 
 ## Safe first run and actions
 
@@ -46,7 +58,7 @@ Start with read-only checks to verify your local driver and read the current scr
 ```bash
 phone doctor
 phone devices
-phone snapshot
+phone snapshot -i
 phone read -i
 ```
 
@@ -55,67 +67,103 @@ Inspect the refs returned by `phone snapshot` before tapping or typing. Refs suc
 ```bash
 # Open an app or URL and read a generational snapshot (seq + e0..eN refs)
 phone open com.apple.Preferences
-phone snapshot
+phone snapshot -i
 
 # Tap an element ref from your snapshot output with a --seq guard
 phone tap e4 --seq 1
 
 # Take a fresh snapshot before targeting elements on the updated screen
-phone snapshot
+phone snapshot -i
 phone type "Wi-Fi" --ref e2 --clear --submit
 
-# Scroll, swipe, and return home (back and recent are Android keys)
+# Scroll, guarded swipe-catch, optional --humanize, and return home
 phone scroll down --amount 0.6
-phone swipe up
+phone swipe-catch up --humanize
 phone press home
+
+# Optional zero-key local hybrid vision + Set-of-Mark overlay
+phone snapshot -i --read hybrid --som --som-out ./som.png
 
 # Save a screenshot and inspect browser tabs
 phone screenshot ./screen.png
 phone browser tabs
 ```
 
+When multiple agents share one local phone, claim an exclusive lease first and pass `--lease <token>` on follow-up commands:
+
+```bash
+phone claim --ttl 120 --holder agent-a --json
+phone --lease "$LEASE_TOKEN" snapshot -i
+phone release --token "$LEASE_TOKEN"
+```
+
 ## Generational refs and `StaleRefError`
 
 `phone snapshot` (alias `phone tree`, pass `-i` for interactive elements only) reads the active accessibility tree and stamps a monotonic `seq` number plus `e0..eN` element refs. Session state persists automatically per device under `~/.phone-cli/sessions/` (override with `--session <name>` or `--id <name>`).
+
+For unlabeled icons or custom canvases on local devices, pass `--read hybrid` to fuse native accessibility elements with zero-key local vision (macOS Apple Vision, opt-in `SHA-256`-verified ONNX models installed with `phone setup vision`, local `tesseract`, and a built-in contrast UI-box detector), and pass `--som` to write an annotated Set-of-Mark `e0..eN` PNG overlay.
 
 Passing `--seq <n>` on `phone tap` or `phone type --ref` rejects stale refs when the snapshot sequence has advanced after prior actions or waits, returning a fresh screen so your agent reselects safely instead of acting on an outdated ref.
 
 You can also target elements without a prior ref:
 
 - **Live selectors.** Pass `--text`, `--desc`, or `--res` with an optional 0-based `--index` on `phone tap` or `phone type`.
-- **Coordinates.** Pass `<x> <y>` to `phone tap` or `<x1> <y1> <x2> <y2>` to `phone swipe`.
+- **Coordinates.** Pass `<x> <y>` to `phone tap` or `<x1> <y1> <x2> <y2>` to `phone swipe` or `phone swipe-catch`.
 
 ## Agent setup and `phone skill`
 
-Paste this prompt into Claude Code, Codex, Cursor, OpenClaw, Hermes, or Pi:
+Paste this prompt into Claude Code, Codex, Cursor, Gemini CLI, OpenClaw, Hermes, or Pi:
 
 ```text
-Install phone-cli (`npm install -g phone-cli`), register the skill for this client (`phone skill install --agent <claude|codex|cursor|openclaw|hermes|pi> --scope user`, or `phone skill install --target <client-skills-dir>` for another client skill path), run `phone doctor`, and walk me through connecting my iPhone or Android phone using https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/onboarding.md and https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/install.md.
+Install MIT phone-cli (`npm install -g phone-cli`, or run each command with `npx -y phone-cli`, zero account or LLM API key required), register the skill (`phone skill install`), run `phone doctor` and `phone devices`, and walk me through connecting my iPhone (iOS 27+ over USB, Wi-Fi, or Tailscale, or WDA/Simulator), Android (Wi-Fi, USB, or Emulator), or local vphone-cli 3.x device using https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/onboarding.md and https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/install.md. When multiple agents share a device, claim it first with `phone claim <device> --ttl 120 --holder <agent>` and release it afterward with `phone release <device> --token <token>`.
 ```
 
-You can also view or install the skill directly for a specific agent. `phone skill show` prints the selected `SKILL.md` content only, while `phone skill install` embeds and installs all 4 bundled files together (`SKILL.md`, `onboarding.md`, `install.md`, and `setup-prompt.md`). For Claude Code, always pass `--agent claude` (omitting `--agent` writes `.agents/skills/phone/SKILL.md`, which Claude Code does not discover automatically). Pass `--target <dir>` to write to a custom directory:
+Running `phone skill install` without `--agent` or `--target`/`--dir` scans your home directory (`--scope user`, default) or current workspace (`--scope project`) for existing local agent roots (`.claude`, `.codex`, `.cursor`, `.gemini`, `.openclaw`, `.hermes`, `.pi/agent` or `.pi`, and `.agents`), installs all 4 bundled skill files (`SKILL.md`, `onboarding.md`, `install.md`, and `setup-prompt.md`) into every detected directory, and reports every installed path. When none exist yet, it falls back to `.agents/skills/phone/SKILL.md`. `phone skill show` prints the selected `SKILL.md` content only.
 
 ```bash
 phone skill show
+phone skill install
 phone skill install --agent claude --scope user
 phone skill install --agent codex --scope user
 phone skill install --agent cursor --scope project
+phone skill install --agent gemini --scope user
 phone skill install --agent openclaw --scope user
 phone skill install --agent hermes --scope user
 phone skill install --agent pi --scope user
-phone skill install --target ./custom-skills-dir
+phone skill install --dir ./custom-skills-dir
 ```
 
-## Local stdio MCP and hosted remote MCP
+## Local stdio, Streamable HTTP, and hosted remote MCP
 
-### Local stdio MCP (`phone mcp`)
+### Local stdio and Streamable HTTP MCP (`phone mcp`)
 
-`phone mcp` starts a local stdio JSON-RPC 2.0 MCP server exposing 15 tools in `tools/list` and accepting 16 tool names (including the backward-compatible `phone_cdp` alias for `phone_browser`). In default local mode, it reads local device accessibility trees with zero cloud calls:
+`phone mcp` starts a JSON-RPC 2.0 MCP server over stdio by default, or a loopback-only Streamable HTTP MCP server (`POST`/`GET`/`DELETE /mcp`) when you pass `phone mcp --http [127.0.0.1:8788]`. Both transports expose **16 tools in `tools/list`** and accept **17 tool names** (including the backward-compatible `phone_cdp` alias for `phone_browser`):
 
-- **Core control, screen reading, and browser (12 tools in `tools/list`, 13 accepted names).** `phone_devices`, `phone_doctor`, `phone_snapshot`, `phone_read`, `phone_tap`, `phone_type`, `phone_swipe`, `phone_scroll`, `phone_press`, `phone_open`, `phone_screenshot`, and `phone_browser` (plus `phone_cdp` alias).
+- **Core control, screen reading, and browser (13 tools in `tools/list`, 14 accepted names).** `phone_devices`, `phone_doctor`, `phone_snapshot`, `phone_read`, `phone_tap` (supports `long: true` and `durationMs`), `phone_type`, `phone_swipe`, `phone_swipe_catch`, `phone_scroll`, `phone_press`, `phone_open`, `phone_screenshot`, and `phone_browser` (plus `phone_cdp` alias). `phone_snapshot` and `phone_read` accept `read: "tree" | "hybrid"`, `som: true` (local-only, attaches a Set-of-Mark PNG image block), and `screenshot: true`. Action tools accept optional `humanize: true`, device tools accept `lease` and `waitSecs` for multi-agent coordination, and local mode accepts `ios_host` for paired iOS 27+ RemotePairing.
 - **Read-only inline app maps (3 tools in `tools/list`).** `phone_map_show`, `phone_map_route`, and `phone_map_validate`. These three `phone_map_*` tools accept inline `map` JSON objects only and reject host file `path` arguments for safety; use local CLI `phone map` to read files on disk.
 
-Add it to your client's MCP configuration for local phones:
+**Startup-locked local vs `--cloud` mode.** Mode is locked when you start the MCP server and cannot be switched per tool call:
+
+- `phone mcp` locks the server to local mode. Per-call `cloud: true` and `phone_doctor` `target: "cloud"` are rejected with `mode_locked`, and `phone_devices` lists local devices only.
+- `phone mcp --cloud` (with `LUSOR_API_KEY` in the server environment) locks the server to Lusor Cloud mode. Per-call `cloud: false` and `phone_doctor` targets `"ios"`, `"android"`, and `"macos"` are rejected with `mode_locked`, and `phone_devices` lists Lusor Cloud phones only.
+
+**Inline-only `phone_screenshot` default and opt-in `--screenshot-dir`.** By default, MCP `phone_screenshot` returns inline PNG bytes only and writes zero host files, rejecting `path` or `base64: false` with `screenshot_path_disabled`. To allow confined file writes inside an existing directory, start the server with `--screenshot-dir <dir>` or set `PHONE_CLI_MCP_SCREENSHOT_DIR` (cannot be passed in MCP tool arguments). Writes are restricted to relative filenames inside that opened directory, refuse absolute paths, `.`, `..`, and symlinks, and never overwrite existing files.
+
+**Loopback Streamable HTTP and client config snippets.** Start the loopback HTTP server with `phone mcp --http [127.0.0.1:8788]`, `phone mcp --http --bind <addr>`, or `phone mcp --http --port <n>`, plus optional `--bearer-token-env <ENV_VAR>`, for concurrent multi-agent sessions with `Mcp-Session-Id` isolation and `Host`/`Origin`/`Sec-Fetch-Site` DNS-rebinding guards. `--bind`, `--port`, and `--bearer-token-env` all require `--http`, and an explicit `--http` or `--bind` address cannot be combined with `--port`. Non-loopback binds and raw `--bearer-token` secrets on argv are rejected, and driving `--platform macos` over HTTP MCP requires `--bearer-token-env`. Use `phone mcp add` (alias `phone add-mcp`, `--print-config`) to print zero-network client configuration snippets:
+
+```bash
+# Print ready-to-paste client snippets (stdio or Streamable HTTP)
+phone mcp add
+phone mcp add claude --http http://127.0.0.1:8788/mcp
+
+# Run loopback Streamable HTTP MCP for concurrent agents
+phone mcp --http 127.0.0.1:8788 --bearer-token-env PHONE_MCP_TOKEN
+
+# Opt into confined host screenshot writes for MCP phone_screenshot
+phone mcp --screenshot-dir ./screenshots
+```
+
+Add the stdio server to your client's MCP configuration for local phones:
 
 ```json
 {
@@ -138,7 +186,7 @@ Hosted remote MCP exposes 10 deterministic `phone_*` tools over authenticated Lu
 
 - `phone_devices`, `phone_doctor` (read-only workspace device discovery and connection readiness checks)
 - `phone_snapshot`, `phone_screenshot` (screen inspection; `phone_snapshot` stamps `seq` and `e0..eN` refs with a parked `session_id` for follow-up ref actions)
-- `phone_tap`, `phone_type`, `phone_swipe`, `phone_scroll`, `phone_press`, `phone_open` (step-by-step actions with `stale_ref` recovery)
+- `phone_tap`, `phone_type`, `phone_swipe`, `phone_scroll`, `phone_press`, `phone_open` (step-by-step actions; on `stale_ref` for ref-targeted `phone_tap` and `phone_type`, the action does not run and returns a fresh `screen` when refresh succeeds, or instructs the client to call `phone_snapshot` with the returned `session_id` when no `screen` is included)
 
 When a screen lacks a native accessibility tree, Lusor's hosted AI vision service (operated by Lusor, Inc.) parses the screenshot into labeled UI elements.
 
@@ -159,39 +207,62 @@ In ChatGPT, Perplexity, Claude Remote Connectors, or Codex, add `https://mcp.pho
 
 | Flag | Description |
 | --- | --- |
-| `--device <id>`, `-d <id>` | Target a specific device ID or serial when multiple phones are attached. |
-| `--platform <ios\|android>` | Restrict device selection to `ios` (also accepts `iphone`) or `android`. |
-| `--wda-url <url>` | Connect to an isolated WebDriverAgent runner URL (tunnel, USB `iproxy`, or iOS Simulator) instead of native iOS 27+. |
+| `--device <id-or-name>`, `-d <id-or-name>` | Target a specific device ID, serial, custom alias (`phone devices rename`), or display name. Auto-selects the sole ready local device when omitted. |
+| `--platform <ios\|android\|macos>` | Restrict device selection to `ios` (also accepts `iphone`), `android`, or `macos` (aliases `mac`, `desktop` for local-only native macOS desktop control). |
+| `--direct-adb` | Use built-in serverless pure-Rust Direct ADB over `nusb` USB and Wireless ADB TLS 1.3 (`STLS`) with zero external `adb` daemon (`PHONE_CLI_DIRECT_ADB=1`). |
+| `--embedded-usbmuxd` | Use the built-in embedded `usbmuxd` USB muxer on an owner-only Unix socket (`PHONE_CLI_EMBEDDED_USBMUXD=1`; auto-used on Linux when `/var/run/usbmuxd` is absent, set `0` to disable). |
+| `--ios-host <ip-or-host[:port]>` | Target a paired iOS 27+ device over authenticated RemotePairing on Wi-Fi or Tailscale without `usbmuxd` or Bonjour (`PHONE_CLI_IOS_HOST`, default port `49152`). Pair first with `phone devices pair-remote`. |
+| `--wda-url <url>` | Connect to Lusor's `apps/ios-wda` runner URL (exposes `/state` and `/inputs/launch`, not stock Appium WebDriverAgent) over an isolated tunnel, USB `iproxy`, or iOS Simulator. |
+| `--vphone-sock <path>` | Connect directly to a local `vphone-cli` 3.x Unix socket (`vphone.sock`; env `VPHONE_SOCK`). |
+| `--vphone-url <url>` | Connect to a loopback-only `vphone-cli` 3.x HTTP RPC endpoint (`http://127.0.0.1:<port>`, optional `VPHONE_API_TOKEN`; env `VPHONE_API_URL`). Non-loopback URLs are rejected. |
+| `--x86sim-bin <path>` | Override the optional user-installed `x86sim` binary invoked strictly out-of-process on Linux (`X86SIM_BIN`; defaults to `x86sim` on `PATH`). |
+| `--x86sim-url <url>` | Connect to a loopback-only `x86sim` HTTP control endpoint (`http://127.0.0.1:<port>`, optional `X86SIM_TOKEN`; env `X86SIM_URL`). Non-loopback URLs are rejected. |
+| `--x86sim-sock <path>` | Connect to a local `x86sim` Unix control socket (`X86SIM_SOCK`). |
 | `--cloud` | Run commands against Lusor Cloud phones using `LUSOR_API_KEY`. |
+| `--daemon` | Route eligible local commands through the persistent warm local daemon (`PHONE_CLI_DAEMON=1`). |
+| `--daemon-sock <path>` | Override the daemon Unix socket path (or Windows TCP state file path; `PHONE_CLI_DAEMON_SOCK`). |
+| `--humanize` | Use natural touch motion on `tap`, `type`, `swipe`, `scroll`, and `swipe-catch` (curved swipes, clamped tap jitter and holds, natural typing cadence; `PHONE_CLI_HUMANIZE=1`, default off). |
+| `--no-humanize` | Explicitly disable natural touch motion for this command, overriding `PHONE_CLI_HUMANIZE=1`. |
 | `--session <name>`, `--id <name>` | Override the default per-device session stored in `~/.phone-cli/sessions/`. |
+| `--lease <token>` | Pass an active device lease token returned by `phone claim` or `phone lease acquire` when targeting a leased device. |
+| `--wait-secs <0..3600>` | Wait up to `N` seconds for a leased device to become free before failing. |
 | `--format <compact\|markdown\|json>` | Select output format (`compact`, `markdown`, `md`, or `json`; `phone map show` also accepts `mermaid`). |
 | `--json` | Emit strict JSON output instead of compact text. |
 
 ## Command reference
 
-All 19 flat CLI commands ship in `v0.4.0`:
+All 28 flat CLI commands ship in `v0.7.6`:
 
 | Command | Usage | Description |
 | --- | --- | --- |
-| `devices` | `phone devices` | List connected local iOS and Android devices, or workspace phones with `--cloud`. |
-| `doctor` | `phone doctor [ios\|android\|cloud]` | Verify local driver health, transport readiness, or cloud credentials. |
-| `snapshot` | `phone snapshot [-i]` (alias `phone tree`) | Read the active accessibility tree and stamp `seq` plus `e0..eN` refs. Pass `-i` for interactive elements only. |
-| `read` | `phone read [-i]` | Read the active screen as clean Markdown by default (override with `--format compact` or `--json`). |
-| `tap` | `phone tap <ref> [--seq <n>]` / `phone tap <x> <y>` / `phone tap --text\|--desc\|--res <val> [--index <n>]` | Tap a snapshot ref with optional `seq` guard, exact coordinates, or a live 0-based selector. |
-| `type` | `phone type <text> [--ref <eN> [--seq <n>] \| --text\|--desc\|--res <val> [--index <n>]] [--clear] [--submit]` | Type ASCII or Unicode text into the focused field or targeted element, with optional `seq` guard, 0-based selector `--index`, clear, and submit. |
-| `swipe` | `phone swipe <x1> <y1> <x2> <y2> [--ms <n>]` / `phone swipe <up\|down\|left\|right> [--ms <n>]` | Run a coordinate swipe or a directional swipe, with optional millisecond duration (`--ms`, `1` to `60000`, default `300`). |
-| `scroll` | `phone scroll <up\|down\|left\|right> [--amount <0.05..0.95>]` | Scroll in a direction by a screen fraction (recommended `0.05` to `0.95`, accepted `(0.0, 1.0]`, default `0.6`). |
-| `press` | `phone press <key>` | Press `home`, `back` (Android), `enter`, `backspace`, `tab`, `escape`, `up`, `down`, `left`, `right`, `recent` (Android), `search`, `volume-up`, `volume-down`, or `power`. |
+| `devices` | `phone devices [rename <id-or-name> <alias> \| rename <id-or-name> --clear \| unname <id-or-name> \| wifi [id-or-name] \| pair-remote <host[:port]> [--pin <6-digits> \| --pin-env <VAR>] [--udid <id>] [--usb] \| unpair-remote <id-or-host>]` | List connected local Apple devices (iPhones, iPads, Simulators with preserved `simctl` `deviceTypeIdentifier`, `vphone-cli` 3.x VMs, saved iOS 27+ RemotePairing hosts, Linux `x86sim` simulators), Android devices (phones, tablets, Android TV, Fire TV, Wear OS), or `--cloud` workspace phones with `formFactor` and `deviceOs` metadata; manage aliases (`~/.phone-cli/devices.json`), enable iPhone Wi-Fi access, or pair/unpair iOS 27+ RemotePairing endpoints. |
+| `doctor` | `phone doctor [ios\|android\|macos\|cloud]` | Verify local driver health, transport readiness (Direct ADB, embedded `usbmuxd`, macOS Accessibility and Screen Recording permissions, local vision backends, `phone wda start` hints), or cloud credentials. |
+| `wda` | `phone wda <setup\|start\|stop\|status> [--port <n>] [--simulator] [--team <id>] [--bundle-prefix <id>] [--wda-source <dir>] [--rebuild] [--foreground] [--timeout-s <n>]` | macOS Xcode WebDriverAgent auto-setup and lifecycle manager for pre-iOS 27 iPhones (in-process `usbmuxd` forwarding, zero `iproxy`) and booted iOS/iPhone Simulators. Local-only, CLI-only. |
+| `snapshot` | `phone snapshot [-i] [--read tree\|hybrid] [--som] [--som-out <path>] [--screenshot [path]] [--base64]` (alias `phone tree`) | Read the active accessibility tree and stamp `seq` plus `e0..eN` refs. Pass `-i` for interactive elements, `--read hybrid` for zero-key local vision fusion, `--som` / `--som-out` for a Set-of-Mark PNG overlay (local-only), and `--screenshot` for a simultaneous PNG capture. |
+| `read` | `phone read [-i] [--read tree\|hybrid] [--som] [--som-out <path>] [--screenshot [path]] [--base64]` | Read the active screen as clean Markdown by default (override with `--format compact` or `--json`), with optional `--read hybrid`, `--som` overlay (local-only), and `--screenshot` capture. |
+| `tap` | `phone tap <ref> [--seq <n>] [--long] [--ms <50..10000>]` / `phone tap <x> <y>` / `phone tap --text\|--desc\|--res <val> [--index <n>]` | Tap (or press-and-hold with `--long` / `phone long-tap`) a snapshot ref with optional `seq` guard, exact coordinates, or a live 0-based selector. Supports `--humanize`. |
+| `type` | `phone type <text> [--ref <eN> [--seq <n>] \| --text\|--desc\|--res <val> [--index <n>]] [--clear] [--submit]` | Type ASCII or Unicode text into the focused field or targeted element, with optional `seq` guard, 0-based selector `--index`, clear, submit, and `--humanize`. |
+| `swipe` | `phone swipe <x1> <y1> <x2> <y2> [--ms <n>]` / `phone swipe <up\|down\|left\|right> [--ms <n>]` | Run a coordinate swipe or a directional swipe, with optional millisecond duration (`--ms`, `1` to `60000`, default `300`) and `--humanize`. |
+| `swipe-catch` | `phone swipe-catch <up\|down\|left\|right\|x1 y1 x2 y2> [--ms <1..5000>] [--catch-after-ms <0..300>] [--catch-hold-ms <100..300>] [--catch-back-px <0..5000>]` | Run a guarded flick swipe followed by a catch stop to brake scroll momentum cleanly inside screen bounds (local-only; uses on-device Helper DEX `swipe_catch` on Android, native stop-before-lift hold or WDA catch on iOS, and host-side fallback elsewhere; supports `--humanize`). |
+| `scroll` | `phone scroll <up\|down\|left\|right> [--amount <0.05..0.95>]` | Scroll in a direction by a screen fraction (recommended `0.05` to `0.95`, accepted `(0.0, 1.0]`, default `0.6`, optional `--humanize`). |
+| `press` | `phone press <key>` | Press a core key (`home`, `back` on Android, `enter`, `backspace`, `tab`, `escape`, `up`, `down`, `left`, `right`, `recent` on Android, `search`, `volume-up`, `volume-down`, `power`), macOS desktop key or chord (`cmd+c`, `cmd+shift+p`, `f1..f12`), TV D-pad or media key (`dpad_center`/`select`/`ok`, `menu`, `play_pause`, `channel_up`, `mute`), or Wear OS / Watch key (`stem_primary`/`crown`, `stem_1..3`, `sleep`, `wakeup`). |
 | `open` | `phone open <app-or-url>` | Open an app by bundle ID, package name, app alias, or URL. |
+| `no-thanks` | `phone no-thanks [--direct]` | Uninstall Claude (`com.anthropic.claude`) from the selected local iPhone or Android device via Settings App Info or iOS Home Screen hold (with multi-page discovery across 25+ languages and safety refusals) and verify removal. Pass `--direct` (`--confirm`) to confirm direct OS uninstall. Local-only. |
 | `screenshot` | `phone screenshot [path] [--base64]` | Save a PNG screenshot to `path` or a default path, or print base64-encoded PNG data with `--base64`. |
 | `browser` (`cdp`) | `phone browser <tabs\|ws\|url [new-url]\|eval <expr>\|call <method> [params-json]> [--port <n>] [--tab <id-or-index>] [--protocol <webkit\|cdp>] [--cdp-compat]` | List browser tabs, print or serve WebSocket endpoints, evaluate JavaScript, read or navigate URLs, or call raw JSON-RPC methods over Android Chrome/WebView CDP and the iOS 27+ WebKit Inspector bridge. `--protocol` and `--cdp-compat` apply only to `ws` (cannot combine `--protocol webkit` with `--cdp-compat`). In `--cloud` mode, only `ws` with `--device <id>` is supported for Cloud Android (`tabs`, `eval`, `url`, and `call` are local-only). |
 | `map` | `phone map <show\|route\|validate\|sanitize\|record> ...` | Render (`compact`, `markdown`, `json`, `mermaid`), route (`--to`, `--app`, `--from-title`, `--max-depth`), validate (`--strict`), scrub PII and raw point edges (`--out`, `--in-place`, `--drop-points`), or record (`--out`, `--steps`, `--interval-ms`, `--sanitize`, local-only) canonical `app-map.json` files. |
 | `walk` | `phone walk [--app <app>] [--max-steps <n>] [--max-depth <n>] [--out <path>] [--checkpoint <path>] [--resume <path>] [--sanitize] [--dry-run]` | Explore a local app via BFS with zero LLM API keys, a built-in safety denylist, and atomic `0600` checkpoints to build a separate local `app-map.json` file (does not update the hosted workspace map populated by hosted [Crawl](/core/crawl)). Local-only. |
-| `live` | `phone live [--port <0..65535>] [--interval-ms <100..10000>] [--read-only] [--open]` | Serve a local `127.0.0.1` browser Live View with element overlays, CSRF-protected controls, and copyable `phone` commands. Local-only. |
+| `live` | `phone live [--port <0..65535>] [--interval-ms <100..10000>] [--read-only] [--open]` | Serve a local `127.0.0.1` browser Live View with interactive element overlays, browser-only tap rings, directional swipe trails, action banner, one-click Stop button, CSRF-protected controls, and copyable `phone` commands (device screenshots stay clean). Local-only. |
 | `record` | `phone record [--out <dir>] [--max-steps <1..500>] [--interval-ms <200..10000>] [--duration-s <1..600>] [--video] [--audio [--audio-device <name>]] [--sanitize] [--script]` | Record timestamped `steps.json` (`0600`) and PNG keyframes into a private `0700` directory, with optional `recording.mp4`, `audio.wav`, PII redaction, and `replay.sh`. Local-only. |
-| `watch` | `phone watch <recording-dir-or-video> [--ocr auto\|tesseract\|byok\|none] [--transcribe auto\|whisper\|none] [--byok-url <url>] [--byok-model <name>] [--max-frames <1..500>] [--fps <0.1..10.0>] [--loop-threshold <2..20>] [--out <path>] [--format compact\|markdown\|json]` | Analyze a `phone record` directory or standalone video offline for scene changes and stall or cycle loops in pure Rust, with optional local `tesseract` OCR, local Whisper transcription, or opt-in BYOK vision OCR. Local-only, CLI-only. |
-| `skill` | `phone skill [show\|install] [--agent claude\|codex\|cursor\|openclaw\|hermes\|pi] [--scope user\|project] [--target <dir>]` | `phone skill show` (default) prints the selected `SKILL.md` content only; `phone skill install` embeds and installs all 4 bundled files (`SKILL.md`, `onboarding.md`, `install.md`, `setup-prompt.md`). Pass `--agent claude` for Claude Code discovery. |
-| `mcp` | `phone mcp` | Start the stdio JSON-RPC 2.0 MCP server locally or with `--cloud` (15 tools returned by `tools/list`, 16 accepted names including the `phone_cdp` alias). |
+| `watch` | `phone watch <recording-dir-or-video> [--ocr auto\|tesseract\|byok\|none] [--transcribe auto\|whisper\|none] [--byok-url <url>] [--byok-model <name>] [--max-frames <1..500>] [--fps <0.1..10.0>] [--loop-threshold <2..20>] [--out <path>] [--format compact\|markdown\|json]` | Analyze a `phone record` directory or standalone video offline for scene changes and stall or period 2 to 4 cycle loops in pure Rust, with optional local `tesseract` OCR, local Whisper transcription, or opt-in BYOK vision OCR. Local-only, CLI-only. |
+| `setup vision` (`vision`) | `phone setup vision [--model default\|ppocr-en\|ui-det\|all\|<id>] [--dir <path>] [--status] [--dry-run]` / `phone vision status [--dir <path>]` | Download and `SHA-256`-verify opt-in `Apache-2.0` / `MIT` local ONNX OCR and UI-detector models into `~/.cache/phone-cli/vision/` (`PHONE_CLI_VISION_DIR`), or inspect local vision backend readiness. |
+| `android pair` | `phone android pair <host:port> (<code> \| --code-env <ENV_VAR>)` | Pair Android Wireless Debugging over TLS 1.3 + Ed25519 SPAKE2 directly in pure Rust with zero external `adb` binary (also reads `PHONE_CLI_PAIRING_CODE`). |
+| `skill` | `phone skill [show\|install] [--agent claude\|codex\|cursor\|gemini\|openclaw\|hermes\|pi] [--scope user\|project] [--target\|--dir <dir>]` | `phone skill show` (default) prints `SKILL.md` only; `phone skill install` embeds and installs all 4 bundled files (`SKILL.md`, `onboarding.md`, `install.md`, `setup-prompt.md`), auto-detecting local agent roots when `--agent` and `--target`/`--dir` are omitted. |
+| `claim` | `phone claim [device] [--ttl-secs <1..86400> \| --ttl <1..86400>] [--holder <label>] [--pid <pid>] [--wait-secs <0..3600>] [--force]` | Claim an exclusive local single-driver lease on the explicit or sole ready device (`~/.phone-cli/leases.json`). Fails with `device_leased` when another agent holds the device unless `--force` is passed. |
+| `release` | `phone release [device] [--token <token> \| --lease <token>] [--force]` | Release an active local device lease by `--token` or global `--lease`, or force-clear with an explicit `<device>` and `--force`. |
+| `lease` | `phone lease <acquire\|renew\|release\|status> [device] [--ttl-secs <1..86400>] [--holder <label>] [--pid <pid>] [--token <token>] [--force]` | Acquire, renew, release, or inspect exclusive per-device TTL leases (`~/.phone-cli/leases.json`) with monotonic fencing tokens and dead-PID reaping. |
+| `daemon` | `phone daemon <start [--idle-secs <0..86400>] [--foreground] \| stop \| status>` | Start, stop, or inspect the persistent warm local daemon over an owner-only Unix socket (loopback TCP with bearer token on Windows) for fast repeat CLI calls and warm Android Helper DEX channels. |
+| `mcp` | `phone mcp [--http [<addr> \| --bind <addr> \| --port <n>]] [--bearer-token-env <ENV_VAR>] [--screenshot-dir <dir>]` / `phone mcp add [all\|claude\|cursor\|codex\|pi] [--http [url]] [--bearer-token-env <ENV_VAR>]` | Start the stdio or loopback Streamable HTTP JSON-RPC 2.0 MCP server locally or locked to `--cloud` (16 tools in `tools/list`, 17 accepted tool names including `phone_cdp`), or print zero-network client configs (`phone add-mcp` / `--print-config`). |
 
 ## Switching to Lusor Cloud with `--cloud`
 
@@ -204,7 +275,7 @@ phone snapshot --cloud --device "$DEVICE_ID"
 phone --cloud --device "$DEVICE_ID" browser ws
 ```
 
-In `--cloud` mode, `phone --cloud --device <id> browser ws` (or `cdp ws`) returns the Cloud Android CDP WebSocket URL; `tabs`, `eval`, `url`, `call`, `map record`, `walk`, `live`, `record`, and `watch` are local-only. Use the hosted Cloud Live View in the Lusor dashboard for Cloud Phones.
+In `--cloud` mode, `phone --cloud --device <id> browser ws` (or `cdp ws`) returns the Cloud Android CDP WebSocket URL. `tabs`, `eval`, `url`, `call`, `wda`, `swipe-catch`, `no-thanks`, `setup vision`, `android pair`, `claim`, `release`, `lease`, `daemon`, `map record`, `walk`, `live`, `record`, `watch`, `--read hybrid`, `--som`, and `--platform macos` are local-only. Use the hosted Cloud Live View in the Lusor dashboard for Cloud Phones.
 
 Cloud runs bill credits and Lusor Phone minutes according to your workspace plan. Compare personal phones and hosted phones in [Your own phone vs Lusor Cloud Phones](/phones/personal-vs-cloud) and review usage rules in [Credits and minutes](/billing/credits-and-minutes).
 
@@ -233,7 +304,7 @@ Report a reproducible issue with sanitized command output or submit CLI, driver,
 
 `phone-cli` builds on these open-source projects and standards:
 
-- [`idevice`](https://github.com/jkcoxson/idevice) and [`jktcp`](https://github.com/jkcoxson/jktcp) by Jackson Coxson (MIT License): CoreDevice tunnel, RSD, DDI/Cryptex1, HID, and WebInspector protocol stack powering zero-Xcode iOS 27+ control.
-- Android Platform Tools (`adb` and `uiautomator`) and Chrome DevTools Protocol (CDP): Android device control, UI accessibility tree, and browser inspection.
-- [Appium WebDriverAgent](https://github.com/appium/WebDriverAgent) (BSD-3-Clause): optional `--wda-url` fallback for older iOS versions and iOS Simulators.
-- [Model Context Protocol (MCP)](https://modelcontextprotocol.io): stdio JSON-RPC 2.0 server exposed by `phone mcp`.
+- [`idevice`](https://github.com/jkcoxson/idevice) and [`jktcp`](https://github.com/jkcoxson/jktcp) by Jackson Coxson (MIT License). CoreDevice tunnel, RSD, DDI/Cryptex1, HID, and WebInspector protocol stack powering zero-Xcode iOS 27+ control.
+- Android Platform Tools (`adb` and `uiautomator`) and Chrome DevTools Protocol (CDP). Android device control, UI accessibility tree, and browser inspection.
+- [Appium WebDriverAgent](https://github.com/appium/WebDriverAgent) (BSD-3-Clause). Upstream base for Lusor's [`apps/ios-wda`](https://github.com/lusor-ai/lusor/tree/main/apps/ios-wda) runner used by `phone wda` and `--wda-url` on older iOS versions and iOS Simulators.
+- [Model Context Protocol (MCP)](https://modelcontextprotocol.io). Stdio and loopback Streamable HTTP JSON-RPC 2.0 server exposed by `phone mcp`.

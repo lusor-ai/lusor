@@ -1,7 +1,11 @@
-[![Lusor: Bring agents to mobile. Real Cloud iPhones and Androids. Open Source.](.github/assets/lusor-readme-header.png)](https://data.lusor.ai/demos/lusor-snapmotion-1080p60.mp4)
+[![Lusor: Bring agents to mobile. Real Cloud iPhones and Androids. Open Source.](.github/assets/lusor-readme-header.png)](https://youtu.be/lK5igqFrYGY)
 
 <p align="center">
-  <a href="https://data.lusor.ai/demos/lusor-snapmotion-1080p60.mp4"><strong>Watch the product video</strong></a>
+  <a href="https://trendshift.io/repositories/401314?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-401314" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/401314" alt="lusor-ai/lusor | Trendshift" width="250" height="55"/></a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/lK5igqFrYGY"><strong>Watch the product video</strong></a>
 </p>
 
 <p align="center">

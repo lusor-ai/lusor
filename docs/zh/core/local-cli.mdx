@@ -81,7 +81,7 @@ npx lusor-ai run "Text Anna I'm on my way" --skill ./google-messages
 
 路径错误、无法加载的 `SKILL.md`，或面向其他平台的技能，会在运行开始前以退出码 2 停止命令。
 
-本地 `run` 启动时，runner 会在首次模型请求前读取初始屏幕。如果任务或前台应用通过 `bundle_id` 或 `app_package`、应用显示名称，或任务中的技能关键词匹配到已安装的应用技能，runner 会在 `APP SKILL ALREADY LOADED` 下将该技能的 `SKILL.md` 与初始屏幕一起包含进来，这样模型无需为其单独进行 `read` 轮次。当任务明确指定了与前台应用不同的应用时，任务指定的应用技能优先于过时的前台应用。
+本地 `run` 启动时，runner 会在首次模型请求前尝试读取初始屏幕。如果初始屏幕读取成功，且任务或前台应用通过 `bundle_id` 或 `app_package`、应用显示名称，或任务中的技能关键词匹配到已安装的应用技能，runner 会在 `APP SKILL ALREADY LOADED` 下将该技能的 `SKILL.md` 与初始屏幕一起包含进来，这样模型无需为其单独进行 `read` 轮次。当任务明确指定了与前台应用不同的应用时，任务指定的应用技能优先于过时的前台应用。
 
 只连接一台手机时省略 `--device`。在点击引用前务必检查返回的快照元素，以免误操作另一台手机上的非预期控件，完成后用 `--stop` 结束 interact 会话。
 

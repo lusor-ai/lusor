@@ -24,7 +24,7 @@ export function isActionable(node) {
     return f.clickable || f.long_clickable || f.scrollable || f.focusable || f.checkable;
 }
 /** Editable-class policy shared by formatting, filtering and action targeting. */
-export const EDITABLE_CLASS = /EditText|TextField|SearchField|SecureTextField|AutoCompleteTextView|TextInput|\beditable\b/i;
+export const EDITABLE_CLASS = /EditText|TextField|SearchField|SecureTextField|AutoCompleteTextView|XCUIElementTypeTextView|TextInput|\beditable\b/i;
 export function isEditable(node) {
     return EDITABLE_CLASS.test(node.class_name);
 }

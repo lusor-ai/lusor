@@ -1,6 +1,15 @@
 {
   "runs": [
     {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Open YouTube Shorts on Android, verify Shorts player slider and right-rail controls, open More actions -> Description sheet, and verify exact likes, views, and date labels against abbreviated text",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "21.51.370"
+    },
+    {
       "date": "2026-12-30",
       "result": "pass",
       "task": "Verify signed-out YouTube Android guides: Search (search_edit_text, Clear, Voice search, More options), Search filters (spinner_0 Videos, spinner_3 Popularity, dialog_clouds, Apply), player overlay (Autoplay is on, Captions, More options, Pause video, Enter fullscreen), Settings sheet (design_bottom_sheet, Quality, Playback speed, Back dismissal), Description sheet (engagement_panel, exact accessibility stat descriptions vs abbreviated child text, Close), and Mini player (Minimized player, Close minimized player)",
@@ -17,6 +26,24 @@
       "device": "Samsung SM-A166P",
       "os_version": "Android 15",
       "app_version": "21.47.484"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Open Tech With Tim from YouTube search results, switch Videos from Latest to Popular and Oldest using accessibility descriptions, then return to Latest and verify the first video changes and returns to the original.",
+      "platform": "android",
+      "device": "Moto g64 5G",
+      "os_version": "Android 15",
+      "app_version": "21.51.370"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Verify YouTube Android search and duration filters, selector recovery, playback pause and resume, chapter seeking, channel Videos and Playlists navigation, description expansion, and transcript discovery on an alternate video using phone-cli over wireless ADB on a physical device",
+      "platform": "android",
+      "device": "vivo 1935",
+      "os_version": "Android 10",
+      "app_version": "21.51.370"
     }
   ]
 }

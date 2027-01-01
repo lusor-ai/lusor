@@ -46,13 +46,14 @@ and report the note.
 
 - Several ads can come first, and more can sit between results. Some are for
   another kind of place, and ads ignore the filters. Skip every card marked
-  "Sponsored".
+  "Sponsored" unless the task explicitly asks for the first result of any kind.
 - A checked filter doesn't prove that a result meets it. With "4.5+" checked, the
   list can still hold places rated 4.2 that aren't ads. A price limit also lets
   through a range that only starts below it, such as £20 to £70 under £50.
 - When the task asks for the first result, report the first card that isn't an
-  ad and stop there. Read its rating and price, and if they miss the limit, say
-  so in the answer.
+  ad and stop there (unless the task explicitly asks for the first result of any
+  kind). Read its rating and price, and if they miss the limit, say so in the
+  answer.
 - Call, Website and Reserve buttons and reservation times sit among the results.
   Start a swipe on a card's text or the gap beside it, never on those buttons.
 

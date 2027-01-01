@@ -283,6 +283,52 @@ fn filter_and_format_preserve_indices_and_block_forged_lines() {
 }
 
 #[test]
+fn ios_multiline_text_views_are_editable_without_treating_android_labels_as_inputs() {
+    let text = "x".repeat(4096);
+    let mut notes = sample_node("notes", "XCUIElementTypeTextView", 100);
+    notes.text = Some(text.clone());
+    notes.flags.focusable = true;
+    let mut label = sample_node("label", "android.widget.TextView", 200);
+    label.text = Some(text.clone());
+    let mut static_text = sample_node("static", "XCUIElementTypeStaticText", 300);
+    static_text.text = Some(text.clone());
+    let mut field = sample_node("field", "android.widget.EditText", 400);
+    field.text = Some("Title".to_owned());
+    field.flags.focusable = true;
+
+    assert!(is_editable(&notes));
+    assert!(!is_editable(&label));
+    assert!(!is_editable(&static_text));
+    let screen = vec![notes.clone(), label.clone(), static_text.clone(), field];
+    let filtered = format_elements(
+        &screen,
+        &FormatOptions::new().with_only(OnlyFilter::Editable),
+    );
+    let ids: Vec<&str> = filtered
+        .interactive
+        .iter()
+        .map(|entry| entry.stable_id.as_str())
+        .collect();
+    assert_eq!(ids, ["notes", "field"]);
+    assert!(filtered.elements.contains("…[truncated]"));
+    assert!(!filtered.elements.contains(&text));
+    for verbosity in [Verbosity::Default, Verbosity::Compact, Verbosity::Full] {
+        let rendered = format_elements(
+            std::slice::from_ref(&notes),
+            &FormatOptions::new().with_verbosity(verbosity),
+        );
+        assert!(rendered.elements.contains("…[truncated]"));
+        assert!(!rendered.elements.contains(&text));
+    }
+    assert!(format_elements(&[label], &FormatOptions::default())
+        .elements
+        .contains(&text));
+    assert!(format_elements(&[static_text], &FormatOptions::default())
+        .elements
+        .contains(&text));
+}
+
+#[test]
 fn slider_range_formats_numbers_matching_ecmascript() {
     let cases = [
         (1e-7, 0.0, 1.0, "Value 1e-7 (min 0, max 1)"),

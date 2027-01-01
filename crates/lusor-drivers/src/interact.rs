@@ -204,7 +204,7 @@ impl ElementRect {
     }
 
     const fn contains_point(self, px: i64, py: i64) -> bool {
-        px >= self.x1 && px < self.x2 && py >= self.y1 && py < self.y2
+        px > self.x1 && px < self.x2 && py > self.y1 && py < self.y2
     }
 
     const fn is_contained_within(self, outer: Self, tolerance: i64) -> bool {
@@ -273,11 +273,245 @@ fn is_interactive_occluder(el: &InteractElement) -> bool {
         || contains_ascii_ignore_case(class, "menuitem")
 }
 
+fn ends_with_ascii_ignore_case(haystack: &str, suffix: &str) -> bool {
+    let h = haystack.as_bytes();
+    let s = suffix.as_bytes();
+    h.len() >= s.len() && h[h.len() - s.len()..].eq_ignore_ascii_case(s)
+}
+
+fn is_non_interactive_layout_container(el: &InteractElement) -> bool {
+    const PASS_THROUGH_SUFFIXES: &[&str] = &[
+        "layout",
+        "viewgroup",
+        "scrollview",
+        "recyclerview",
+        "viewpager",
+        "viewpager2",
+    ];
+    if is_interactive_occluder(el) {
+        return false;
+    }
+    let class = el.class.trim();
+    let simple = class.rsplit(['.', '$']).next().unwrap_or(class);
+    PASS_THROUGH_SUFFIXES
+        .iter()
+        .any(|suffix| ends_with_ascii_ignore_case(simple, suffix))
+}
+
+/// Whether a non-interactive Android element carries enough identity to count as an occluder.
+///
+/// A resource id alone does not count on a plain `android.view.View`. Apps use those for scrims,
+/// gradients and dividers, which can come later in the tree than the controls drawn above them,
+/// and a view that is not clickable does not take the tap.
 fn has_non_empty_occluder_label(el: &InteractElement) -> bool {
-    [&el.text, &el.desc, &el.id, &el.value]
-        .into_iter()
-        .flatten()
-        .any(|s| !trim_js_whitespace(s).is_empty())
+    let non_empty = |s: &Option<String>| {
+        s.as_deref()
+            .is_some_and(|s| !trim_js_whitespace(s).is_empty())
+    };
+    [&el.text, &el.desc, &el.value].into_iter().any(non_empty)
+        || (el.class.trim() != "android.view.View" && non_empty(&el.id))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OcclusionPlatform {
+    Android,
+    Ios,
+}
+
+fn is_android_element_class(class: &str) -> bool {
+    class.starts_with("android.")
+        || class.starts_with("androidx.")
+        || class.starts_with("com.android.")
+        || class.starts_with("com.google.android.")
+}
+
+fn has_android_resource_id(el: &InteractElement) -> bool {
+    el.id.as_deref().is_some_and(|id| id.contains(":id/"))
+}
+
+fn strip_xcui_prefix(trimmed: &str) -> Option<&str> {
+    const XCUI_PREFIX: &str = "XCUIElementType";
+    let prefix = trimmed.get(..XCUI_PREFIX.len())?;
+    if prefix.eq_ignore_ascii_case(XCUI_PREFIX) {
+        let rest = trimmed.get(XCUI_PREFIX.len()..)?;
+        (!rest.is_empty()).then_some(rest)
+    } else {
+        None
+    }
+}
+
+fn normalize_ios_class_name(class: &str) -> &str {
+    let trimmed = class.trim();
+    strip_xcui_prefix(trimmed).unwrap_or(trimmed)
+}
+
+/// Returns `true` when `class` is a recognized iOS accessibility element class
+/// (`XCUIElementType*`, WDA/AX short names such as `Toolbar` or `Button`, or `UIKit` bar/text classes).
+#[must_use]
+pub fn is_ios_element_class(class: &str) -> bool {
+    let trimmed = class.trim();
+    if strip_xcui_prefix(trimmed).is_some() {
+        return true;
+    }
+    matches!(
+        trimmed,
+        "Application"
+            | "Window"
+            | "Other"
+            | "Group"
+            | "Toolbar"
+            | "NavigationBar"
+            | "TabBar"
+            | "Alert"
+            | "Sheet"
+            | "StatusBar"
+            | "ScrollView"
+            | "CollectionView"
+            | "Table"
+            | "TableRow"
+            | "TableColumn"
+            | "PageIndicator"
+            | "Button"
+            | "Link"
+            | "Switch"
+            | "Toggle"
+            | "CheckBox"
+            | "RadioButton"
+            | "TextField"
+            | "SecureTextField"
+            | "SearchField"
+            | "TextView"
+            | "TextArea"
+            | "ComboBox"
+            | "Cell"
+            | "SegmentedControl"
+            | "Slider"
+            | "Picker"
+            | "PickerWheel"
+            | "DatePicker"
+            | "Stepper"
+            | "Tab"
+            | "Menu"
+            | "MenuItem"
+            | "MenuBarItem"
+            | "PopUpButton"
+            | "DisclosureTriangle"
+            | "Incrementor"
+            | "ColorWell"
+            | "Key"
+            | "Keyboard"
+            | "StaticText"
+            | "Image"
+            | "Icon"
+            | "WebView"
+            | "Map"
+            | "Popover"
+            | "Dialog"
+            | "Drawer"
+            | "ActivityIndicator"
+            | "ProgressIndicator"
+            | "LayoutArea"
+            | "LayoutItem"
+            | "SplitGroup"
+            | "Splitter"
+            | "Outline"
+            | "OutlineRow"
+            | "UIToolbar"
+            | "UINavigationBar"
+            | "UITabBar"
+            | "UITextView"
+    )
+}
+
+fn is_ios_opaque_overlay_class(class: &str) -> bool {
+    let short = normalize_ios_class_name(class);
+    short.eq_ignore_ascii_case("Toolbar")
+        || short.eq_ignore_ascii_case("NavigationBar")
+        || short.eq_ignore_ascii_case("TabBar")
+        || short.eq_ignore_ascii_case("Alert")
+        || short.eq_ignore_ascii_case("Sheet")
+        || short.eq_ignore_ascii_case("Keyboard")
+        || short.eq_ignore_ascii_case("UIToolbar")
+        || short.eq_ignore_ascii_case("UINavigationBar")
+        || short.eq_ignore_ascii_case("UITabBar")
+}
+
+fn is_ios_excluded_container_class(class: &str) -> bool {
+    let short = normalize_ios_class_name(class);
+    short.eq_ignore_ascii_case("Other")
+        || short.eq_ignore_ascii_case("Group")
+        || short.eq_ignore_ascii_case("Window")
+        || short.eq_ignore_ascii_case("ScrollView")
+        || short.eq_ignore_ascii_case("CollectionView")
+        || short.eq_ignore_ascii_case("Table")
+        || short.eq_ignore_ascii_case("TableRow")
+        || short.eq_ignore_ascii_case("TableColumn")
+        || short.eq_ignore_ascii_case("Application")
+        || short.eq_ignore_ascii_case("PageIndicator")
+        || short.eq_ignore_ascii_case("StatusBar")
+        || short.eq_ignore_ascii_case("LayoutArea")
+        || short.eq_ignore_ascii_case("LayoutItem")
+        || short.eq_ignore_ascii_case("SplitGroup")
+        || short.eq_ignore_ascii_case("Splitter")
+        || short.eq_ignore_ascii_case("Outline")
+        || short.eq_ignore_ascii_case("OutlineRow")
+}
+
+fn is_ios_interactive_control_class(class: &str) -> bool {
+    let short = normalize_ios_class_name(class);
+    short.eq_ignore_ascii_case("Button")
+        || short.eq_ignore_ascii_case("Link")
+        || short.eq_ignore_ascii_case("Switch")
+        || short.eq_ignore_ascii_case("Toggle")
+        || short.eq_ignore_ascii_case("CheckBox")
+        || short.eq_ignore_ascii_case("RadioButton")
+        || short.eq_ignore_ascii_case("TextField")
+        || short.eq_ignore_ascii_case("SecureTextField")
+        || short.eq_ignore_ascii_case("SearchField")
+        || short.eq_ignore_ascii_case("TextView")
+        || short.eq_ignore_ascii_case("UITextView")
+        || short.eq_ignore_ascii_case("TextArea")
+        || short.eq_ignore_ascii_case("ComboBox")
+        || short.eq_ignore_ascii_case("Cell")
+        || short.eq_ignore_ascii_case("SegmentedControl")
+        || short.eq_ignore_ascii_case("Slider")
+        || short.eq_ignore_ascii_case("Picker")
+        || short.eq_ignore_ascii_case("PickerWheel")
+        || short.eq_ignore_ascii_case("DatePicker")
+        || short.eq_ignore_ascii_case("Stepper")
+        || short.eq_ignore_ascii_case("Tab")
+        || short.eq_ignore_ascii_case("MenuItem")
+        || short.eq_ignore_ascii_case("MenuBarItem")
+        || short.eq_ignore_ascii_case("PopUpButton")
+        || short.eq_ignore_ascii_case("DisclosureTriangle")
+        || short.eq_ignore_ascii_case("Incrementor")
+        || short.eq_ignore_ascii_case("ColorWell")
+        || short.eq_ignore_ascii_case("Key")
+}
+
+fn is_ios_interactive_occluder(el: &InteractElement) -> bool {
+    el.clickable
+        || el.checked == Some(true)
+        || el.selected == Some(true)
+        || el.focused == Some(true)
+        || el.range.is_some()
+        || is_ios_interactive_control_class(&el.class)
+}
+
+fn detect_occlusion_platform(elements: &[InteractElement]) -> OcclusionPlatform {
+    if elements
+        .iter()
+        .any(|el| is_android_element_class(&el.class))
+    {
+        return OcclusionPlatform::Android;
+    }
+    if elements.iter().any(|el| is_ios_element_class(&el.class)) {
+        return OcclusionPlatform::Ios;
+    }
+    if elements.iter().any(has_android_resource_id) {
+        return OcclusionPlatform::Android;
+    }
+    OcclusionPlatform::Android
 }
 
 #[derive(Clone, Copy)]
@@ -290,17 +524,47 @@ struct OccluderMeta {
 fn build_occluder_meta(
     el: &InteractElement,
     screen_size: Option<(f64, f64)>,
+    platform: OcclusionPlatform,
 ) -> Option<OccluderMeta> {
     let rect = ElementRect::from_frame(el.frame)?;
-    let backdrop = is_fullscreen_backdrop(el.frame, screen_size);
-    let system_bar = is_transient_system_bar_chrome(Platform::Android, el, None);
-    let interactive = !backdrop && !system_bar && is_interactive_occluder(el);
-    let can_occlude = !backdrop && !system_bar && (interactive || has_non_empty_occluder_label(el));
-    Some(OccluderMeta {
-        rect,
-        can_occlude,
-        interactive,
-    })
+    if is_fullscreen_backdrop(el.frame, screen_size) {
+        return Some(OccluderMeta {
+            rect,
+            can_occlude: false,
+            interactive: false,
+        });
+    }
+    match platform {
+        OcclusionPlatform::Android => {
+            let system_bar = is_transient_system_bar_chrome(Platform::Android, el, None);
+            let interactive = !system_bar && is_interactive_occluder(el);
+            let can_occlude = !system_bar
+                && (interactive
+                    || (!is_non_interactive_layout_container(el)
+                        && has_non_empty_occluder_label(el)));
+            Some(OccluderMeta {
+                rect,
+                can_occlude,
+                interactive,
+            })
+        }
+        OcclusionPlatform::Ios => {
+            if is_ios_excluded_container_class(&el.class) {
+                return Some(OccluderMeta {
+                    rect,
+                    can_occlude: false,
+                    interactive: false,
+                });
+            }
+            let interactive = is_ios_interactive_occluder(el);
+            let opaque_overlay = is_ios_opaque_overlay_class(&el.class);
+            Some(OccluderMeta {
+                rect,
+                can_occlude: interactive || opaque_overlay,
+                interactive,
+            })
+        }
+    }
 }
 
 fn occluder_rank(
@@ -311,14 +575,18 @@ fn occluder_rank(
     (interactive, std::cmp::Reverse(area), idx)
 }
 
-/// Returns the index of the best later element in preorder DFS that occludes `elements[idx]`'s
+/// Returns the index of the best later element in paint order (preorder DFS with Android
+/// sibling `drawing-order` applied by the hierarchy parsers) that occludes `elements[idx]`'s
 /// tap center, or `None` when the element is unobstructed.
 ///
-/// Only considers elements `j > idx` with positive-area frames that contain `elements[idx]`'s
-/// center while excluding contained descendants, co-located identical-bounds layers (1 px
-/// tolerance), full-screen backdrop scrims, transparent system bar chrome, and unlabeled
-/// non-interactive layout wrappers. When multiple overlays cover the center, prefers the
-/// smallest-area interactive match (breaking ties toward the later paint-order index).
+/// Only considers elements `j > idx` with positive-area frames that strictly contain
+/// `elements[idx]`'s center while excluding contained descendants, co-located identical-bounds
+/// layers (1 px tolerance), full-screen backdrop scrims, transparent system bar chrome, unlabeled
+/// non-interactive wrappers, plain Android views with only a resource id, non-interactive Android
+/// layout containers, and transparent pass-through iOS containers. On iOS, clear opaque bars and
+/// overlays (`Toolbar`, `NavigationBar`, `TabBar`, `Alert`, `Sheet`) and interactive controls count
+/// as occluders. When multiple overlays cover the center, prefers the smallest-area interactive
+/// match (breaking ties toward the later paint-order index).
 #[must_use]
 pub fn occluded_by_later_element(
     elements: &[InteractElement],
@@ -329,33 +597,29 @@ pub fn occluded_by_later_element(
     let el_rect = ElementRect::from_frame(el.frame)?;
     let (cx, cy) = el_rect.center();
     let valid_screen = valid_screen_dimensions(screen_size);
+    let platform = detect_occlusion_platform(elements);
 
     let mut best: Option<(bool, i64, usize)> = None;
     for (offset, later) in elements.get(idx + 1..)?.iter().enumerate() {
-        let Some(later_rect) = ElementRect::from_frame(later.frame) else {
+        let Some(later_meta) = build_occluder_meta(later, valid_screen, platform) else {
             continue;
         };
-        if !later_rect.contains_point(cx, cy) {
+        if !later_meta.can_occlude || !later_meta.rect.contains_point(cx, cy) {
             continue;
         }
-        if later_rect.is_contained_within(el_rect, OCCLUSION_CONTAINMENT_TOLERANCE_PX) {
-            continue;
-        }
-        if is_fullscreen_backdrop(later.frame, valid_screen)
-            || is_transient_system_bar_chrome(Platform::Android, later, None)
+        if later_meta
+            .rect
+            .is_contained_within(el_rect, OCCLUSION_CONTAINMENT_TOLERANCE_PX)
         {
-            continue;
-        }
-        let interactive = is_interactive_occluder(later);
-        if !interactive && !has_non_empty_occluder_label(later) {
             continue;
         }
         let j = idx + 1 + offset;
         let is_better = best.is_none_or(|(b_int, b_area, b_j)| {
-            occluder_rank(interactive, later_rect.area, j) > occluder_rank(b_int, b_area, b_j)
+            occluder_rank(later_meta.interactive, later_meta.rect.area, j)
+                > occluder_rank(b_int, b_area, b_j)
         });
         if is_better {
-            best = Some((interactive, later_rect.area, j));
+            best = Some((later_meta.interactive, later_meta.rect.area, j));
         }
     }
     best.map(|(_, _, j)| j)
@@ -369,9 +633,10 @@ pub fn compute_occluders(
     screen_size: Option<(f64, f64)>,
 ) -> Vec<Option<usize>> {
     let valid_screen = valid_screen_dimensions(screen_size);
+    let platform = detect_occlusion_platform(elements);
     let metas: Vec<Option<OccluderMeta>> = elements
         .iter()
-        .map(|el| build_occluder_meta(el, valid_screen))
+        .map(|el| build_occluder_meta(el, valid_screen, platform))
         .collect();
 
     let mut out = Vec::with_capacity(elements.len());
@@ -848,6 +1113,14 @@ pub trait InteractBackend {
         None
     }
 
+    /// Reads where the on-screen keyboard is right now, in screen pixels.
+    ///
+    /// Used to keep scrolls off the keys. Returns `None` when the keyboard is closed or the driver
+    /// cannot tell.
+    fn soft_keyboard_frame(&mut self) -> Option<Frame> {
+        None
+    }
+
     /// Taps the given coordinates.
     ///
     /// # Errors
@@ -1172,12 +1445,41 @@ fn parse_canonical_non_neg_u64(digits: &str) -> Option<u64> {
     digits.parse::<u64>().ok()
 }
 
+fn is_invisible_format_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 fn normalize_words(raw: &str) -> String {
-    raw.split(is_js_whitespace)
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
+    let mut out = String::with_capacity(raw.len());
+    let mut need_space = false;
+    for ch in raw.chars() {
+        if is_invisible_format_char(ch) {
+            continue;
+        }
+        if is_js_whitespace(ch) {
+            if !out.is_empty() {
+                need_space = true;
+            }
+            continue;
+        }
+        if need_space {
+            out.push(' ');
+            need_space = false;
+        }
+        match ch {
+            '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2212}' => out.push('-'),
+            other => out.push(other),
+        }
+    }
+    out.to_lowercase()
 }
 
 fn validate_engine_text(text: &str, verb: &str) -> Result<(), InteractError> {
@@ -1418,6 +1720,184 @@ fn is_transient_android_chrome_for_continuity(
     false
 }
 
+fn is_vision_element(el: &InteractElement) -> bool {
+    el.id.as_deref().is_some_and(|id| id.starts_with("vision:")) || el.class.starts_with("Vision")
+}
+
+fn is_vision_status_bar_element(
+    platform: Platform,
+    el: &InteractElement,
+    screen_size: ScreenSize,
+) -> bool {
+    let [_, y, _, h] = el.frame;
+    let sh = i64::from(screen_size.height);
+    if sh <= 0 || y < 0 || h <= 0 {
+        return false;
+    }
+    let band_pct = match platform {
+        Platform::Ios => 7,
+        Platform::Android => 5,
+    };
+    let band_bottom = sh.saturating_mul(band_pct) / 100;
+    i64::from(y).saturating_add(i64::from(h)) <= band_bottom
+}
+
+fn frame_l1_distance(a: Frame, b: Frame) -> i64 {
+    (0..4)
+        .map(|k| (i64::from(a[k]) - i64::from(b[k])).abs())
+        .sum()
+}
+
+fn elements_match_for_continuity(
+    a: &InteractElement,
+    b: &InteractElement,
+    check_value: bool,
+    frame_tolerance_px: i64,
+) -> bool {
+    if !opt_str_eq(a.text.as_deref(), b.text.as_deref())
+        || !opt_str_eq(a.desc.as_deref(), b.desc.as_deref())
+        || !opt_str_eq(a.id.as_deref(), b.id.as_deref())
+        || a.class != b.class
+        || (check_value && !opt_str_eq(a.value.as_deref(), b.value.as_deref()))
+        || a.checked.unwrap_or(false) != b.checked.unwrap_or(false)
+        || a.selected.unwrap_or(false) != b.selected.unwrap_or(false)
+        || a.disabled.unwrap_or(false) != b.disabled.unwrap_or(false)
+        || !same_slider_range(a.range, b.range)
+    {
+        return false;
+    }
+    (0..4).all(|k| (i64::from(a.frame[k]) - i64::from(b.frame[k])).abs() <= frame_tolerance_px)
+}
+
+fn count_matched_vision_elements(
+    restored: &[&InteractElement],
+    live: &[&InteractElement],
+) -> usize {
+    let mut used_live = vec![false; live.len()];
+    let mut matched = 0usize;
+    for r_el in restored {
+        let best = live
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| !used_live[*j])
+            .filter(|(_, l_el)| elements_match_for_continuity(r_el, l_el, true, 2))
+            .min_by_key(|(_, l_el)| frame_l1_distance(r_el.frame, l_el.frame))
+            .map(|(j, _)| j);
+        if let Some(j) = best {
+            used_live[j] = true;
+            matched += 1;
+        }
+    }
+    matched
+}
+
+fn is_hybrid_vision_snapshot_continuous(
+    platform: Platform,
+    restored: &SnapshotScreen,
+    live: &RawScreen,
+    target_idx: usize,
+    restored_size: ScreenSize,
+) -> bool {
+    let Some(target_el) = restored.elements.get(target_idx) else {
+        return false;
+    };
+    let target_frame = Some(target_el.frame);
+    let filter_chrome = platform == Platform::Android
+        && !is_transient_android_chrome_for_continuity(platform, target_el, None, restored_size);
+
+    let mut restored_native = restored.elements.iter().enumerate().filter(|(_, el)| {
+        !is_vision_element(el)
+            && (!filter_chrome
+                || !is_transient_android_chrome_for_continuity(
+                    platform,
+                    el,
+                    target_frame,
+                    restored_size,
+                ))
+    });
+    let mut live_native = live.elements.iter().filter(|el| {
+        !is_vision_element(el)
+            && (!filter_chrome
+                || !is_transient_android_chrome_for_continuity(
+                    platform,
+                    el,
+                    target_frame,
+                    restored_size,
+                ))
+    });
+
+    let mut native_ax_count = 0usize;
+    loop {
+        match (restored_native.next(), live_native.next()) {
+            (None, None) => break,
+            (Some((orig_idx, a)), Some(b)) => {
+                if !elements_match_for_continuity(a, b, orig_idx == target_idx, 1) {
+                    return false;
+                }
+                native_ax_count += 1;
+            }
+            _ => return false,
+        }
+    }
+
+    let target_is_vision = is_vision_element(target_el);
+    let matched_target_live_idx = if target_is_vision {
+        let matched = live
+            .elements
+            .iter()
+            .enumerate()
+            .filter(|(_, el)| is_vision_element(el))
+            .filter(|(_, el)| elements_match_for_continuity(target_el, el, true, 2))
+            .min_by_key(|(_, el)| frame_l1_distance(target_el.frame, el.frame))
+            .map(|(idx, _)| idx);
+        let Some(live_idx) = matched else {
+            return false;
+        };
+        Some(live_idx)
+    } else {
+        None
+    };
+
+    let restored_other_vision: Vec<&InteractElement> = restored
+        .elements
+        .iter()
+        .enumerate()
+        .filter(|(idx, el)| {
+            *idx != target_idx
+                && is_vision_element(el)
+                && !is_vision_status_bar_element(platform, el, restored_size)
+        })
+        .map(|(_, el)| el)
+        .collect();
+    let live_other_vision: Vec<&InteractElement> = live
+        .elements
+        .iter()
+        .enumerate()
+        .filter(|(idx, el)| {
+            Some(*idx) != matched_target_live_idx
+                && is_vision_element(el)
+                && !is_vision_status_bar_element(platform, el, restored_size)
+        })
+        .map(|(_, el)| el)
+        .collect();
+
+    let other_matched = count_matched_vision_elements(&restored_other_vision, &live_other_vision);
+    let target_vision_count = usize::from(target_is_vision);
+    let matched = other_matched.saturating_add(target_vision_count);
+    let total_max = restored_other_vision
+        .len()
+        .max(live_other_vision.len())
+        .saturating_add(target_vision_count);
+
+    if native_ax_count > 0 {
+        total_max == 0
+            || matched.saturating_mul(4) >= total_max.saturating_mul(3)
+            || total_max.saturating_sub(matched) <= 1
+    } else {
+        matched > 0 && matched.saturating_mul(4) >= total_max.saturating_mul(3)
+    }
+}
+
 fn is_snapshot_continuous(
     platform: Platform,
     restored: &SnapshotScreen,
@@ -1434,6 +1914,18 @@ fn is_snapshot_continuous(
     };
     if restored_size.width == 0 || restored_size.height == 0 || restored_size != live_size {
         return false;
+    }
+
+    let has_vision = restored.elements.iter().any(is_vision_element)
+        || live.elements.iter().any(is_vision_element);
+    if has_vision {
+        return is_hybrid_vision_snapshot_continuous(
+            platform,
+            restored,
+            live,
+            target_idx,
+            restored_size,
+        );
     }
 
     let target_frame = restored.elements.get(target_idx).map(|el| el.frame);
@@ -1475,23 +1967,8 @@ fn is_snapshot_continuous(
         match (restored_iter.next(), live_iter.next()) {
             (None, None) => return true,
             (Some((orig_idx, a)), Some(b)) => {
-                if !opt_str_eq(a.text.as_deref(), b.text.as_deref())
-                    || !opt_str_eq(a.desc.as_deref(), b.desc.as_deref())
-                    || !opt_str_eq(a.id.as_deref(), b.id.as_deref())
-                    || a.class != b.class
-                    || (orig_idx == target_idx
-                        && !opt_str_eq(a.value.as_deref(), b.value.as_deref()))
-                    || a.checked.unwrap_or(false) != b.checked.unwrap_or(false)
-                    || a.selected.unwrap_or(false) != b.selected.unwrap_or(false)
-                    || a.disabled.unwrap_or(false) != b.disabled.unwrap_or(false)
-                    || !same_slider_range(a.range, b.range)
-                {
+                if !elements_match_for_continuity(a, b, orig_idx == target_idx, 1) {
                     return false;
-                }
-                for k in 0..4 {
-                    if (i64::from(a.frame[k]) - i64::from(b.frame[k])).abs() > 1 {
-                        return false;
-                    }
                 }
             }
             _ => return false,
@@ -1593,6 +2070,13 @@ pub struct InteractEngine<B: InteractBackend> {
     restored_unverified: bool,
 }
 
+/// Snapshot state saved before a turn whose result has not been returned to a caller.
+#[derive(Debug)]
+pub struct InteractCheckpoint {
+    seq: u64,
+    snapshot: Option<SnapshotScreen>,
+}
+
 impl<B: InteractBackend> InteractEngine<B> {
     /// Creates a new engine wrapping `backend` starting at `seq = 0`.
     #[must_use]
@@ -1654,6 +2138,27 @@ impl<B: InteractBackend> InteractEngine<B> {
             self.active_snapshot = None;
             self.restored_unverified = false;
         }
+    }
+
+    /// Saves the current snapshot state before a turn begins.
+    #[must_use]
+    pub fn checkpoint(&self) -> InteractCheckpoint {
+        InteractCheckpoint {
+            seq: self.seq,
+            snapshot: self.active_snapshot.clone(),
+        }
+    }
+
+    /// Discards an unobserved turn's snapshot state after a failed lookup.
+    ///
+    /// Restore on the engine that created the checkpoint, while handling the failed turn
+    /// it was taken for and before the next turn begins. Restore only if the failed turn
+    /// returned no snapshot and dispatched no action; the restored snapshot is rechecked
+    /// for continuity on reuse.
+    pub fn restore_checkpoint(&mut self, checkpoint: InteractCheckpoint) {
+        self.seq = checkpoint.seq;
+        self.active_snapshot = checkpoint.snapshot;
+        self.restored_unverified = self.active_snapshot.is_some();
     }
 
     /// Marks a snapshot kept from an earlier turn as unverified, as [`Self::restore_persisted`] does.
@@ -1775,8 +2280,8 @@ impl<B: InteractBackend> InteractEngine<B> {
                     "snapshot ref \"{}\" belongs to snapshot seq {expected}, but current snapshot seq is {current_seq}",
                     parsed.canonical_ref
                 ),
-                (Some((_, count)), _) => format!(
-                    "snapshot ref \"{}\" was not found on snapshot seq {current_seq} (snapshot lists {count} elements)",
+                (Some((searched_seq, count)), _) => format!(
+                    "snapshot ref \"{}\" was not found on snapshot seq {searched_seq} (element count: {count}, current seq: {current_seq})",
                     parsed.canonical_ref
                 ),
             };
@@ -2231,7 +2736,7 @@ impl<B: InteractBackend> InteractEngine<B> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::uiautomator::parse_uiautomator_xml;
+    use crate::uiautomator::{parse_uiautomator_snapshot, parse_uiautomator_xml};
 
     #[derive(Debug, PartialEq)]
     enum Call {
@@ -2437,6 +2942,186 @@ mod tests {
     }
 
     #[test]
+    fn strips_ufeff_without_splitting_words_in_selectors() {
+        assert_eq!(normalize_words("r/\u{FEFF}Android"), "r/android");
+        assert_eq!(normalize_words("Join r/\u{FEFF}Android"), "join r/android");
+        assert_eq!(
+            normalize_words("Join \u{FEFF} r/\u{FEFF}Android"),
+            "join r/android"
+        );
+        assert_eq!(normalize_words("\u{FEFF}"), "");
+        assert_eq!(normalize_words("  \u{FEFF}  "), "");
+
+        let els = vec![
+            sample_el("r/\u{FEFF}Android", None, None, "TextView", [0, 0, 100, 40]),
+            sample_el(
+                "Join r/\u{FEFF}Android",
+                None,
+                None,
+                "Button",
+                [0, 50, 120, 40],
+            ),
+            sample_el(
+                "",
+                Some("r/\u{FEFF}Android"),
+                None,
+                "Button",
+                [0, 100, 100, 40],
+            ),
+        ];
+
+        assert_eq!(match_elements(&els, &Selector::text("r/Android")).len(), 1);
+        assert_eq!(
+            match_elements(&els, &Selector::text("Join r/Android")).len(),
+            1
+        );
+        assert_eq!(
+            match_elements(&els, &Selector::text("r/Android").with_exact(false)).len(),
+            2
+        );
+        assert_eq!(match_elements(&els, &Selector::desc("r/Android")).len(), 1);
+    }
+
+    #[test]
+    fn strips_zero_width_and_invisible_format_chars_in_selectors() {
+        assert_eq!(normalize_words("\u{200B}\u{200B}Harlem\u{200B}"), "harlem");
+        assert_eq!(normalize_words("Dan\u{200B}bury"), "danbury");
+        assert_eq!(normalize_words("\u{200B}  Harlem  \u{200B}"), "harlem");
+        assert_eq!(normalize_words("\u{200B}\u{2060}\u{00AD}"), "");
+
+        for ch in [
+            '\u{00AD}', '\u{200B}', '\u{200C}', '\u{200D}', '\u{200E}', '\u{200F}', '\u{202A}',
+            '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2060}', '\u{2066}', '\u{2067}',
+            '\u{2068}', '\u{2069}', '\u{FEFF}',
+        ] {
+            let wrapped = format!("{ch}Har{ch}lem{ch}");
+            assert_eq!(normalize_words(&wrapped), "harlem");
+            let spaced = format!("New {ch} Haven");
+            assert_eq!(normalize_words(&spaced), "new haven");
+        }
+
+        let els = vec![
+            sample_el(
+                "\u{200B}\u{200B}Harlem\u{200B}",
+                None,
+                None,
+                "TextView",
+                [0, 0, 100, 40],
+            ),
+            sample_el(
+                "",
+                Some("\u{200B}\u{200B}Harlem\u{200B}"),
+                None,
+                "Button",
+                [0, 50, 100, 40],
+            ),
+            sample_el(
+                "\u{2066}Harlem Line\u{2069}",
+                None,
+                None,
+                "TextView",
+                [0, 100, 140, 40],
+            ),
+        ];
+
+        assert_eq!(match_elements(&els, &Selector::text("Harlem")).len(), 1);
+        assert_eq!(match_elements(&els, &Selector::desc("Harlem")).len(), 1);
+        assert_eq!(
+            match_elements(&els, &Selector::text("Harlem").with_exact(false)).len(),
+            2
+        );
+        assert_eq!(
+            match_elements(&els, &Selector::text("Harlem Line")).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn folds_unicode_hyphens_in_text_and_desc_selectors() {
+        for hyphen in ['\u{2010}', '\u{2011}', '\u{2012}', '\u{2212}'] {
+            let text_label = format!("Mobile data & Wi{hyphen}Fi");
+            let desc_label = format!("Auto{hyphen}connect");
+            let els = vec![
+                sample_el(&text_label, None, None, "TextView", [0, 0, 100, 40]),
+                sample_el("", Some(&desc_label), None, "Switch", [0, 50, 100, 40]),
+            ];
+
+            assert_eq!(
+                match_elements(&els, &Selector::text("Mobile data & Wi-Fi")).len(),
+                1,
+                "ASCII hyphen --text should match U+{:04X}",
+                u32::from(hyphen)
+            );
+            assert_eq!(
+                match_elements(&els, &Selector::text("Wi-Fi").with_exact(false)).len(),
+                1,
+                "substring --text should match U+{:04X}",
+                u32::from(hyphen)
+            );
+            assert_eq!(
+                match_elements(&els, &Selector::desc("Auto-connect")).len(),
+                1,
+                "ASCII hyphen --desc should match U+{:04X}",
+                u32::from(hyphen)
+            );
+            assert_eq!(
+                match_elements(&els, &Selector::text("Mobile data & WiFi")).len(),
+                0
+            );
+            assert_eq!(
+                match_elements(&els, &Selector::desc("Auto connect")).len(),
+                0
+            );
+
+            let ascii_els = vec![
+                sample_el(
+                    "Mobile data & Wi-Fi",
+                    None,
+                    None,
+                    "TextView",
+                    [0, 0, 100, 40],
+                ),
+                sample_el("", Some("Auto-connect"), None, "Switch", [0, 50, 100, 40]),
+            ];
+            assert_eq!(
+                match_elements(&ascii_els, &Selector::text(&text_label)).len(),
+                1,
+                "Unicode hyphen U+{:04X} in --text selector should match ASCII hyphen label",
+                u32::from(hyphen)
+            );
+            assert_eq!(
+                match_elements(&ascii_els, &Selector::desc(&desc_label)).len(),
+                1,
+                "Unicode hyphen U+{:04X} in --desc selector should match ASCII hyphen label",
+                u32::from(hyphen)
+            );
+        }
+
+        let normal_els = vec![
+            sample_el(
+                "Mobile data & Wi-Fi",
+                None,
+                None,
+                "TextView",
+                [0, 0, 100, 40],
+            ),
+            sample_el("", Some("Auto-connect"), None, "Switch", [0, 50, 100, 40]),
+        ];
+        assert_eq!(
+            match_elements(&normal_els, &Selector::text("mobile   data & wi-fi")).len(),
+            1
+        );
+        assert_eq!(
+            match_elements(&normal_els, &Selector::desc("auto-connect")).len(),
+            1
+        );
+        assert_eq!(
+            match_elements(&normal_els, &Selector::text("Bluetooth")).len(),
+            0
+        );
+    }
+
+    #[test]
     fn verifies_cross_turn_continuity_for_restored_refs_and_rejects_drifted_screens() {
         let el1 = sample_el(
             "Save",
@@ -2576,6 +3261,51 @@ mod tests {
             .expect_err("NUL must be rejected");
         assert!(matches!(err, InteractError::InvalidTarget(_)));
         assert_eq!(engine.backend().calls, vec![Call::ReadScreen]);
+    }
+
+    #[test]
+    fn missing_ref_reports_the_snapshot_that_was_searched() {
+        let row = sample_el(
+            "Display",
+            None,
+            None,
+            "android.widget.Button",
+            [10, 20, 100, 40],
+        );
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, vec![row]));
+        let first = engine.state().expect("initial snapshot");
+        engine.backend_mut().screen.elements.push(sample_el(
+            "Screen mode",
+            None,
+            None,
+            "android.widget.Button",
+            [10, 80, 100, 40],
+        ));
+        let err = engine
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(first.seq),
+            })
+            .expect_err("e1 is missing from the initial snapshot");
+        let InteractError::StaleRef(stale) = err else {
+            panic!("expected stale ref");
+        };
+        assert_eq!(stale.current_seq, 2);
+        let fresh = stale.screen.expect("replacement snapshot");
+        assert_eq!(fresh.elements.len(), 2);
+        assert_eq!(fresh.elements[1].r#ref.as_deref(), Some("e1"));
+        assert!(stale.reason.contains("snapshot seq 1"), "{}", stale.reason);
+        assert!(
+            stale.reason.contains("element count: 1"),
+            "{}",
+            stale.reason
+        );
+        assert!(stale.reason.contains("current seq: 2"), "{}", stale.reason);
+        assert!(engine
+            .backend()
+            .calls
+            .iter()
+            .all(|call| matches!(call, Call::ReadScreen)));
     }
 
     #[test]
@@ -3789,6 +4519,625 @@ mod tests {
     }
 
     #[test]
+    fn occluded_by_later_element_skips_non_interactive_layout_containers_even_when_labeled() {
+        let mut chats_tab = sample_el(
+            "Chats",
+            Some("Chats"),
+            None,
+            "android.widget.Button",
+            [0, 2220, 270, 140],
+        );
+        chats_tab.clickable = true;
+
+        let mut contacts_tab = sample_el(
+            "Contacts",
+            Some("Contacts"),
+            None,
+            "android.widget.Button",
+            [270, 2220, 270, 140],
+        );
+        contacts_tab.clickable = true;
+
+        let web_tabs_overlay = sample_el(
+            "",
+            Some("Web tabs"),
+            Some("org.telegram.messenger:id/web_tabs"),
+            "android.widget.FrameLayout",
+            [0, 2200, 1080, 160],
+        );
+
+        let view_group = sample_el(
+            "Overlay group",
+            None,
+            None,
+            "android.view.ViewGroup",
+            [0, 2180, 1080, 180],
+        );
+        let scroll_view = sample_el(
+            "",
+            Some("Scroll container"),
+            None,
+            "androidx.core.widget.NestedScrollView",
+            [0, 2180, 1080, 180],
+        );
+        let recycler_view = sample_el(
+            "",
+            None,
+            Some("com.example:id/list"),
+            "androidx.recyclerview.widget.RecyclerView",
+            [0, 2180, 1080, 180],
+        );
+        let view_pager = sample_el(
+            "",
+            Some("Pages"),
+            None,
+            "androidx.viewpager.widget.ViewPager",
+            [0, 2180, 1080, 180],
+        );
+        let view_pager2 = sample_el(
+            "",
+            Some("Pages 2"),
+            None,
+            "androidx.viewpager2.widget.ViewPager2",
+            [0, 2180, 1080, 180],
+        );
+
+        let elements = vec![
+            chats_tab,
+            contacts_tab,
+            web_tabs_overlay,
+            view_group,
+            scroll_view,
+            recycler_view,
+            view_pager,
+            view_pager2,
+        ];
+        let screen = Some((1080.0, 2400.0));
+        assert_eq!(compute_occluders(&elements, screen), vec![None; 8]);
+        for idx in 0..elements.len() {
+            assert_eq!(occluded_by_later_element(&elements, screen, idx), None);
+        }
+    }
+
+    #[test]
+    fn occluded_by_later_element_keeps_clickable_frame_layout_overlay_as_occluder() {
+        let mut chats_tab = sample_el(
+            "Chats",
+            Some("Chats"),
+            None,
+            "android.widget.Button",
+            [0, 2220, 270, 140],
+        );
+        chats_tab.clickable = true;
+
+        let mut clickable_overlay = sample_el(
+            "",
+            Some("Mini app sheet"),
+            None,
+            "android.widget.FrameLayout",
+            [0, 2200, 1080, 160],
+        );
+        clickable_overlay.clickable = true;
+
+        let elements = vec![chats_tab, clickable_overlay];
+        let screen = Some((1080.0, 2400.0));
+        assert_eq!(compute_occluders(&elements, screen), vec![Some(1), None]);
+        assert_eq!(occluded_by_later_element(&elements, screen, 0), Some(1));
+        assert_eq!(occluded_by_later_element(&elements, screen, 1), None);
+    }
+
+    /// Trimmed from a real VLC for Android 3.7.2 player on Android 15, where `uiautomator dump`
+    /// has no `drawing-order`. VLC draws the `hud_*background` gradients under the controls, but
+    /// they come later in the tree.
+    const VLC_PLAYER_XML: &str = r#"<hierarchy rotation="1">
+  <node resource-id="org.videolan.vlc:id/player_root" class="android.widget.FrameLayout" package="org.videolan.vlc" content-desc="Video player. Tap to show controls. Tap the back button to hide them" clickable="false" enabled="true" bounds="[0,0][2400,1080]">
+    <node resource-id="org.videolan.vlc:id/player_ui_container" class="android.widget.FrameLayout" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[0,0][2400,1080]">
+      <node resource-id="org.videolan.vlc:id/progress_overlay" class="android.view.ViewGroup" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[108,61][2400,1019]">
+        <node text="1:50" resource-id="org.videolan.vlc:id/player_overlay_time" class="android.widget.TextView" package="org.videolan.vlc" clickable="true" enabled="true" bounds="[169,790][1254,826]" />
+        <node text="5:00" resource-id="org.videolan.vlc:id/player_overlay_length" class="android.widget.TextView" package="org.videolan.vlc" clickable="true" enabled="true" bounds="[1254,790][2339,826]" />
+        <node resource-id="org.videolan.vlc:id/player_overlay_seekbar" class="android.widget.SeekBar" package="org.videolan.vlc" content-desc="1 minutes 22 seconds out of 5 minutes " clickable="true" enabled="true" bounds="[159,826][2349,897]" />
+        <node resource-id="org.videolan.vlc:id/player_overlay_tracks" class="android.widget.ImageView" package="org.videolan.vlc" content-desc="Tracks" clickable="true" enabled="true" bounds="[169,917][251,999]" />
+        <node resource-id="org.videolan.vlc:id/orientation_toggle" class="android.widget.ImageView" package="org.videolan.vlc" content-desc="Tap to lock/unlock orientation" clickable="true" enabled="true" bounds="[312,917][394,999]" />
+        <node resource-id="org.videolan.vlc:id/player_overlay_play" class="android.widget.ImageView" package="org.videolan.vlc" content-desc="Play" clickable="true" enabled="true" bounds="[1193,897][1315,1019]" />
+        <node resource-id="org.videolan.vlc:id/player_resize" class="android.widget.ImageView" package="org.videolan.vlc" content-desc="Aspect ratio" clickable="true" enabled="true" bounds="[2114,917][2196,999]" />
+        <node resource-id="org.videolan.vlc:id/player_overlay_adv_function" class="android.widget.ImageView" package="org.videolan.vlc" content-desc="advanced options" clickable="true" enabled="true" bounds="[2257,917][2339,999]" />
+      </node>
+      <node resource-id="org.videolan.vlc:id/hud_right_overlay" class="android.view.ViewGroup" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[108,61][2400,196]">
+        <node text="lusor demo video" resource-id="org.videolan.vlc:id/player_overlay_title" class="android.widget.TextView" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[455,81][2053,156]" />
+      </node>
+    </node>
+    <node resource-id="org.videolan.vlc:id/video_layout" class="android.widget.FrameLayout" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[0,0][2400,1080]">
+      <node resource-id="org.videolan.vlc:id/player_surface_frame" class="android.widget.FrameLayout" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[0,0][2400,1080]">
+        <node resource-id="org.videolan.vlc:id/surface_video" class="android.view.View" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[240,0][2160,1080]" />
+        <node resource-id="org.videolan.vlc:id/surface_subtitles" class="android.view.View" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[240,0][2160,1080]" />
+      </node>
+    </node>
+    <node resource-id="org.videolan.vlc:id/hud_right_background" class="android.view.View" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[0,0][2400,383]" />
+    <node resource-id="org.videolan.vlc:id/hud_background" class="android.view.View" package="org.videolan.vlc" clickable="false" enabled="true" bounds="[0,748][2400,1080]" />
+  </node>
+</hierarchy>"#;
+
+    #[test]
+    fn occluded_by_later_element_skips_vlc_id_only_background_views() {
+        let raw = parse_uiautomator_snapshot(VLC_PLAYER_XML, Some(ScreenSize::new(1080, 2400)));
+        assert_eq!(raw.size, Some(ScreenSize::new(2400, 1080)));
+        for desc in ["Tracks", "Play", "Aspect ratio", "advanced options"] {
+            assert!(
+                raw.elements
+                    .iter()
+                    .any(|el| el.desc.as_deref() == Some(desc)),
+                "fixture is missing {desc}"
+            );
+        }
+        assert!(raw.elements.iter().any(|el| {
+            el.id.as_deref() == Some("org.videolan.vlc:id/hud_background")
+                && el.class == "android.view.View"
+        }));
+
+        let screen = Some((2400.0, 1080.0));
+        let occluders = compute_occluders(&raw.elements, screen);
+        for (idx, el) in raw.elements.iter().enumerate() {
+            assert_eq!(occluders[idx], None, "{:?} {:?}", el.id, el.desc);
+            assert_eq!(occluded_by_later_element(&raw.elements, screen, idx), None);
+        }
+    }
+
+    #[test]
+    fn occluded_by_later_element_keeps_labeled_clickable_and_non_plain_id_only_occluders() {
+        let mut button = sample_el(
+            "Play",
+            None,
+            None,
+            "android.widget.Button",
+            [400, 2100, 200, 100],
+        );
+        button.clickable = true;
+        let screen = Some((1080.0, 2400.0));
+        let id = Some("com.example:id/cover");
+        let frame = [0, 2000, 1080, 300];
+
+        let id_only = sample_el("", None, id, "android.view.View", frame);
+        let blank_label = sample_el("", Some("  "), id, "android.view.View", frame);
+        for cover in [id_only.clone(), blank_label] {
+            let elements = vec![button.clone(), cover];
+            assert_eq!(compute_occluders(&elements, screen), vec![None, None]);
+            assert_eq!(occluded_by_later_element(&elements, screen, 0), None);
+        }
+
+        let mut clickable = id_only;
+        clickable.clickable = true;
+        let described = sample_el("", Some("Banner"), id, "android.view.View", frame);
+        let image = sample_el("", None, id, "android.widget.ImageView", frame);
+        let custom = sample_el("", None, id, "com.example.CoverView", frame);
+        for cover in [clickable, described, image, custom] {
+            let elements = vec![button.clone(), cover];
+            assert_eq!(compute_occluders(&elements, screen), vec![Some(1), None]);
+            assert_eq!(occluded_by_later_element(&elements, screen, 0), Some(1));
+        }
+    }
+
+    #[test]
+    fn occluded_by_later_element_skips_boundary_grazing_siblings_and_flags_strict_interior() {
+        let mut filter_button = sample_el(
+            "Filters",
+            Some("Filters"),
+            None,
+            "android.widget.RelativeLayout",
+            [42, 457, 116, 84],
+        );
+        filter_button.clickable = true;
+
+        let chip_list = sample_el(
+            "",
+            None,
+            Some("com.example:id/chip_list"),
+            "androidx.recyclerview.widget.RecyclerView",
+            [100, 457, 980, 84],
+        );
+
+        let mut grazing_chip = sample_el(
+            "Sort",
+            Some("Sort"),
+            None,
+            "android.widget.RelativeLayout",
+            [100, 457, 48, 84],
+        );
+        grazing_chip.clickable = true;
+
+        let screen = Some((1080.0, 2400.0));
+
+        let layout_elements = vec![filter_button.clone(), chip_list, grazing_chip];
+        assert_eq!(
+            compute_occluders(&layout_elements, screen),
+            vec![None, None, None]
+        );
+        assert_eq!(occluded_by_later_element(&layout_elements, screen, 0), None);
+
+        let mut left_grazing_sibling = sample_el(
+            "Adjacent chip",
+            Some("Adjacent chip"),
+            None,
+            "android.widget.RelativeLayout",
+            [100, 457, 120, 84],
+        );
+        left_grazing_sibling.clickable = true;
+
+        let left_graze = vec![filter_button.clone(), left_grazing_sibling];
+        assert_eq!(compute_occluders(&left_graze, screen), vec![None, None]);
+        assert_eq!(occluded_by_later_element(&left_graze, screen, 0), None);
+
+        let mut left_overlapping_sibling = sample_el(
+            "Adjacent chip",
+            Some("Adjacent chip"),
+            None,
+            "android.widget.RelativeLayout",
+            [99, 457, 120, 84],
+        );
+        left_overlapping_sibling.clickable = true;
+
+        let left_overlap = vec![filter_button.clone(), left_overlapping_sibling];
+        assert_eq!(
+            compute_occluders(&left_overlap, screen),
+            vec![Some(1), None]
+        );
+        assert_eq!(occluded_by_later_element(&left_overlap, screen, 0), Some(1));
+
+        let mut top_grazing_overlay = sample_el(
+            "Lower sheet",
+            Some("Lower sheet"),
+            None,
+            "android.widget.RelativeLayout",
+            [42, 499, 200, 84],
+        );
+        top_grazing_overlay.clickable = true;
+
+        let top_graze = vec![filter_button.clone(), top_grazing_overlay];
+        assert_eq!(compute_occluders(&top_graze, screen), vec![None, None]);
+        assert_eq!(occluded_by_later_element(&top_graze, screen, 0), None);
+
+        let mut top_overlapping_overlay = sample_el(
+            "Lower sheet",
+            Some("Lower sheet"),
+            None,
+            "android.widget.RelativeLayout",
+            [42, 498, 200, 84],
+        );
+        top_overlapping_overlay.clickable = true;
+
+        let top_overlap = vec![filter_button, top_overlapping_overlay];
+        assert_eq!(compute_occluders(&top_overlap, screen), vec![Some(1), None]);
+        assert_eq!(occluded_by_later_element(&top_overlap, screen, 0), Some(1));
+    }
+
+    #[test]
+    fn occluded_by_later_element_detects_ios_calendar_toolbar_and_skips_partial_overlap() {
+        let app = sample_el("", None, None, "Application", [0, 0, 393, 852]);
+        let window = sample_el("", None, None, "Window", [0, 0, 393, 852]);
+        let scroll = sample_el("", None, None, "ScrollView", [0, 96, 393, 756]);
+        let covered_event = sample_el(
+            "Team Sync, 5:00 PM to 6:00 PM",
+            None,
+            None,
+            "Button",
+            [56, 740, 320, 90],
+        );
+        let partial_event = sample_el(
+            "Lunch, 12:00 PM to 1:00 PM",
+            None,
+            None,
+            "Button",
+            [56, 680, 320, 100],
+        );
+        let toolbar = sample_el("", None, None, "Toolbar", [0, 761, 393, 83]);
+        let today_btn = sample_el("Today", None, None, "Button", [16, 769, 60, 44]);
+        let calendars_btn = sample_el("Calendars", None, None, "Button", [150, 769, 90, 44]);
+        let inbox_btn = sample_el("Inbox", None, None, "Button", [317, 769, 60, 44]);
+
+        let elements = vec![
+            app,
+            window,
+            scroll,
+            covered_event,
+            partial_event,
+            toolbar,
+            today_btn,
+            calendars_btn,
+            inbox_btn,
+        ];
+        let screen = Some((393.0, 852.0));
+        let expected = vec![None, None, None, Some(5), None, None, None, None, None];
+        assert_eq!(compute_occluders(&elements, screen), expected);
+        for (idx, exp) in expected.iter().enumerate() {
+            assert_eq!(occluded_by_later_element(&elements, screen, idx), *exp);
+        }
+    }
+
+    #[test]
+    fn occluded_by_later_element_detects_ios_nav_bar_tab_bar_alert_and_sheet_overlays() {
+        let screen = Some((393.0, 852.0));
+
+        let nav_elements = vec![
+            sample_el("Morning Standup", None, None, "Button", [56, 30, 320, 80]),
+            sample_el("Midday Sync", None, None, "Button", [56, 80, 320, 80]),
+            sample_el(
+                "December",
+                None,
+                None,
+                "XCUIElementTypeNavigationBar",
+                [0, 44, 393, 52],
+            ),
+            sample_el(
+                "Add",
+                None,
+                None,
+                "XCUIElementTypeButton",
+                [340, 50, 44, 40],
+            ),
+        ];
+        assert_eq!(
+            compute_occluders(&nav_elements, screen),
+            vec![Some(2), None, None, None]
+        );
+        assert_eq!(occluded_by_later_element(&nav_elements, screen, 0), Some(2));
+        assert_eq!(occluded_by_later_element(&nav_elements, screen, 1), None);
+
+        let tab_elements = vec![
+            sample_el("Item 12", None, None, "Cell", [0, 750, 393, 80]),
+            sample_el("", None, None, "TabBar", [0, 769, 393, 83]),
+            sample_el("Home", None, None, "Tab", [0, 769, 131, 49]),
+        ];
+        assert_eq!(
+            compute_occluders(&tab_elements, screen),
+            vec![Some(1), None, None]
+        );
+
+        let alert_elements = vec![
+            sample_el("Underlying Row", None, None, "Cell", [0, 380, 393, 50]),
+            sample_el("Delete event?", None, None, "Alert", [60, 340, 273, 180]),
+            sample_el("Cancel", None, None, "Button", [60, 476, 136, 44]),
+        ];
+        assert_eq!(
+            compute_occluders(&alert_elements, screen),
+            vec![Some(1), None, None]
+        );
+
+        let sheet_elements = vec![
+            sample_el("Top Action", None, None, "Button", [16, 200, 360, 44]),
+            sample_el(
+                "Background Action",
+                None,
+                None,
+                "Button",
+                [16, 500, 360, 44],
+            ),
+            sample_el("", None, None, "XCUIElementTypeSheet", [0, 450, 393, 402]),
+            sample_el("", None, None, "XCUIElementTypeSheet", [0, 0, 393, 852]),
+        ];
+        assert_eq!(
+            compute_occluders(&sheet_elements, screen),
+            vec![None, Some(2), None, None]
+        );
+        assert_eq!(
+            occluded_by_later_element(&sheet_elements, screen, 1),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn occluded_by_later_element_detects_ios_interactive_controls_and_prefers_control_over_bar() {
+        let screen = Some((393.0, 852.0));
+
+        let bar_and_button = vec![
+            sample_el("Event", None, None, "Button", [140, 770, 110, 44]),
+            sample_el("", None, None, "Toolbar", [0, 761, 393, 83]),
+            sample_el("Calendars", None, None, "Button", [130, 765, 130, 52]),
+        ];
+        assert_eq!(
+            compute_occluders(&bar_and_button, screen),
+            vec![Some(2), None, None]
+        );
+
+        let interactive_classes = [
+            "Button",
+            "XCUIElementTypeLink",
+            "Switch",
+            "TextField",
+            "XCUIElementTypeSecureTextField",
+            "SearchField",
+            "XCUIElementTypeCell",
+            "SegmentedControl",
+        ];
+        for cls in interactive_classes {
+            let elements = vec![
+                sample_el("Target", None, None, "Button", [50, 300, 200, 44]),
+                sample_el("Overlay", None, None, cls, [20, 290, 260, 64]),
+            ];
+            assert_eq!(
+                compute_occluders(&elements, screen),
+                vec![Some(1), None],
+                "expected iOS interactive class {cls} to occlude"
+            );
+            assert_eq!(
+                occluded_by_later_element(&elements, screen, 0),
+                Some(1),
+                "expected single-element check for {cls} to match"
+            );
+        }
+    }
+
+    #[test]
+    fn occluded_by_later_element_skips_ios_transparent_containers_and_non_interactive_wrappers() {
+        let screen = Some((393.0, 852.0));
+        let target = sample_el("Open Event", None, None, "Button", [56, 300, 280, 48]);
+
+        let excluded_classes = [
+            "Other",
+            "XCUIElementTypeOther",
+            "Group",
+            "XCUIElementTypeGroup",
+            "Window",
+            "XCUIElementTypeWindow",
+            "ScrollView",
+            "XCUIElementTypeScrollView",
+            "CollectionView",
+            "XCUIElementTypeCollectionView",
+            "Table",
+            "XCUIElementTypeTable",
+            "Application",
+            "XCUIElementTypeApplication",
+            "PageIndicator",
+            "XCUIElementTypePageIndicator",
+            "StatusBar",
+            "XCUIElementTypeStatusBar",
+            "StaticText",
+            "XCUIElementTypeStaticText",
+            "Image",
+            "XCUIElementTypeImage",
+        ];
+
+        let mut elements = vec![target];
+        for (i, cls) in excluded_classes.iter().enumerate() {
+            let mut wrapper = sample_el(
+                "Wrapper Label",
+                Some("Wrapper Desc"),
+                Some(&format!("wrapper_{i}")),
+                cls,
+                [16, 260, 360, 140],
+            );
+            if !cls.ends_with("StaticText") && !cls.ends_with("Image") {
+                wrapper.selected = Some(true);
+                wrapper.focused = Some(true);
+            }
+            elements.push(wrapper);
+        }
+        elements.push(sample_el(
+            "Same Bounds",
+            None,
+            None,
+            "Button",
+            [55, 299, 282, 50],
+        ));
+        elements.push(sample_el(
+            "Inner Child",
+            None,
+            None,
+            "Button",
+            [100, 308, 120, 32],
+        ));
+
+        let expected = vec![None; elements.len()];
+        assert_eq!(compute_occluders(&elements, screen), expected);
+        for idx in 0..elements.len() {
+            assert_eq!(occluded_by_later_element(&elements, screen, idx), None);
+        }
+    }
+
+    #[test]
+    fn ios_class_helpers_handle_multibyte_utf8_across_prefix_boundaries_without_panic() {
+        let screen = Some((393.0, 852.0));
+        let mut classes = vec![
+            "éXCUIElementTypeToolbar".to_string(),
+            "中UIButton".to_string(),
+            "🚀Bar".to_string(),
+            "XCUIElementTypéToolbar".to_string(),
+            "🚀🚀🚀🚀Bar".to_string(),
+        ];
+        for ch in ['é', '中', '🚀'] {
+            for pad in 0..=16 {
+                classes.push(format!("{}{ch}Toolbar", "a".repeat(pad)));
+            }
+        }
+
+        let elements: Vec<InteractElement> = classes
+            .iter()
+            .map(|class| {
+                assert!(!is_ios_element_class(class));
+                assert_eq!(normalize_ios_class_name(class), class.as_str());
+                sample_el("Item", None, None, class, [40, 200, 200, 44])
+            })
+            .collect();
+
+        let occluders = compute_occluders(&elements, screen);
+        assert_eq!(occluders.len(), elements.len());
+    }
+
+    #[test]
+    fn ios_snapshot_with_android_style_id_keeps_ios_occlusion_rules() {
+        let screen = Some((393.0, 852.0));
+        let elements = vec![
+            sample_el(
+                "Event Card",
+                None,
+                Some("com.example.calendar:id/event_card"),
+                "XCUIElementTypeButton",
+                [40, 740, 313, 60],
+            ),
+            sample_el(
+                "Floating Card",
+                None,
+                Some("com.example.calendar:id/floating_card"),
+                "XCUIElementTypeButton",
+                [40, 300, 313, 60],
+            ),
+            sample_el("", None, None, "XCUIElementTypeToolbar", [0, 750, 393, 102]),
+            sample_el(
+                "Wrapper",
+                Some("Container"),
+                Some("com.example.calendar:id/overlay_wrapper"),
+                "Other",
+                [0, 250, 393, 180],
+            ),
+        ];
+
+        assert_eq!(
+            compute_occluders(&elements, screen),
+            vec![Some(2), None, None, None]
+        );
+        assert_eq!(occluded_by_later_element(&elements, screen, 0), Some(2));
+        assert_eq!(occluded_by_later_element(&elements, screen, 1), None);
+    }
+
+    #[test]
+    fn ios_keyboard_overlay_flags_earlier_element_as_occluded() {
+        let screen = Some((393.0, 852.0));
+        for keyboard_class in ["XCUIElementTypeKeyboard", "Keyboard"] {
+            let elements = vec![
+                sample_el(
+                    "Continue",
+                    None,
+                    None,
+                    "XCUIElementTypeButton",
+                    [20, 620, 353, 50],
+                ),
+                sample_el(
+                    "Header",
+                    None,
+                    None,
+                    "XCUIElementTypeButton",
+                    [20, 120, 353, 44],
+                ),
+                sample_el("", None, None, keyboard_class, [0, 560, 393, 292]),
+            ];
+
+            assert_eq!(
+                compute_occluders(&elements, screen),
+                vec![Some(2), None, None],
+                "class={keyboard_class}"
+            );
+            assert_eq!(
+                occluded_by_later_element(&elements, screen, 0),
+                Some(2),
+                "class={keyboard_class}"
+            );
+            assert_eq!(
+                occluded_by_later_element(&elements, screen, 1),
+                None,
+                "class={keyboard_class}"
+            );
+        }
+    }
+
+    #[test]
     fn occluded_by_later_element_handles_invalid_indices_and_zero_area_frames() {
         let zero_el = sample_el("Empty", None, None, "android.view.View", [0, 2227, 0, 125]);
         let mut target = sample_el(
@@ -4087,5 +5436,506 @@ mod tests {
             ),
             "real checked None -> Some(true) transition must still trigger StaleRef"
         );
+    }
+
+    fn ios_hybrid_backend(elements: Vec<InteractElement>) -> MockBackend {
+        let mut backend = MockBackend::new(Platform::Ios, elements);
+        backend.screen.size = Some(ScreenSize::new(430, 932));
+        backend.screen.app = Some("com.opentable.OpenTable".to_string());
+        backend
+    }
+
+    fn vision_text_el(text: &str, frame: Frame) -> InteractElement {
+        sample_el(text, None, Some("vision:apple-ocr"), "VisionText", frame)
+    }
+
+    fn vision_icon_el(frame: Frame, hash: &str) -> InteractElement {
+        let mut el = sample_el(
+            "",
+            Some("unlabeled icon (vision)"),
+            Some("vision:contrast-ui-box"),
+            "VisionIconButton",
+            frame,
+        );
+        el.value = Some(hash.to_string());
+        el
+    }
+
+    #[test]
+    fn hybrid_continuity_tolerates_ios_status_bar_clock_tick_and_enforces_targeted_status_bar() {
+        let ax_party = sample_el(
+            "2 people",
+            None,
+            Some("party_btn"),
+            "Button",
+            [20, 180, 180, 44],
+        );
+        let ax_done = sample_el("Done", None, Some("done_btn"), "Button", [340, 110, 70, 36]);
+        let clock_422 = vision_text_el("4:22", [32, 16, 48, 20]);
+        let clock_423 = vision_text_el("4:23", [32, 16, 48, 20]);
+        let slot_7pm = vision_text_el("7:00 PM", [160, 420, 110, 38]);
+        let slot_7pm_jitter = vision_text_el("7:00 PM", [162, 419, 108, 39]);
+
+        let mut turn1 = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_party.clone(),
+            ax_done.clone(),
+            clock_422,
+            slot_7pm,
+        ]));
+        let snap1 = turn1.state().expect("turn1 snapshot");
+
+        let mut turn2_vision = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_party.clone(),
+            ax_done.clone(),
+            clock_423.clone(),
+            slot_7pm_jitter.clone(),
+        ]));
+        turn2_vision.restore_persisted(snap1.seq, Some(snap1.clone()));
+        let tapped_vision = turn2_vision
+            .tap(&Target::Ref {
+                r#ref: "e3".to_string(),
+                seq: Some(snap1.seq),
+            })
+            .expect("iOS status-bar clock tick must not stale_ref untargeted vision ref");
+        assert_eq!(tapped_vision.point, Point { x: 215, y: 439 });
+
+        let mut turn2_ax = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_party.clone(),
+            ax_done.clone(),
+            clock_423.clone(),
+            slot_7pm_jitter.clone(),
+        ]));
+        turn2_ax.restore_persisted(snap1.seq, Some(snap1.clone()));
+        let tapped_ax = turn2_ax
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(snap1.seq),
+            })
+            .expect("iOS status-bar clock tick must not stale_ref native AX ref");
+        assert_eq!(tapped_ax.point, Point { x: 375, y: 128 });
+
+        let mut turn2_clock_target = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_party,
+            ax_done,
+            clock_423,
+            slot_7pm_jitter,
+        ]));
+        turn2_clock_target.restore_persisted(snap1.seq, Some(snap1));
+        let err = turn2_clock_target
+            .tap(&Target::Ref {
+                r#ref: "e2".to_string(),
+                seq: Some(1),
+            })
+            .expect_err("explicitly targeting ticked status-bar clock must fire StaleRef");
+        assert!(matches!(err, InteractError::StaleRef(_)));
+
+        let android_ax = sample_el(
+            "Continue",
+            None,
+            Some("com.example.app:id/continue"),
+            "android.widget.Button",
+            [100, 1200, 880, 140],
+        );
+        let android_clock_1 = vision_text_el("9:41", [40, 24, 90, 44]);
+        let android_clock_2 = vision_text_el("9:42", [40, 24, 90, 44]);
+        let android_target = vision_text_el("Confirm", [300, 900, 240, 80]);
+
+        let mut android_t1 = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            vec![android_ax.clone(), android_clock_1, android_target.clone()],
+        ));
+        let android_snap = android_t1.state().expect("android turn1");
+        let mut android_t2 = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            vec![android_ax, android_clock_2, android_target],
+        ));
+        android_t2.restore_persisted(android_snap.seq, Some(android_snap));
+        android_t2
+            .tap(&Target::Ref {
+                r#ref: "e2".to_string(),
+                seq: Some(1),
+            })
+            .expect("Android top 5% status-bar vision clock tick must not stale_ref");
+    }
+
+    #[test]
+    fn hybrid_continuity_tolerates_transient_ocr_fragment_disappearing_with_ax_anchors() {
+        let ax_party = sample_el(
+            "2 people",
+            None,
+            Some("party_btn"),
+            "Button",
+            [20, 180, 180, 44],
+        );
+        let ax_done = sample_el("Done", None, Some("done_btn"), "Button", [340, 110, 70, 36]);
+        let slot_7pm = vision_text_el("7:00 PM", [160, 420, 110, 38]);
+        let transient_di = vision_text_el("DI", [390, 310, 24, 18]);
+
+        let mut turn1 = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_party.clone(),
+            ax_done.clone(),
+            slot_7pm.clone(),
+            transient_di,
+        ]));
+        let snap1 = turn1.state().expect("turn1 snapshot");
+
+        let mut turn2_vision = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_party.clone(),
+            ax_done.clone(),
+            slot_7pm.clone(),
+        ]));
+        turn2_vision.restore_persisted(snap1.seq, Some(snap1.clone()));
+        let tapped_vision = turn2_vision
+            .tap(&Target::Ref {
+                r#ref: "e2".to_string(),
+                seq: Some(snap1.seq),
+            })
+            .expect("single transient OCR fragment disappearing must not stale_ref vision ref");
+        assert_eq!(tapped_vision.point, Point { x: 215, y: 439 });
+
+        let mut turn2_ax =
+            InteractEngine::new(ios_hybrid_backend(vec![ax_party, ax_done, slot_7pm]));
+        turn2_ax.restore_persisted(snap1.seq, Some(snap1));
+        let tapped_ax = turn2_ax
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect("single transient OCR fragment disappearing must not stale_ref AX ref");
+        assert_eq!(tapped_ax.point, Point { x: 375, y: 128 });
+    }
+
+    #[test]
+    fn hybrid_continuity_rejects_replaced_visual_hash_target_changes_and_ax_drift() {
+        let ax_home = sample_el("Home", None, Some("ax.home"), "Button", [16, 100, 100, 36]);
+        let icon_a = vision_icon_el([140, 260, 48, 48], "vh:1111222233334444");
+        let icon_b = vision_icon_el([140, 260, 48, 48], "vh:9999aaaabbbbcccc");
+        let slot_7pm = vision_text_el("7:00 PM", [160, 420, 110, 38]);
+
+        let mut turn1 = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_home.clone(),
+            icon_a.clone(),
+            slot_7pm.clone(),
+        ]));
+        let snap1 = turn1.state().expect("turn1 snapshot");
+
+        let mut turn2_hash = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_home.clone(),
+            icon_b,
+            slot_7pm.clone(),
+        ]));
+        turn2_hash.restore_persisted(snap1.seq, Some(snap1.clone()));
+        assert!(
+            matches!(
+                turn2_hash.tap(&Target::Ref {
+                    r#ref: "e1".to_string(),
+                    seq: Some(snap1.seq),
+                }),
+                Err(InteractError::StaleRef(_))
+            ),
+            "replaced unlabeled icon vh hash must fire StaleRef"
+        );
+
+        let slot_730 = vision_text_el("7:30 PM", [160, 420, 110, 38]);
+        let mut turn2_text = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_home.clone(),
+            icon_a.clone(),
+            slot_730,
+        ]));
+        turn2_text.restore_persisted(snap1.seq, Some(snap1.clone()));
+        assert!(
+            matches!(
+                turn2_text.tap(&Target::Ref {
+                    r#ref: "e2".to_string(),
+                    seq: Some(snap1.seq),
+                }),
+                Err(InteractError::StaleRef(_))
+            ),
+            "target vision text change must fire StaleRef"
+        );
+
+        let slot_moved = vision_text_el("7:00 PM", [163, 420, 110, 38]);
+        let mut turn2_frame = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_home.clone(),
+            icon_a.clone(),
+            slot_moved,
+        ]));
+        turn2_frame.restore_persisted(snap1.seq, Some(snap1.clone()));
+        assert!(
+            matches!(
+                turn2_frame.tap(&Target::Ref {
+                    r#ref: "e2".to_string(),
+                    seq: Some(snap1.seq),
+                }),
+                Err(InteractError::StaleRef(_))
+            ),
+            "target vision frame shift > 2px must fire StaleRef"
+        );
+
+        let ax_changed = sample_el("Back", None, Some("ax.home"), "Button", [16, 100, 100, 36]);
+        let mut turn2_ax =
+            InteractEngine::new(ios_hybrid_backend(vec![ax_changed, icon_a, slot_7pm]));
+        turn2_ax.restore_persisted(snap1.seq, Some(snap1));
+        assert!(
+            matches!(
+                turn2_ax.tap(&Target::Ref {
+                    r#ref: "e2".to_string(),
+                    seq: Some(1),
+                }),
+                Err(InteractError::StaleRef(_))
+            ),
+            "native AX element change must fire StaleRef even when target vision control is unchanged"
+        );
+    }
+
+    #[test]
+    fn hybrid_continuity_rejects_material_vision_drift_and_enforces_empty_ax_threshold() {
+        let ax_anchor = sample_el("Done", None, Some("done_btn"), "Button", [340, 110, 70, 36]);
+        let v0 = vision_text_el("7:00 PM", [40, 300, 100, 36]);
+        let v1 = vision_text_el("7:15 PM", [160, 300, 100, 36]);
+        let v2 = vision_text_el("7:30 PM", [280, 300, 100, 36]);
+        let v3 = vision_text_el("7:45 PM", [40, 360, 100, 36]);
+
+        let mut turn1_ax = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_anchor.clone(),
+            v0.clone(),
+            v1.clone(),
+            v2.clone(),
+            v3.clone(),
+        ]));
+        let snap_ax = turn1_ax.state().expect("turn1 with AX");
+
+        let mut turn2_ax_drift = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_anchor.clone(),
+            v0.clone(),
+            v1.clone(),
+        ]));
+        turn2_ax_drift.restore_persisted(snap_ax.seq, Some(snap_ax.clone()));
+        assert!(
+            matches!(
+                turn2_ax_drift.tap(&Target::Ref {
+                    r#ref: "e1".to_string(),
+                    seq: Some(snap_ax.seq),
+                }),
+                Err(InteractError::StaleRef(_))
+            ),
+            "50% non-target vision churn (>25% and >1 diff) must fire StaleRef"
+        );
+
+        let mut turn2_ax_minor = InteractEngine::new(ios_hybrid_backend(vec![
+            ax_anchor,
+            v0.clone(),
+            v1.clone(),
+            v2.clone(),
+        ]));
+        turn2_ax_minor.restore_persisted(snap_ax.seq, Some(snap_ax));
+        turn2_ax_minor
+            .tap(&Target::Ref {
+                r#ref: "e1".to_string(),
+                seq: Some(1),
+            })
+            .expect("25% non-target vision churn (3/4 matched) must remain continuous");
+
+        let mut turn1_no_ax_pair =
+            InteractEngine::new(ios_hybrid_backend(vec![v0.clone(), v1.clone()]));
+        let snap_no_ax_pair = turn1_no_ax_pair.state().expect("turn1 no AX pair");
+        let mut turn2_no_ax_pair = InteractEngine::new(ios_hybrid_backend(vec![v0.clone()]));
+        turn2_no_ax_pair.restore_persisted(snap_no_ax_pair.seq, Some(snap_no_ax_pair));
+        assert!(
+            matches!(
+                turn2_no_ax_pair.tap(&Target::Ref {
+                    r#ref: "e0".to_string(),
+                    seq: Some(1),
+                }),
+                Err(InteractError::StaleRef(_))
+            ),
+            "without native AX anchors, 1 of 2 vision elements disappearing (50% churn) must fire StaleRef"
+        );
+
+        let mut turn1_no_ax_quad = InteractEngine::new(ios_hybrid_backend(vec![
+            v0.clone(),
+            v1.clone(),
+            v2.clone(),
+            v3,
+        ]));
+        let snap_no_ax_quad = turn1_no_ax_quad.state().expect("turn1 no AX quad");
+
+        let mut turn2_no_ax_quad_ok =
+            InteractEngine::new(ios_hybrid_backend(vec![v0.clone(), v1.clone(), v2]));
+        turn2_no_ax_quad_ok.restore_persisted(snap_no_ax_quad.seq, Some(snap_no_ax_quad.clone()));
+        turn2_no_ax_quad_ok
+            .tap(&Target::Ref {
+                r#ref: "e0".to_string(),
+                seq: Some(1),
+            })
+            .expect("without AX anchors, 3 of 4 matched vision elements must remain continuous");
+
+        let mut turn2_no_ax_quad_drift = InteractEngine::new(ios_hybrid_backend(vec![v0, v1]));
+        turn2_no_ax_quad_drift.restore_persisted(snap_no_ax_quad.seq, Some(snap_no_ax_quad));
+        assert!(
+            matches!(
+                turn2_no_ax_quad_drift.tap(&Target::Ref {
+                    r#ref: "e0".to_string(),
+                    seq: Some(1),
+                }),
+                Err(InteractError::StaleRef(_))
+            ),
+            "without AX anchors, 2 of 4 vision elements disappearing must fire StaleRef"
+        );
+    }
+
+    #[test]
+    fn restore_checkpoint_rechecks_screen_continuity_before_ref_tap() {
+        let backend = MockBackend::new(
+            Platform::Android,
+            vec![sample_el(
+                "Save",
+                None,
+                None,
+                "android.widget.Button",
+                [10, 20, 100, 40],
+            )],
+        );
+        let mut engine = InteractEngine::new(backend);
+        let snap = engine.state().expect("initial snapshot");
+        assert_eq!(snap.seq, 1);
+
+        let cp = engine.checkpoint();
+        let transient = engine.state().expect("transient snapshot");
+        assert_eq!(transient.seq, 2);
+
+        engine.restore_checkpoint(cp);
+        assert_eq!(engine.seq(), 1);
+
+        engine.backend_mut().screen.elements = vec![sample_el(
+            "Delete",
+            None,
+            None,
+            "android.widget.Button",
+            [10, 20, 100, 40],
+        )];
+        let err = engine
+            .tap(&Target::Ref {
+                r#ref: "e0".to_string(),
+                seq: Some(1),
+            })
+            .expect_err("changed screen must trigger stale_ref after restore_checkpoint");
+        assert!(matches!(err, InteractError::StaleRef(_)));
+        assert!(
+            engine
+                .backend()
+                .calls
+                .iter()
+                .all(|c| !matches!(c, Call::Tap(_))),
+            "tap must not be dispatched when restored snapshot is stale"
+        );
+    }
+
+    #[test]
+    fn compute_occluders_respects_android_sibling_drawing_order_and_persisted_reload() {
+        let mercari_style_xml = r#"<hierarchy rotation="0">
+  <node class="androidx.coordinatorlayout.widget.CoordinatorLayout" package="com.example.market" enabled="true" bounds="[0,0][1080,2400]">
+    <node class="android.widget.FrameLayout" resource-id="com.example.market:id/filter_sheet" package="com.example.market" drawing-order="2" clickable="true" enabled="true" bounds="[0,600][1080,2400]">
+      <node class="android.widget.Button" text="Sort by" package="com.example.market" drawing-order="1" clickable="true" enabled="true" bounds="[48,700][1032,900]" />
+      <node class="android.widget.Button" text="Apply filters" package="com.example.market" drawing-order="2" clickable="true" enabled="true" bounds="[48,2100][1032,2240]" />
+    </node>
+    <node class="android.widget.FrameLayout" resource-id="com.example.market:id/results" package="com.example.market" drawing-order="1" enabled="true" bounds="[0,0][1080,2400]">
+      <node class="android.widget.Button" text="Visible Header" package="com.example.market" drawing-order="1" clickable="true" enabled="true" bounds="[48,180][1032,300]" />
+      <node class="android.widget.Button" text="Covered Listing" package="com.example.market" drawing-order="2" clickable="true" enabled="true" bounds="[48,680][520,1040]" />
+    </node>
+  </node>
+</hierarchy>"#;
+        let size = ScreenSize::new(1080, 2400);
+        let raw = crate::uiautomator::parse_uiautomator_snapshot(mercari_style_xml, Some(size));
+        let screen_dims = Some((1080.0, 2400.0));
+        let fresh_occ = compute_occluders(&raw.elements, screen_dims);
+
+        let persisted = SnapshotScreen {
+            seq: 1,
+            size: raw.size,
+            app: raw.app.clone(),
+            elements: raw
+                .elements
+                .iter()
+                .enumerate()
+                .map(|(i, el)| {
+                    let mut stamped = el.clone();
+                    stamped.r#ref = Some(format!("e{i}"));
+                    stamped
+                })
+                .collect(),
+            formatted: raw.formatted.clone(),
+        };
+        let encoded = serde_json::to_string(&persisted).expect("serialize snapshot");
+        let reloaded: SnapshotScreen =
+            serde_json::from_str(&encoded).expect("deserialize snapshot");
+        let reloaded_occ = compute_occluders(&reloaded.elements, screen_dims);
+
+        let idx_of = |els: &[InteractElement], text: &str| {
+            els.iter()
+                .position(|el| el.text.as_deref() == Some(text))
+                .expect("element present")
+        };
+        assert_eq!(fresh_occ[idx_of(&raw.elements, "Sort by")], None);
+        assert_eq!(fresh_occ[idx_of(&raw.elements, "Apply filters")], None);
+        assert_eq!(fresh_occ[idx_of(&raw.elements, "Visible Header")], None);
+        assert!(fresh_occ[idx_of(&raw.elements, "Covered Listing")].is_some());
+        assert_eq!(
+            occluded_by_later_element(&raw.elements, screen_dims, idx_of(&raw.elements, "Sort by")),
+            None
+        );
+        assert_eq!(
+            occluded_by_later_element(
+                &raw.elements,
+                screen_dims,
+                idx_of(&raw.elements, "Covered Listing")
+            ),
+            fresh_occ[idx_of(&raw.elements, "Covered Listing")]
+        );
+        assert_eq!(reloaded_occ[idx_of(&reloaded.elements, "Sort by")], None);
+        assert_eq!(
+            reloaded_occ[idx_of(&reloaded.elements, "Apply filters")],
+            None
+        );
+        assert_eq!(
+            reloaded_occ[idx_of(&reloaded.elements, "Visible Header")],
+            None
+        );
+        assert!(reloaded_occ[idx_of(&reloaded.elements, "Covered Listing")].is_some());
+
+        let maps_style_xml = r#"<hierarchy rotation="0">
+  <node class="androidx.coordinatorlayout.widget.CoordinatorLayout" package="com.example.maps" enabled="true" bounds="[0,0][1080,2400]">
+    <node class="android.widget.FrameLayout" resource-id="com.example.maps:id/place_sheet" package="com.example.maps" drawing-order="2" clickable="true" enabled="true" bounds="[0,400][1080,2300]">
+      <node class="android.widget.TextView" text="Ferry Building" package="com.example.maps" drawing-order="1" enabled="true" bounds="[48,460][520,560]" />
+      <node class="android.widget.Button" text="REVIEWS" package="com.example.maps" drawing-order="2" clickable="true" enabled="true" bounds="[300,620][560,740]" />
+      <node class="android.widget.Button" text="ABOUT" package="com.example.maps" drawing-order="3" clickable="true" enabled="true" bounds="[580,620][840,740]" />
+    </node>
+    <node class="android.widget.FrameLayout" resource-id="com.example.maps:id/map_overlay" package="com.example.maps" drawing-order="1" enabled="true" bounds="[0,0][1080,2400]">
+      <node class="android.widget.Button" text="Street view" package="com.example.maps" drawing-order="1" clickable="true" enabled="true" bounds="[30,440][560,600]" />
+      <node class="android.widget.Button" text="Location services disabled" package="com.example.maps" drawing-order="2" clickable="true" enabled="true" bounds="[260,600][880,780]" />
+    </node>
+  </node>
+</hierarchy>"#;
+        let maps_raw = crate::uiautomator::parse_uiautomator_snapshot(maps_style_xml, Some(size));
+        let maps_occ = compute_occluders(&maps_raw.elements, screen_dims);
+        assert_eq!(maps_occ[idx_of(&maps_raw.elements, "Ferry Building")], None);
+        assert_eq!(maps_occ[idx_of(&maps_raw.elements, "REVIEWS")], None);
+        assert_eq!(maps_occ[idx_of(&maps_raw.elements, "ABOUT")], None);
+        assert!(maps_occ[idx_of(&maps_raw.elements, "Street view")].is_some());
+        assert!(maps_occ[idx_of(&maps_raw.elements, "Location services disabled")].is_some());
+
+        let equal_order_xml = r#"<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" package="com.example.app" enabled="true" bounds="[0,0][1080,2400]">
+    <node class="android.widget.Button" text="Lower Row" package="com.example.app" drawing-order="1" clickable="true" enabled="true" bounds="[48,2100][984,2240]" />
+    <node class="android.widget.Button" text="Sticky CTA" package="com.example.app" drawing-order="1" clickable="true" enabled="true" bounds="[0,2060][1080,2280]" />
+  </node>
+</hierarchy>"#;
+        let eq_raw = crate::uiautomator::parse_uiautomator_snapshot(equal_order_xml, Some(size));
+        let eq_occ = compute_occluders(&eq_raw.elements, screen_dims);
+        let lower_idx = idx_of(&eq_raw.elements, "Lower Row");
+        let sticky_idx = idx_of(&eq_raw.elements, "Sticky CTA");
+        assert!(lower_idx < sticky_idx);
+        assert_eq!(eq_occ[lower_idx], Some(sticky_idx));
+        assert_eq!(eq_occ[sticky_idx], None);
     }
 }

@@ -1,6 +1,15 @@
 {
   "runs": [
     {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Open a place sheet in Google Maps on Android signed out, expand Reviews via half-sheet swipe up, confirm 3-target Tickets ambiguity, Search reviews desc-to-text transition next to Clear and duplicate review body nodes, dual-checked Tickets plus Lowest sort retention, and Filters -> Clear (resetting to Most relevant while staying open) -> Lowest -> Apply clearing Tickets.",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "26.49.00.1032234246"
+    },
+    {
       "date": "2026-12-29",
       "result": "pass",
       "task": "Open Layers in Google Maps on Android and confirm Close menu, Map type (Default, Satellite, Terrain) and Map details (Public transit, Traffic, Bicycling, 3D, Street View), then run a Restaurants category search and verify the shared More filters icon/button label, Sponsored card, UI-tree result-card omission, Filters sheet controls (Price per person, Rating, Hours, Custom, Clear, Apply), and place-sheet Overview checks.",

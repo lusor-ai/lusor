@@ -21,9 +21,11 @@ bundle_id: com.reddit.Reddit
 
 ## 로그인된 상태
 - 피드는 Home으로 열립니다. 하단 바에 주요 섹션이 있고 상단에 Search가 있습니다. 위치가 아니라 라벨로 선택합니다.
-- 게시물을 찾으려면 Search를 열고 검색어를 입력한 뒤 Enter를 누릅니다. 결과는 Posts, Communities, Comments, People 등의 탭으로 나뉩니다.
+- 게시물을 찾으려면 Search를 열고 검색어를 입력합니다. Android에서는 Enter가 줄바꿈만 추가하므로 검색 상자 안에서 "Send"로 설명되는 화살표 버튼을 탭해 검색을 실행합니다. iPhone에서는 Enter를 누릅니다. 결과는 Posts, Communities, Comments, People 등의 탭으로 나뉩니다.
+- Android에서는 결과를 정렬하거나 필터링하거나 커뮤니티를 열거나 커뮤니티 안에서 검색하기 전에 [references/android-search-and-communities.ko.md](references/android-search-and-communities.ko.md)를 읽습니다.
 - 게시물 카드에는 커뮤니티(r/name), 작성자, 제목, 위·아래 화살표 사이의 추천 수, 댓글 수가 표시됩니다. 제목을 탭하면 게시물과 댓글이 열립니다.
 - 댓글은 스레드 형태입니다. 접힌 스레드나 "more replies"를 탭해 펼칩니다. 댓글 상단의 정렬 컨트롤로 순서를 바꿀 수 있습니다.
+- Android에서는 이미지 게시물에서 댓글을 열거나 댓글을 정렬하거나 답글을 펼치기 전에 [references/android-comments.ko.md](references/android-comments.ko.md)를 읽습니다.
 
 ## 사용자 대신 임의 행동 금지
 - 요청받지 않았다면 투표, 댓글 작성, 게시물 작성, 커뮤니티 가입, 채팅 메시지 전송, 어워드 부여를 하지 않습니다.

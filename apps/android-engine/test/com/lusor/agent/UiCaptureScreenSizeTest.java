@@ -15,6 +15,7 @@ public final class UiCaptureScreenSizeTest {
         testResolveScreenDimensionsPrefersPhysicalDisplay();
         testResolveScreenDimensionsFallbacksAndZeroGuards();
         testVisibilityPctWithPopupDropdownAndTallScrollContainer();
+        testNormalizePackageName();
         System.out.println("UiCaptureScreenSizeTest: ALL " + passed + " tests passed");
     }
 
@@ -32,6 +33,12 @@ public final class UiCaptureScreenSizeTest {
 
     private static void assertEquals(int expected, int actual, String msg) {
         if (expected != actual) {
+            throw new AssertionError(msg + " (expected=" + expected + ", actual=" + actual + ")");
+        }
+    }
+
+    private static void assertEquals(Object expected, Object actual, String msg) {
+        if (expected == null ? actual != null : !expected.equals(actual)) {
             throw new AssertionError(msg + " (expected=" + expected + ", actual=" + actual + ")");
         }
     }
@@ -124,5 +131,18 @@ public final class UiCaptureScreenSizeTest {
                 UiCapture.computeVisibilityPct(1800, 300, 2200, 420, landscape[0], landscape[1]),
                 "landscape element beyond portrait width is fully visible");
         pass("testVisibilityPctWithPopupDropdownAndTallScrollContainer");
+    }
+
+    private static void testNormalizePackageName() {
+        assertEquals("com.android.settings",
+                UiCapture.normalizePackageName("com.android.settings"),
+                "plain package name preserved");
+        assertEquals("com.android.settings",
+                UiCapture.normalizePackageName(new StringBuilder("  com.android.settings \n")),
+                "CharSequence package name trimmed");
+        assertEquals(null, UiCapture.normalizePackageName(null), "null package omitted");
+        assertEquals(null, UiCapture.normalizePackageName(""), "empty package omitted");
+        assertEquals(null, UiCapture.normalizePackageName("   \t\n "), "blank package omitted");
+        pass("testNormalizePackageName");
     }
 }

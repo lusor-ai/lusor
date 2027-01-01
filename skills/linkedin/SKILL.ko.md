@@ -22,6 +22,10 @@ bundle_id: com.linkedin.LinkedIn
 - 탭하기 전에 화면 하단의 탭 라벨과 상단의 검색창을 먼저 읽습니다.
 - 인물 정보는 이름·헤드라인·회사, 채용 공고는 직무명·회사·근무지를 화면에 표시된 그대로 보고합니다.
 
+## Android 상세 참고
+- Android에서 Jobs 탭으로 이동하고, Compose AI 채용 공고 검색창에 검색어를 제출하고, 다중 필터 하단 시트를 사용하고, 채용 공고 카드를 읽고, 필터를 초기화하고, 지원 전 중단 지점에서 멈추는 실제 기기 테스트 가이드는 `references/android-jobs-search-and-filters.ko.md`를 읽습니다.
+- Home에서 누락되는 `home_bottom_bar`, humanize 없이 입력한 텍스트가 `Searches must include letters`로 거부되는 문제, 자동 스크롤되는 칩 행이 `All filters`를 가리는 문제, 비활성화된 `Show results`를 탭해도 `ok`만 조용히 반환하는 문제, 채용 공고 상세 화면에서 잘못된 가림 요소가 비쳐 보이는 문제를 다룹니다.
+
 ## 사용자 대신 임의 행동 금지
 Connect, Follow, Message, Post, Like, Easy Apply, Apply는 사용자 명의로 실행됩니다. 특정 인물·게시물·공고에 그 행동을 명시적으로 요청받은 경우에만 탭합니다. 프로필을 열면 상대방에게 조회 알림이 갈 수 있으므로 작업에 꼭 필요한 프로필만 엽니다.
 

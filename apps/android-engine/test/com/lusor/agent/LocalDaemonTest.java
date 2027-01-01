@@ -321,10 +321,14 @@ public final class LocalDaemonTest {
         Map<String, Object> rState = DaemonJson.parseStrictObject(lines[2]);
         assertEquals(Boolean.TRUE, rState.get("ok"), "state ok");
         assertEquals("1", ((DaemonJson.JsonNumber) rState.get("seq")).raw, "state seq=1");
+        Map<String, Object> stateCapture = (Map<String, Object>) ((Map<String, Object>) rState.get("data")).get("capture");
+        assertEquals("com.android.settings", stateCapture.get("package_name"), "state capture package_name");
 
         Map<String, Object> rSnap = DaemonJson.parseStrictObject(lines[3]);
         assertEquals(Boolean.TRUE, rSnap.get("ok"), "snapshot ok");
         assertEquals("2", ((DaemonJson.JsonNumber) rSnap.get("seq")).raw, "snapshot seq=2");
+        Map<String, Object> snapCapture = (Map<String, Object>) ((Map<String, Object>) rSnap.get("data")).get("capture");
+        assertEquals("com.android.settings", snapCapture.get("package_name"), "snapshot capture package_name");
 
         Map<String, Object> rTap = DaemonJson.parseStrictObject(lines[4]);
         assertEquals("3", ((DaemonJson.JsonNumber) rTap.get("seq")).raw, "tap seq=3");
@@ -732,7 +736,8 @@ public final class LocalDaemonTest {
         public DaemonJson.RawJson capture(CaptureOpts opts) throws InterruptedException {
             if (captureDelayMs > 0) Thread.sleep(captureDelayMs);
             events.add("capture");
-            return new DaemonJson.RawJson("{\"screen_dimensions\":{\"width\":1080,\"height\":2400},\"nodes\":[]}");
+            return new DaemonJson.RawJson(
+                    "{\"package_name\":\"com.android.settings\",\"screen_dimensions\":{\"width\":1080,\"height\":2400},\"nodes\":[]}");
         }
 
         @Override

@@ -1,6 +1,6 @@
 # YouTube Android 검색, 필터 및 채널 정렬
 
-Android 13의 YouTube 21.51.370에서 확인한 안내입니다.
+Android 13의 YouTube 21.51.370에서 확인한 안내입니다. 채널 정렬, 제작자 재생목록, 재생 시간 필터는 같은 앱 버전이 설치된 Android 15의 Moto g64 5G에서도 추가로 확인했습니다.
 
 ## 검색 열기 및 검색어 입력
 - 오른쪽 상단의 "Search" 라벨이 붙은 돋보기 아이콘을 탭합니다.
@@ -22,13 +22,25 @@ Android 13의 YouTube 21.51.370에서 확인한 안내입니다.
    - Upload date (`com.google.android.youtube:id/spinner_2`): `Anytime`, `Today`, `This week`, `This month`, `This year`.
    - Prioritize (`com.google.android.youtube:id/spinner_3`): `Relevance`, `Popularity`. YouTube는 정렬 기준을 `Prioritize`로 표시하며 조회수 기준 정렬은 `View count`가 아니라 `Popularity`입니다.
    - Features (`com.google.android.youtube:id/dialog_clouds`): `Live`, `4K`, `HD`, `Subtitles/CC`, `Creative Commons`, `360°`, `VR180`, `3D`, `HDR`, `Location`, `Purchased`. 각 칩은 텍스트 라벨 바로 앞에 이름 없는 버튼 형제 노드를 가집니다.
+   - 현재 화면에 표시된 정확한 라벨을 따릅니다. Android 15의 YouTube 21.51.370에서는 `Any time`이 표시됐고, 3분에서 20분 범위는 숫자 사이에 공백 없이 U+2013 문자가 놓여 있었습니다. 탭하기 전에 Duration 옆의 현재 값을 읽습니다. 이전 선택이 남아 있을 수 있습니다. 이미 요청한 값과 같다면 Apply를 탭하고 결과를 확인합니다. 아니라면 현재 값을 열어 요청한 범위를 선택합니다. 기본값일 때는 `Any`를 정확히 일치시킵니다. `Any time`은 Upload date에 속하기 때문입니다.
 4. 스피너 드롭다운에서 항목을 선택하면 드롭다운이 자동으로 닫히고 Search filters 대화상자로 돌아갑니다. 항목을 고른 뒤 Back을 누르면 적용되지 않고 Search filters 대화상자 전체가 닫히므로 Back을 누르지 않습니다.
 5. 팝업 메뉴와 대화상자는 스냅샷 헤더에 물리 화면 크기 대신 창 범위 크기를 보고합니다. 드롭다운 메뉴 안에서 텍스트 선택자가 유효한 영역이 없다고 보고하면 현재 시퀀스 번호의 스냅샷 참조(ref)로 항목을 탭합니다.
 6. 설정을 마쳤으면 "Apply"를 탭하고, 변경 사항을 취소하려면 "Cancel"을 탭합니다.
 
+재생 시간 필터를 적용한 뒤에는 광고를 지나 일반 결과의 재생 시간을 읽습니다. 예를 들어 19:39는 3분에서 20분 범위에 해당합니다. 확인한 결과 수를 보고합니다.
+
 ## 채널 페이지 및 Videos 탭 정렬
 - 채널 이름을 검색하고 상단 Sponsored 카드를 지나 스크롤한 뒤 개별 동영상이 아닌 공식 채널 카드를 탭해 채널 페이지를 엽니다.
 - 구독자 수와 동영상 수는 접근성 트리에서 읽고, @handle이 이름 없는 뷰 노드로 렌더링될 수 있으므로 @handle이 필요하면 스크린샷을 찍습니다.
-- 라벨로 "Videos" 탭을 탭합니다.
+- 동영상 결과에서 별도로 표시되는 `Go to channel <creator>` 설명을 찾습니다. 탭한 뒤 탭을 선택하기 전에 채널 제목을 확인합니다.
+- Lusor direct 모드에서는 화면이 최상위 설명으로 Videos 탭과 정렬 칩을 노출할 때 그 설명을 사용합니다. 예를 들어 `{"type":"tap","desc":"Popular"}`는 텍스트 조회가 실패한 Android 15의 YouTube 21.51.370에서 동작했습니다. 이어서 `{"type":"state"}`로 새 목록을 읽습니다.
 - Videos 탭의 정렬 칩은 `Latest`, `Popular`, `Oldest`입니다. 압축 스냅샷은 이 칩들의 선택 상태를 노출하지 않으므로 `Popular`를 탭한 뒤 최상단 동영상의 새 스냅샷으로 순서가 바뀌었는지 확인합니다.
 - 최상단 동영상의 결합된 접근성 설명에서 제목, 재생 시간, 조회수, 업로드 경과 시간을 읽습니다.
+
+## Android에서 제작자 재생목록 확인
+
+1. 채널 제목을 확인하고 채널 탭 줄에서 `Playlists`를 엽니다. 탭 줄은 가로로 이동할 수 있습니다. 행을 선택하기 전에 화면을 다시 읽습니다.
+2. 행 유형, 제목, 제작자를 확인합니다. 첫 Playlist 앞에 Course가 올 수 있습니다. 예를 들어 확인한 행은 `Playlist - Mini Python Projects! - Tech With Tim - 2 videos`였습니다. 개수는 바뀔 수 있으므로 현재 행 참조(ref) 또는 전체 설명을 사용합니다.
+3. 재생목록을 열어 제목, 작성자 정보, 동영상 수를 행과 비교합니다. 서로 다르면 채널로 돌아가 목록을 새로 고친 뒤 보고합니다.
+4. 헤더 아래의 동영상 행을 읽습니다. 제목을 반복하는 작업 메뉴는 무시합니다. 두 업로드가 같은 제목을 공유해도 서로 다른 행을 셉니다. 목록이 길다면 표시된 전체 개수와 직접 확인한 항목을 구분합니다.
+5. 읽기 전용 요청에서는 `Save playlist`와 재생 컨트롤을 건드리지 않습니다.

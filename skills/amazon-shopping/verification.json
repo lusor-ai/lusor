@@ -1,6 +1,15 @@
 {
   "runs": [
     {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Launch Amazon Shopping signed out on Android 15 (decline notifications, tap Skip sign in), search wireless mouse, confirm Sponsored brand block above Results divider, open All Filters (verify duplicate Show 10,000+ results labels and chevron delivery location text), open first organic Logitech G305 product page, tap Add to cart (lowercase c), dismiss attach-accessory-card-deck via DONE, verify Cart Subtotal (1 item -> 2 items $53.98), and tap Delete to confirm removed message and Cart 0 item.",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "32.21.0.100"
+    },
+    {
       "date": "2026-12-08",
       "result": "pass",
       "task": "Search Amazon Shopping for desk lamp, open the first product detail page, and report the product title, price, and star rating without adding to cart",

@@ -663,6 +663,7 @@ fn recover_control_name(subtree: &mut [StructuredNode], screen: Option<ScreenSiz
     let mut title: Option<&str> = None;
     let mut first: Option<&str> = None;
     let mut image: Option<&str> = None;
+    let mut other_desc: Option<&str> = None;
     let mut path = vec![control.depth];
     let mut skipped: Option<usize> = None;
     for node in &*inside {
@@ -700,11 +701,17 @@ fn recover_control_name(subtree: &mut [StructuredNode], screen: Option<ScreenSiz
             "android.widget.ImageView" => {
                 image = image.or_else(|| node.text.as_deref().filter(|s| is_readable(s)).or(desc));
             }
-            _ => {}
+            _ => {
+                other_desc = other_desc.or(desc);
+            }
         }
     }
 
-    let name = title.or(first).or(image).map(ToString::to_string);
+    let name = title
+        .or(first)
+        .or(image)
+        .or(other_desc)
+        .map(ToString::to_string);
     control.text = name;
 }
 
@@ -916,11 +923,195 @@ impl ScopeTracker {
         index: Option<usize>,
         nodes: &mut [StructuredNode],
         screen: ScreenSize,
+        recover_names: bool,
     ) {
         self.scopes.pop();
         if let Some(idx) = index {
             self.spans[idx].subtree_end = nodes.len();
-            recover_control_name(&mut nodes[idx..], Some(screen));
+            if recover_names {
+                recover_control_name(&mut nodes[idx..], Some(screen));
+            }
+        }
+    }
+}
+
+fn build_flat_spans(nodes: &[StructuredNode]) -> Vec<NodeSpan> {
+    let mut spans: Vec<NodeSpan> = Vec::with_capacity(nodes.len());
+    let mut stack: Vec<usize> = Vec::new();
+    for (idx, node) in nodes.iter().enumerate() {
+        while let Some(&top) = stack.last() {
+            if nodes[top].depth >= node.depth {
+                spans[top].subtree_end = idx;
+                stack.pop();
+            } else {
+                break;
+            }
+        }
+        let parent_scope = if node.depth == 0 {
+            Some(0)
+        } else {
+            stack
+                .last()
+                .copied()
+                .filter(|&parent| nodes[parent].depth + 1 == node.depth)
+                .map(|parent| parent + 1)
+        };
+        spans.push(NodeSpan {
+            parent_scope,
+            own_scope: idx + 1,
+            subtree_end: nodes.len(),
+        });
+        stack.push(idx);
+    }
+    spans
+}
+
+fn reorder_intervals_by_key<K: Ord + Copy>(
+    intervals: &mut [(usize, usize)],
+    mut key_of: impl FnMut(usize) -> Option<K>,
+) -> bool {
+    if intervals.len() < 2 {
+        return false;
+    }
+    let mut keyed_slots: Vec<(usize, K)> = Vec::new();
+    let mut prev_key: Option<K> = None;
+    let mut needs_sort = false;
+
+    for (slot, &(node_idx, _)) in intervals.iter().enumerate() {
+        let Some(key) = key_of(node_idx) else {
+            continue;
+        };
+        if let Some(prev) = prev_key {
+            if key < prev {
+                needs_sort = true;
+            }
+        }
+        prev_key = Some(key);
+        keyed_slots.push((slot, key));
+    }
+
+    if !needs_sort {
+        return false;
+    }
+
+    let mut sorted: Vec<(K, usize, (usize, usize))> = keyed_slots
+        .iter()
+        .enumerate()
+        .map(|(rank, &(slot, key))| (key, rank, intervals[slot]))
+        .collect();
+    sorted.sort_by_key(|&(key, rank, _)| (key, rank));
+
+    for ((slot, _), (_, _, interval)) in keyed_slots.into_iter().zip(sorted) {
+        intervals[slot] = interval;
+    }
+    true
+}
+
+fn paint_order_permutation_with_spans(
+    nodes: &[StructuredNode],
+    spans: &[NodeSpan],
+    window_layers: Option<&[Option<i64>]>,
+) -> Option<Vec<usize>> {
+    let has_positive_drawing_order = nodes
+        .iter()
+        .any(|node| node.drawing_order.is_some_and(|order| order > 0));
+    let layers = window_layers.filter(|l| l.len() == nodes.len() && l.iter().any(Option::is_some));
+    if nodes.len() < 2
+        || nodes.len() != spans.len()
+        || (!has_positive_drawing_order && layers.is_none())
+    {
+        return None;
+    }
+
+    let mut reordered = false;
+    let mut roots: Vec<(usize, usize)> = Vec::new();
+    let mut cursor = 0usize;
+    while cursor < nodes.len() {
+        let root_end = spans[cursor].subtree_end.clamp(cursor + 1, nodes.len());
+        roots.push((cursor, root_end));
+        cursor = root_end;
+    }
+    if let Some(layers) = layers {
+        if reorder_intervals_by_key(&mut roots, |idx| layers.get(idx).copied().flatten()) {
+            reordered = true;
+        }
+    }
+
+    let mut perm: Vec<usize> = Vec::with_capacity(nodes.len());
+    let mut stack: Vec<(usize, usize)> = Vec::with_capacity(roots.len());
+    stack.extend(roots.into_iter().rev());
+    let mut children: Vec<(usize, usize)> = Vec::new();
+
+    while let Some((node_idx, end)) = stack.pop() {
+        perm.push(node_idx);
+        let mut child_cursor = node_idx + 1;
+        if child_cursor >= end {
+            continue;
+        }
+        children.clear();
+        while child_cursor < end {
+            let child_end = spans[child_cursor].subtree_end.clamp(child_cursor + 1, end);
+            children.push((child_cursor, child_end));
+            child_cursor = child_end;
+        }
+        let parent_scope = spans[node_idx].own_scope;
+        if reorder_intervals_by_key(&mut children, |idx| {
+            (spans[idx].parent_scope == Some(parent_scope))
+                .then(|| nodes[idx].drawing_order.filter(|&order| order > 0))
+                .flatten()
+        }) {
+            reordered = true;
+        }
+        stack.extend(children.iter().rev().copied());
+    }
+
+    reordered.then_some(perm)
+}
+
+/// Computes a paint-order permutation for flat preorder Android [`StructuredNode`] lists.
+///
+/// Direct sibling subtrees that carry positive `drawing_order` values are stably ordered in
+/// ascending draw order (preserving original order for equal or unset/zero values). When
+/// `window_layers` is provided, depth-0 root subtrees with layer metadata are also stably ordered
+/// in ascending layer order. Returns `None` when the input is already in paint order.
+#[must_use]
+pub fn paint_order_permutation_for_flat_nodes(
+    nodes: &[StructuredNode],
+    window_layers: Option<&[Option<i64>]>,
+) -> Option<Vec<usize>> {
+    let has_positive_drawing_order = nodes
+        .iter()
+        .any(|node| node.drawing_order.is_some_and(|order| order > 0));
+    let has_window_layers = window_layers
+        .is_some_and(|layers| layers.len() == nodes.len() && layers.iter().any(Option::is_some));
+    if nodes.len() < 2 || (!has_positive_drawing_order && !has_window_layers) {
+        return None;
+    }
+    let spans = build_flat_spans(nodes);
+    paint_order_permutation_with_spans(nodes, &spans, window_layers)
+}
+
+/// Reorders `items` in place according to a source-index permutation returned by
+/// [`paint_order_permutation_for_flat_nodes`]. No-op if `perm` is not a valid bijection.
+pub fn apply_paint_order_permutation<T>(items: &mut Vec<T>, perm: &[usize]) {
+    if items.len() != perm.len() {
+        return;
+    }
+    let mut seen = vec![false; perm.len()];
+    for &src in perm {
+        let Some(slot) = seen.get_mut(src) else {
+            return;
+        };
+        if *slot {
+            return;
+        }
+        *slot = true;
+    }
+    let mut slots: Vec<Option<T>> = items.drain(..).map(Some).collect();
+    items.reserve(perm.len());
+    for &src in perm {
+        if let Some(item) = slots.get_mut(src).and_then(Option::take) {
+            items.push(item);
         }
     }
 }
@@ -952,13 +1143,97 @@ fn handle_window_token(
     *window_index += 1;
 }
 
+struct NodeCollector<'a> {
+    nodes: Vec<StructuredNode>,
+    tracker: ScopeTracker,
+    // Keep omitted ancestors on the stack so a visible grandchild cannot become a child.
+    parents: Vec<Option<usize>>,
+    raw_elements: Option<&'a mut Vec<InteractElement>>,
+}
+
+impl<'a> NodeCollector<'a> {
+    const fn new(raw_elements: Option<&'a mut Vec<InteractElement>>) -> Self {
+        Self {
+            nodes: Vec::new(),
+            tracker: ScopeTracker::new(),
+            parents: Vec::new(),
+            raw_elements,
+        }
+    }
+
+    fn close_node(&mut self, effective: ScreenSize) {
+        if let Some(popped) = self.parents.pop() {
+            self.tracker.on_node_close(
+                popped,
+                &mut self.nodes,
+                effective,
+                self.raw_elements.is_some(),
+            );
+        }
+    }
+
+    fn push_node(
+        &mut self,
+        attrs: &RawNodeAttrs<'_>,
+        bounds: Option<Bounds>,
+        visible: u32,
+        self_closing: bool,
+    ) {
+        let own_scope = self.tracker.alloc_scope();
+        let index = bounds.map(|bounds| {
+            let idx = self.nodes.len();
+            let node = build_structured_node(
+                idx + 1,
+                attrs,
+                bounds,
+                self.parents.len(),
+                visible,
+                self.parents.last().is_some_and(Option::is_some),
+            );
+            if let Some(elements) = &mut self.raw_elements {
+                elements.push(InteractElement::from_structured_node(&node));
+            }
+            self.tracker.record_node(own_scope, idx + 1);
+            self.nodes.push(node);
+            idx
+        });
+        if !self_closing {
+            self.parents.push(index);
+            self.tracker.scopes.push(own_scope);
+        }
+    }
+
+    fn finish(mut self, effective: ScreenSize) -> Vec<StructuredNode> {
+        let recover_names = self.raw_elements.is_some();
+        while let Some(popped) = self.parents.pop() {
+            self.tracker
+                .on_node_close(popped, &mut self.nodes, effective, recover_names);
+        }
+        if recover_names {
+            recover_sibling_names(&mut self.nodes, &self.tracker.spans, Some(effective));
+        }
+        if let Some(perm) =
+            paint_order_permutation_with_spans(&self.nodes, &self.tracker.spans, None)
+        {
+            apply_paint_order_permutation(&mut self.nodes, &perm);
+            for (idx, node) in self.nodes.iter_mut().enumerate() {
+                node.stable_id = format!("node_{:03}", idx + 1);
+            }
+            if let Some(elements) = self.raw_elements {
+                apply_paint_order_permutation(elements, &perm);
+            }
+        }
+        self.nodes
+    }
+}
+
 fn parse_uiautomator_internal(
     xml: &str,
     screen_input: Option<ScreenSize>,
     apply_rotation: bool,
     collect_nodes: bool,
     collect_packages: bool,
-    mut raw_elements: Option<&mut Vec<InteractElement>>,
+    raw_elements: Option<&mut Vec<InteractElement>>,
 ) -> ParsedHierarchy {
     let screen_input = screen_input.filter(|s| s.width > 0 && s.height > 0);
     let mut rotation = 0u32;
@@ -966,10 +1241,7 @@ fn parse_uiautomator_internal(
     let mut screen = screen_input;
     let mut effective = screen.unwrap_or(ScreenSize::new(u32::MAX, u32::MAX));
 
-    let mut nodes: Vec<StructuredNode> = Vec::new();
-    let mut tracker = ScopeTracker::new();
-    // Keep omitted ancestors on the stack so a visible grandchild cannot become a child.
-    let mut parents: Vec<Option<usize>> = Vec::new();
+    let mut collector = NodeCollector::new(raw_elements);
     let mut counts: HashMap<String, usize> = HashMap::new();
     let mut order: Vec<String> = Vec::new();
     let mut system_ui_count = 0usize;
@@ -995,8 +1267,8 @@ fn parse_uiautomator_internal(
         }
 
         if token.name == "hierarchy" {
-            if raw_elements.is_some() {
-                tracker.on_hierarchy(&token);
+            if collect_nodes {
+                collector.tracker.on_hierarchy(&token);
             }
             if apply_rotation && !token.closing && !saw_hierarchy {
                 saw_hierarchy = true;
@@ -1008,10 +1280,8 @@ fn parse_uiautomator_internal(
         }
 
         if token.closing {
-            if let Some(popped) = parents.pop() {
-                if raw_elements.is_some() {
-                    tracker.on_node_close(popped, &mut nodes, effective);
-                }
+            if collect_nodes {
+                collector.close_node(effective);
             }
             continue;
         }
@@ -1021,41 +1291,20 @@ fn parse_uiautomator_internal(
             .bounds
             .and_then(|raw| parse_bounds(&unescape_xml(raw)));
         let visible = bounds.map_or(0, |b| visibility_pct(b, effective));
-        let mut index = None;
-        let own_scope = raw_elements.as_ref().map_or(0, |_| tracker.alloc_scope());
-        if let Some(bounds) = bounds.filter(|_| visible > 0) {
-            if collect_packages {
-                record_package(attrs.package, &mut counts, &mut order, &mut system_ui_count);
-            }
-            if collect_nodes {
-                index = Some(nodes.len());
-                let node = build_structured_node(
-                    nodes.len() + 1,
-                    &attrs,
-                    bounds,
-                    parents.len(),
-                    visible,
-                    parents.last().is_some_and(Option::is_some),
-                );
-                if let Some(elements) = &mut raw_elements {
-                    elements.push(InteractElement::from_structured_node(&node));
-                    tracker.record_node(own_scope, nodes.len() + 1);
-                }
-                nodes.push(node);
-            }
+        let visible_bounds = bounds.filter(|_| visible > 0);
+        if collect_packages && visible_bounds.is_some() {
+            record_package(attrs.package, &mut counts, &mut order, &mut system_ui_count);
         }
-
-        if collect_nodes && !token.self_closing {
-            parents.push(index);
-            if raw_elements.is_some() {
-                tracker.scopes.push(own_scope);
-            }
+        if collect_nodes {
+            collector.push_node(&attrs, visible_bounds, visible, token.self_closing);
         }
     }
 
-    if raw_elements.is_some() {
-        recover_sibling_names(&mut nodes, &tracker.spans, Some(effective));
-    }
+    let nodes = if collect_nodes {
+        collector.finish(effective)
+    } else {
+        Vec::new()
+    };
 
     ParsedHierarchy {
         nodes,
@@ -1551,5 +1800,207 @@ mod tests {
         assert_eq!(parsed.screen, None);
         assert_eq!(parsed.nodes.len(), 1);
         assert_eq!(parsed.nodes[0].text.as_deref(), Some("Continue"));
+    }
+
+    #[test]
+    fn recovers_compose_view_toolbar_icon_labels_and_preserves_priority_and_guards() {
+        let xml = r#"<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" package="com.android.settings" enabled="true" bounds="[0,0][1080,2400]">
+    <node class="android.view.View" package="com.android.settings" clickable="true" enabled="true" bounds="[12,120][144,252]">
+      <node class="android.view.View" package="com.android.settings" content-desc="Navigate up" enabled="true" bounds="[42,150][114,222]" />
+    </node>
+    <node class="android.view.View" package="com.android.settings" clickable="true" enabled="true" bounds="[792,120][924,252]">
+      <node class="android.view.View" package="com.android.settings" content-desc="Search" enabled="true" bounds="[822,150][894,222]" />
+    </node>
+    <node class="android.view.View" package="com.android.settings" clickable="true" enabled="true" bounds="[924,120][1056,252]">
+      <node class="android.view.View" package="com.android.settings" content-desc="More options" enabled="true" bounds="[954,150][1026,222]" />
+    </node>
+    <node class="android.view.View" package="com.android.settings" clickable="true" enabled="true" bounds="[48,300][400,420]">
+      <node class="android.view.View" package="com.android.settings" content-desc="Fallback View" enabled="true" bounds="[60,320][120,400]" />
+      <node class="android.widget.ImageView" package="com.android.settings" content-desc="Image Priority" enabled="true" bounds="[140,320][220,400]" />
+    </node>
+    <node class="android.view.View" package="com.android.settings" clickable="true" enabled="true" bounds="[48,440][400,560]">
+      <node class="android.view.View" package="com.android.settings" content-desc="Fallback View" enabled="true" bounds="[60,460][120,540]" />
+      <node class="android.widget.TextView" package="com.android.settings" text="Text Priority" enabled="true" bounds="[140,460][360,540]" />
+    </node>
+    <node class="android.view.View" package="com.android.settings" clickable="true" enabled="true" bounds="[48,580][400,700]">
+      <node class="android.view.View" package="com.android.settings" content-desc="Nested Actionable" clickable="true" enabled="true" bounds="[60,600][200,680]" />
+    </node>
+    <node class="android.view.View" package="com.android.settings" clickable="true" enabled="true" bounds="[48,720][400,840]">
+      <node class="android.view.View" package="com.android.settings" content-desc="Selected Child" selected="true" enabled="true" bounds="[60,740][200,820]" />
+    </node>
+    <node class="android.view.View" package="com.android.settings" clickable="true" enabled="true" bounds="[48,860][400,980]">
+      <node class="android.view.View" package="com.android.settings" content-desc="Outside Bounds" enabled="true" bounds="[500,860][700,980]" />
+    </node>
+  </node>
+</hierarchy>"#;
+
+        let screen = Some(ScreenSize::new(1080, 2400));
+        let mut flat = parse_uiautomator_xml(xml, ScreenSize::new(1080, 2400));
+        recover_control_names(&mut flat, screen);
+
+        let recovered: Vec<Option<&str>> = flat
+            .iter()
+            .filter(|n| n.depth == 1 && n.flags.clickable)
+            .map(|n| n.text.as_deref())
+            .collect();
+        assert_eq!(
+            recovered,
+            vec![
+                Some("Navigate up"),
+                Some("Search"),
+                Some("More options"),
+                Some("Image Priority"),
+                Some("Text Priority"),
+                None,
+                None,
+                None,
+            ]
+        );
+    }
+
+    #[test]
+    fn reorders_sibling_branches_by_drawing_order_for_filter_bottom_sheet() {
+        let xml = r#"<hierarchy rotation="0">
+  <node class="androidx.coordinatorlayout.widget.CoordinatorLayout" package="com.example.shop" enabled="true" bounds="[0,0][1080,2400]">
+    <node class="android.widget.FrameLayout" resource-id="com.example.shop:id/design_bottom_sheet" package="com.example.shop" drawing-order="2" clickable="true" enabled="true" bounds="[0,520][1080,2400]">
+      <node class="android.widget.TextView" text="Filter" package="com.example.shop" drawing-order="1" enabled="true" bounds="[48,560][300,640]" />
+      <node class="android.widget.Button" text="Category" package="com.example.shop" drawing-order="2" clickable="true" enabled="true" bounds="[48,700][1032,840]" />
+      <node class="android.widget.Button" text="Price" package="com.example.shop" drawing-order="3" clickable="true" enabled="true" bounds="[48,880][1032,1020]" />
+    </node>
+    <node class="android.widget.FrameLayout" resource-id="com.example.shop:id/listings_container" package="com.example.shop" drawing-order="1" enabled="true" bounds="[0,0][1080,2400]">
+      <node class="android.widget.Button" text="Top Search" package="com.example.shop" drawing-order="1" clickable="true" enabled="true" bounds="[48,140][1032,260]" />
+      <node class="android.widget.Button" text="Listing Behind Sheet" package="com.example.shop" drawing-order="2" clickable="true" enabled="true" bounds="[48,680][520,1040]" />
+    </node>
+  </node>
+</hierarchy>"#;
+        let screen = ScreenSize::new(1080, 2400);
+        let parsed = parse_uiautomator_hierarchy(xml, Some(screen));
+        assert_eq!(parsed.nodes, parse_uiautomator_xml(xml, screen));
+        let labels: Vec<&str> = parsed
+            .nodes
+            .iter()
+            .filter_map(|n| n.text.as_deref())
+            .collect();
+        assert_eq!(
+            labels,
+            vec![
+                "Top Search",
+                "Listing Behind Sheet",
+                "Filter",
+                "Category",
+                "Price",
+            ]
+        );
+        for (idx, node) in parsed.nodes.iter().enumerate() {
+            assert_eq!(node.stable_id, format!("node_{:03}", idx + 1));
+        }
+
+        let snap = parse_uiautomator_snapshot(xml, Some(screen));
+        let occluders = crate::interact::compute_occluders(&snap.elements, Some((1080.0, 2400.0)));
+        let idx_of = |text: &str| {
+            snap.elements
+                .iter()
+                .position(|el| el.text.as_deref() == Some(text))
+                .expect("element text present")
+        };
+        let sheet_idx = snap
+            .elements
+            .iter()
+            .position(|el| el.id.as_deref() == Some("com.example.shop:id/design_bottom_sheet"))
+            .expect("sheet present");
+
+        assert_eq!(occluders[idx_of("Top Search")], None);
+        assert_eq!(occluders[idx_of("Listing Behind Sheet")], Some(sheet_idx));
+        assert_eq!(occluders[idx_of("Filter")], None);
+        assert_eq!(occluders[idx_of("Category")], None);
+        assert_eq!(occluders[idx_of("Price")], None);
+    }
+
+    #[test]
+    fn reorders_coordinator_layout_expanded_place_sheet_over_background_map_controls() {
+        let xml = r#"<hierarchy rotation="0">
+  <node class="androidx.coordinatorlayout.widget.CoordinatorLayout" package="com.example.maps" enabled="true" bounds="[0,0][1080,2400]">
+    <node class="android.widget.FrameLayout" resource-id="com.example.maps:id/place_sheet" package="com.example.maps" drawing-order="2" clickable="true" enabled="true" bounds="[0,400][1080,2300]">
+      <node class="android.widget.TextView" text="Ferry Building" package="com.example.maps" drawing-order="1" enabled="true" bounds="[48,460][520,560]" />
+      <node class="android.widget.Button" text="REVIEWS" package="com.example.maps" drawing-order="2" clickable="true" enabled="true" bounds="[300,620][560,740]" />
+      <node class="android.widget.Button" text="ABOUT" package="com.example.maps" drawing-order="3" clickable="true" enabled="true" bounds="[580,620][840,740]" />
+    </node>
+    <node class="android.widget.FrameLayout" resource-id="com.example.maps:id/map_controls" package="com.example.maps" drawing-order="1" enabled="true" bounds="[0,0][1080,2400]">
+      <node class="android.widget.Button" text="Street view" package="com.example.maps" drawing-order="1" clickable="true" enabled="true" bounds="[30,440][560,600]" />
+      <node class="android.widget.Button" text="Location services disabled" package="com.example.maps" drawing-order="2" clickable="true" enabled="true" bounds="[260,600][880,780]" />
+    </node>
+  </node>
+</hierarchy>"#;
+        let screen = ScreenSize::new(1080, 2400);
+        let snap = parse_uiautomator_snapshot(xml, Some(screen));
+        let occluders = crate::interact::compute_occluders(&snap.elements, Some((1080.0, 2400.0)));
+        let idx_of = |text: &str| {
+            snap.elements
+                .iter()
+                .position(|el| el.text.as_deref() == Some(text))
+                .expect("element text present")
+        };
+
+        assert_eq!(occluders[idx_of("Ferry Building")], None);
+        assert_eq!(occluders[idx_of("REVIEWS")], None);
+        assert_eq!(occluders[idx_of("ABOUT")], None);
+        assert!(occluders[idx_of("Street view")].is_some());
+        assert!(occluders[idx_of("Location services disabled")].is_some());
+    }
+
+    #[test]
+    fn preserves_xml_order_for_equal_absent_zero_and_mixed_drawing_orders() {
+        let screen = ScreenSize::new(1080, 2400);
+
+        let equal_xml = r#"<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]">
+    <node class="android.widget.Button" text="First" drawing-order="1" clickable="true" enabled="true" bounds="[0,200][500,320]" />
+    <node class="android.widget.Button" text="Second" drawing-order="1" clickable="true" enabled="true" bounds="[0,200][500,320]" />
+  </node>
+</hierarchy>"#;
+        let equal_nodes = parse_uiautomator_xml(equal_xml, screen);
+        let equal_texts: Vec<&str> = equal_nodes
+            .iter()
+            .filter_map(|n| n.text.as_deref())
+            .collect();
+        assert_eq!(equal_texts, vec!["First", "Second"]);
+
+        let mixed_xml = r#"<hierarchy rotation="0">
+  <node class="android.widget.FrameLayout" bounds="[0,0][1080,2400]">
+    <node class="android.widget.TextView" text="Header" drawing-order="0" enabled="true" bounds="[0,0][1080,100]" />
+    <node class="android.widget.FrameLayout" drawing-order="2" enabled="true" bounds="[0,400][1080,2400]">
+      <node class="android.widget.Button" text="SheetA" drawing-order="2" clickable="true" enabled="true" bounds="[40,500][400,600]" />
+      <node class="android.widget.Button" text="SheetB" drawing-order="2" clickable="true" enabled="true" bounds="[40,620][400,720]" />
+    </node>
+    <node class="android.widget.FrameLayout" bounds="[0,0][0,0]">
+      <node class="android.widget.TextView" text="Orphan" drawing-order="9" enabled="true" bounds="[10,120][200,180]" />
+    </node>
+    <node class="android.widget.TextView" text="Mid" enabled="true" bounds="[0,200][1080,280]" />
+    <node class="android.widget.FrameLayout" drawing-order="1" enabled="true" bounds="[0,0][1080,2400]">
+      <node class="android.widget.Button" text="InnerTop" drawing-order="2" clickable="true" enabled="true" bounds="[40,500][400,600]" />
+      <node class="android.widget.Button" text="InnerBottom" drawing-order="1" clickable="true" enabled="true" bounds="[40,500][400,600]" />
+    </node>
+    <node class="android.widget.TextView" text="Footer" drawing-order="0" enabled="true" bounds="[0,2300][1080,2400]" />
+  </node>
+</hierarchy>"#;
+        let mixed_nodes = parse_uiautomator_xml(mixed_xml, screen);
+        let mixed_texts: Vec<&str> = mixed_nodes
+            .iter()
+            .filter_map(|n| n.text.as_deref())
+            .collect();
+        assert_eq!(
+            mixed_texts,
+            vec![
+                "Header",
+                "InnerBottom",
+                "InnerTop",
+                "Orphan",
+                "Mid",
+                "SheetA",
+                "SheetB",
+                "Footer",
+            ]
+        );
     }
 }

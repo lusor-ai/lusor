@@ -335,8 +335,8 @@ direct 턴은 0 크레딧입니다. 에이전트 모델과 스크립트 러너�
 | 종료된 경로 | `POST /v1/interact` `direct` 대체 |
 | --- | --- |
 | `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/state` | `{ "type": "state" }` |
-| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }` |
-| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }` |
+| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`(폐기된 `GET`은 원시 PNG 바이트를 반환했지만, `direct`는 완료된 턴의 `output` 안에 `screenshot` HTTPS URL 또는 인라인 `data:image/png;base64,...` 데이터 URL을 반환합니다) |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`, 또는 UI 트리(`elements`)도 필요한 캡처 인식 호출을 마이그레이션할 때 `[{ "type": "screenshot" }, { "type": "state" }]` |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/tap` | `{ "type": "tap", "ref": "e0" }`, `{ "type": "tap", "text": "..." }` 또는 `{ "type": "tap", "x": 540, "y": 204 }` |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/swipe` | `{ "type": "swipe", "startX": 540, "startY": 1600, "endX": 540, "endY": 600 }` |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/type` | `{ "type": "type", "text": "..." }` 또는 `{ "type": "fill", "ref": "e0", "text": "..." }` |

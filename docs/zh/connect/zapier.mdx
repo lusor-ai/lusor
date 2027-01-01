@@ -5,7 +5,7 @@ description: "通过原生 Lusor Zapier 应用（Private Beta），或在 Zapier
 
 在遵守 Zapier **30 秒标准操作步骤超时**的前提下，从 Zapier 驱动真实的 iPhone、Android 手机和托管的 Lusor Cloud Phone。请选择与你的连接方式和手机任务运行时长相匹配的模式：
 
-- **原生 Lusor Zapier 应用（Private Beta）**：通过[官方 Zapier 邀请链接](https://zapier.com/developer/public-invite/254555/19eb8c0974ddab7bea0725494a1d95f3/) 加入，连接你的工作区 API 密钥，并在 Classic Zap 中直接使用 **Run Phone Task** 和 **Get Phone Task Result**，同时 Zapier 公共目录审核仍在进行中。
+- **原生 Lusor Zapier 应用（Private Beta）**：通过[官方 Zapier 邀请链接](https://zapier.com/developer/public-invite/254555/19eb8c0974ddab7bea0725494a1d95f3/) 加入，连接你的工作区 API 密钥，并在 Classic Zap 中直接使用 **Run Phone Task** 和 **Get Phone Task Result**。该应用目前仅限邀请使用，尚未在 Zapier 公共目录中列出。
 - **带签名的出站 Webhook（验证型 HTTPS 接收器 + Zapier Catch Hook）**：在 `POST /v1/agent`、`POST /v1/crawl`、`POST /v1/scrape` 或 `POST /v1/search`（已启用的工作区）的 `callbackUrl` 中传入验证型 HTTPS 接收器的 URL，或通过 `/v1/webhooks` 一次性注册，让接收器先校验 Lusor 签名，再转发到你的 Zapier Catch Hook（或者仅在原始请求体和请求头均完整保留时，使用 **Catch Raw Hook** 并增加签名校验步骤）。
 - **API by Zapier 或 Webhooks by Zapier + Delay by Zapier**：启动异步 Lusor `/v1` 任务（返回 `HTTP 202` 和 `id`），使用 **Delay For**（最短 1 分钟）等待，或用 **Delay After Queue** 拉开状态读取的间隔，然后读取对应的 `GET` 状态路由，无需重复 POST。
 - **Code by Zapier（扩展运行时）**：在 Professional、Team 或 Enterprise 套餐中，启用扩展运行时（最长 **10 分钟**），在单个 JavaScript 或 Python 操作步骤内 POST 一次，并每隔几秒轮询一次 GET。
@@ -23,7 +23,7 @@ description: "通过原生 Lusor Zapier 应用（Private Beta），或在 Zapier
 
 ## 原生 Lusor Zapier 应用（Private Beta）
 
-原生 Lusor Zapier 应用（`v1.0.0`）目前通过 Zapier 官方私有邀请链接以 **Private Beta** 形式提供，同时 Zapier 公共目录审核仍在进行中。版本 `1.0.0` 提供两个操作（**Run Phone Task** 和 **Get Phone Task Result**），不包含触发器。
+原生 Lusor Zapier 应用（`v1.0.0`）通过 Zapier 官方私有邀请链接以仅限邀请的 **Private Beta** 形式提供，尚未在 Zapier 公共目录中列出。版本 `1.0.0` 提供两个操作（**Run Phone Task** 和 **Get Phone Task Result**），不包含触发器。
 
 ### 1. 接受 Private Beta 邀请并连接工作区
 
@@ -42,9 +42,9 @@ description: "通过原生 Lusor Zapier 应用（Private Beta），或在 Zapier
 - **Run Phone Task（`run_phone_task`）**：通过 `POST /v1/agent` 在手机上启动 AI agent 任务，并立即返回 **Task ID**（`id`）。
   - **Task（`prompt`，必填）**：用自然语言描述 agent 应在手机上执行的操作。
   - **Phone（`device`，可选）**：由 `GET /v1/devices` 填充的下拉列表，显示每台手机的名称、在线状态和平台。工作区只有一台手机时留空；有多台手机时，选择目标手机。如果下拉列表中未显示你的手机，请检查签发 API 密钥的工作区。
-  - **Request Key（`request_key`，可选）**：作为 `Idempotency-Key` 发送（`1` 到 `255` 个可见 ASCII 字符，不含空格）。请映射一个稳定的、按工作流和步骤区分的前缀加上触发器事件 ID（例如 `<workflow>-<step>-<event-id>`），而不是仅使用行 ID。重复使用同一密钥会返回现有的 **Task ID**，不会启动重复运行；而工作流和步骤前缀可避免不同 Zap 或步骤之间发生冲突。留空则每次运行生成新密钥。
+  - **Request Key（`request_key`，可选）**：作为 `Idempotency-Key` 发送（`1` 到 `255` 个可见 ASCII 字符，不含空格）。请映射一个稳定的、按工作流和步骤区分的前缀加上触发器事件 ID（例如 `<workflow>-<step>-<event-id>`），而不是仅使用行 ID。使用同一密钥重放同一请求会返回现有的 **Task ID**，不会启动重复运行；使用该密钥发送不同请求则会返回幂等冲突错误。工作流和步骤前缀可避免不同 Zap 或步骤之间发生冲突。留空则每次运行生成新密钥。
   - **Maximum Credits（`max_credits`，可选）**：正整数（`1` 或更高），作为 `maxCredits` 发送。Lusor 会在达到上限时停止运行，并在结算时退还超出上限的已扣积分；留空时默认为 `10,000`。
-  - **重试安全性**：在一次运行中，如果网络错误、`5xx` 服务器错误或响应体中断导致启动未确认，应用会在 20 秒期限内使用同一密钥重试一次。如果 Lusor 仍未确认启动，或在使用生成的密钥重试时返回 HTTP `429`，应用会中止该步骤，而不是让 Zapier 自动重放未确认的生成密钥启动。再次运行任务前，请检查你的 Lusor 运行历史，并为后续运行映射 **Request Key**，以便重试复用同一密钥。
+  - **重试安全性**：在一次运行中，如果网络错误、`5xx` 服务器错误或响应体中断导致启动未确认，应用会在 20 秒期限内使用同一密钥重试一次。如果 Lusor 仍未确认启动，或在使用生成的密钥重试时返回 HTTP `429`，应用会中止该步骤，而不是让 Zapier 自动重放未确认的生成密钥启动。除非 Lusor 运行历史确认先前的尝试并未启动，否则不要再次运行任务。如果先前尝试已经启动，请检查该运行，而不是重新运行，并为后续运行映射 **Request Key**，以便重试以同一密钥重放同一请求。
 - **Get Phone Task Result（`get_phone_task_result`）**：使用从 **Run Phone Task** 映射的 **Task ID**（`task_id`），通过 `GET /v1/agent/{id}` 读取已启动任务的状态和结果。
   - 返回 **Task ID**（`id`）、**Status**（`status`：`processing`、`awaiting_human`、`completed`、`failed` 或 `cancelled`）、**Result**（`data`，格式化为文本）和 **Error**（`error`）。
   - 不返回录制 URL 或实时视图链接。

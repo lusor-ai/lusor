@@ -71,6 +71,10 @@ pub(crate) const DOCTOR_EMPTY_SUMMARY: &str = "usbmuxd reachable; no USB or Wi-F
 /// Never triggers a Trust prompt and never installs a DDI image. Pass
 /// `udid = Some(...)` to scope inspection to one device.
 pub async fn doctor(udid: Option<&str>) -> DoctorReport {
+    Box::pin(doctor_inner(udid)).await
+}
+
+async fn doctor_inner(udid: Option<&str>) -> DoctorReport {
     if let Err(err) = usbmuxd().await {
         return DoctorReport {
             usbmuxd_reachable: false,
@@ -241,5 +245,90 @@ pub async fn doctor(udid: Option<&str>) -> DoctorReport {
         devices,
         ready,
         summary,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        ConnectOptions, RemotePairingStore, connect, doctor_remote, kill_usb_app,
+        parse_remote_ios_host,
+    };
+
+    #[test]
+    fn doctor_and_tunnel_entry_futures_stay_heap_boxed() {
+        const MAX_INLINE_FUTURE_BYTES: usize = 16 * 1024;
+
+        let doctor_fut = doctor(None);
+        assert!(
+            std::mem::size_of_val(&doctor_fut) <= MAX_INLINE_FUTURE_BYTES,
+            "doctor future grew to {} bytes",
+            std::mem::size_of_val(&doctor_fut)
+        );
+
+        let connect_fut = connect(ConnectOptions::system());
+        assert!(
+            std::mem::size_of_val(&connect_fut) <= MAX_INLINE_FUTURE_BYTES,
+            "connect future grew to {} bytes",
+            std::mem::size_of_val(&connect_fut)
+        );
+
+        let kill_fut = kill_usb_app(None, "com.example.app");
+        assert!(
+            std::mem::size_of_val(&kill_fut) <= MAX_INLINE_FUTURE_BYTES,
+            "kill_usb_app future grew to {} bytes",
+            std::mem::size_of_val(&kill_fut)
+        );
+
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let store = RemotePairingStore::new(tmp.path());
+        let endpoint = parse_remote_ios_host("127.0.0.1:49152").expect("endpoint");
+        let remote_fut = doctor_remote(&endpoint, None, &store);
+        assert!(
+            std::mem::size_of_val(&remote_fut) <= MAX_INLINE_FUTURE_BYTES,
+            "doctor_remote future grew to {} bytes",
+            std::mem::size_of_val(&remote_fut)
+        );
+    }
+
+    #[test]
+    fn doctor_runs_within_1mib_thread_stack() {
+        let report = std::thread::Builder::new()
+            .name("ios-native-doctor-1mib".into())
+            .stack_size(1024 * 1024)
+            .spawn(|| {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("tokio runtime");
+                rt.block_on(doctor(None))
+            })
+            .expect("spawn 1 MiB stack thread")
+            .join()
+            .expect("doctor must not overflow a 1 MiB thread stack");
+        assert!(!report.summary.is_empty());
+    }
+
+    #[test]
+    fn doctor_remote_runs_within_1mib_thread_stack() {
+        let report = std::thread::Builder::new()
+            .name("ios-native-doctor-remote-1mib".into())
+            .stack_size(1024 * 1024)
+            .spawn(|| {
+                let tmp = tempfile::tempdir().expect("tempdir");
+                let store = RemotePairingStore::new(tmp.path());
+                let endpoint = parse_remote_ios_host("127.0.0.1:49152").expect("endpoint");
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("tokio runtime");
+                rt.block_on(doctor_remote(&endpoint, None, &store))
+            })
+            .expect("spawn 1 MiB stack thread")
+            .join()
+            .expect("doctor_remote must not overflow a 1 MiB thread stack");
+        assert!(!report.ready);
+        assert!(!report.paired_locally);
     }
 }

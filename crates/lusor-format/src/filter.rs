@@ -3,15 +3,15 @@
 use crate::types::{OnlyFilter, StructuredNode};
 
 /// Regular-expression source for editable widget class names (case-insensitive).
-pub const EDITABLE_CLASS: &str =
-    r"EditText|TextField|SearchField|SecureTextField|AutoCompleteTextView|TextInput|\beditable\b";
+pub const EDITABLE_CLASS: &str = r"EditText|TextField|SearchField|SecureTextField|AutoCompleteTextView|XCUIElementTypeTextView|TextInput|\beditable\b";
 
-const EDITABLE_SUBSTRINGS: [&str; 6] = [
+const EDITABLE_SUBSTRINGS: [&str; 7] = [
     "EditText",
     "TextField",
     "SearchField",
     "SecureTextField",
     "AutoCompleteTextView",
+    "XCUIElementTypeTextView",
     "TextInput",
 ];
 

@@ -17,6 +17,42 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "iOS 27.0.1 Settings"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Inspect Samsung Display motion smoothness without changing settings; the selected High option describes 90 Hz.",
+      "platform": "android",
+      "device": "Samsung SM-A175F",
+      "os_version": "Android 16",
+      "app_version": "Settings 16"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Inspect Samsung Display screen mode without changing settings; the selected mode is Vivid.",
+      "platform": "android",
+      "device": "Samsung SM-A175F",
+      "os_version": "Android 16",
+      "app_version": "Settings 16"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Inspect Samsung Display dark mode schedule and current appearance without changing settings; scheduling is off and Light is selected.",
+      "platform": "android",
+      "device": "Samsung SM-A175F",
+      "os_version": "Android 16",
+      "app_version": "Settings 16"
+    },
+    {
+      "date": "2026-12-31",
+      "result": "pass",
+      "task": "Inspect Samsung Display screen timeout without changing settings; 2 minutes is selected and Keep screen on while viewing is enabled.",
+      "platform": "android",
+      "device": "Samsung SM-A175F",
+      "os_version": "Android 16",
+      "app_version": "Settings 16"
     }
   ]
 }

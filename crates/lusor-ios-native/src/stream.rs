@@ -3,8 +3,8 @@
 //! liveness every 2 s. HID requires this stream to stay live; access units and
 //! [`crate::audio`] units go to optional sinks or are dropped.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use idevice::ReadWrite;
@@ -104,6 +104,8 @@ pub(crate) struct Stream {
     candidate_display_ids: Vec<i64>,
     rejected_display_ids: Vec<i64>,
     allow_alternate_displays: bool,
+    /// Latest time an input waits for this media stream's first video packet.
+    live_deadline: tokio::time::Instant,
     /// Sockets, tunnel addresses, and sinks reused by [`Stream::restart_in_place`].
     transport: MediaTransport,
 }
@@ -119,6 +121,7 @@ pub(crate) struct Keyframes {
     ssrc: u32,
     peer: AtomicU32,
     seq: AtomicU8,
+    first_video: OnceLock<tokio::time::Instant>,
 }
 
 impl Keyframes {
@@ -144,7 +147,50 @@ impl Keyframes {
     }
 }
 
+/// How long after a stream starts an input may wait for its first video packet.
+const FIRST_VIDEO_WAIT: Duration = Duration::from_secs(1);
+const FIRST_VIDEO_POLL: Duration = Duration::from_millis(5);
+/// The phone can still discard touches for a few hundred milliseconds after the
+/// first video packet (measured on an iPhone 14 Plus, iOS 27.2).
+const INPUT_LIVE_GAP: Duration = Duration::from_millis(500);
+
+/// Wait until [`INPUT_LIVE_GAP`] after `first_video`, polling for it until
+/// `deadline`. Returns `false` when no video arrived by then, and returns
+/// without yielding once the gap has passed.
+async fn wait_input_live(
+    first_video: impl Fn() -> Option<tokio::time::Instant>,
+    deadline: tokio::time::Instant,
+) -> bool {
+    loop {
+        let now = tokio::time::Instant::now();
+        if let Some(at) = first_video() {
+            let live_at = at + INPUT_LIVE_GAP;
+            if now < live_at {
+                tokio::time::sleep_until(live_at).await;
+            }
+            return true;
+        }
+        if now >= deadline {
+            return false;
+        }
+        tokio::time::sleep_until(deadline.min(now + FIRST_VIDEO_POLL)).await;
+    }
+}
+
 impl Stream {
+    /// Wait until the phone acts on input sent over this stream. It accepts
+    /// `startMediaStream` and ACKs HID reports before then, but can
+    /// silently discard them. Free once the stream has been live for
+    /// [`INPUT_LIVE_GAP`]; a stream that never sends video delays input only
+    /// until its deadline, not on every call.
+    pub(crate) async fn wait_input_live(&self) -> bool {
+        wait_input_live(
+            || self.keyframes.first_video.get().copied(),
+            self.live_deadline,
+        )
+        .await
+    }
+
     /// This stream's key frame sender for out-of-band key frame requests
     /// ([`crate::KeyframeHandle`]).
     pub(crate) fn keyframes(&self) -> Arc<Keyframes> {
@@ -231,6 +277,7 @@ impl Stream {
         self.tasks = tasks;
         self.keyframes = keyframes;
         self.stats = stats;
+        self.live_deadline = tokio::time::Instant::now() + FIRST_VIDEO_WAIT;
         Ok(active_display_id)
     }
 
@@ -406,6 +453,7 @@ pub(crate) async fn start(
         candidate_display_ids: candidates,
         rejected_display_ids: rejected,
         allow_alternate_displays,
+        live_deadline: tokio::time::Instant::now() + FIRST_VIDEO_WAIT,
         transport,
     })
 }
@@ -501,6 +549,7 @@ async fn begin(
         ssrc,
         peer: AtomicU32::new(0),
         seq: AtomicU8::new(0),
+        first_video: OnceLock::new(),
     });
     let stats = Arc::new(StreamStats::default());
     let mut tasks = Vec::new();
@@ -525,6 +574,7 @@ async fn begin(
                     continue;
                 };
                 kf.peer.store(p.ssrc, Ordering::Release);
+                kf.first_video.get_or_init(tokio::time::Instant::now);
                 if peer.is_some_and(|known| known != p.ssrc) {
                     units = Units::new();
                     last_kf_req = None;
@@ -682,6 +732,44 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn poll_once(f: impl Future<Output = bool>) -> std::task::Poll<bool> {
+        let mut f = std::pin::pin!(f);
+        f.as_mut()
+            .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+    }
+
+    #[tokio::test]
+    async fn input_waits_for_the_first_video_packet_and_the_live_gap() {
+        let start = tokio::time::Instant::now();
+        let arrives = start + Duration::from_millis(20);
+        let first_video = || (tokio::time::Instant::now() >= arrives).then_some(arrives);
+        assert!(wait_input_live(first_video, start + Duration::from_secs(30)).await);
+        assert!(tokio::time::Instant::now() >= arrives + INPUT_LIVE_GAP);
+    }
+
+    #[tokio::test]
+    async fn input_on_a_live_stream_does_not_wait() {
+        let now = tokio::time::Instant::now();
+        let Some(live) = now.checked_sub(INPUT_LIVE_GAP) else {
+            return;
+        };
+        assert_eq!(
+            poll_once(wait_input_live(|| Some(live), now)),
+            std::task::Poll::Ready(true)
+        );
+    }
+
+    #[tokio::test]
+    async fn input_without_video_waits_only_until_the_deadline() {
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(30);
+        assert!(!wait_input_live(|| None, deadline).await);
+        assert!(tokio::time::Instant::now() >= deadline);
+        assert_eq!(
+            poll_once(wait_input_live(|| None, deadline)),
+            std::task::Poll::Ready(false)
+        );
+    }
 
     struct CountOnDrop(Arc<AtomicUsize>);
 

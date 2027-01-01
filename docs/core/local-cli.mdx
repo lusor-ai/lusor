@@ -81,7 +81,7 @@ npx lusor-ai run "Text Anna I'm on my way" --skill ./google-messages
 
 A wrong path, a `SKILL.md` that cannot be loaded, or a skill for another platform stops the command with exit code 2 before the run starts.
 
-When a local `run` starts, the runner reads the initial screen before the first model request. If the task or foreground app matches an installed app skill by `bundle_id` or `app_package`, app display name, or a skill keyword in the task, the runner includes that skill's `SKILL.md` with the initial screen under `APP SKILL ALREADY LOADED`, so the model does not need a separate `read` turn for it. When the task explicitly names a different app than the foreground app, the task-named app skill takes precedence over a stale foreground app.
+When a local `run` starts, the runner tries to read the initial screen before the first model request. If the initial screen read succeeds and the task or foreground app matches an installed app skill by `bundle_id` or `app_package`, app display name, or a skill keyword in the task, the runner includes that skill's `SKILL.md` with the initial screen under `APP SKILL ALREADY LOADED`, so the model does not need a separate `read` turn for it. When the task explicitly names a different app than the foreground app, the task-named app skill takes precedence over a stale foreground app.
 
 Leave out `--device` when only one phone is connected. Always inspect the returned snapshot elements before tapping a ref so you do not act on an unintended control on another phone, and end the interact session with `--stop` when done.
 

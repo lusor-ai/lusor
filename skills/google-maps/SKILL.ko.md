@@ -1,6 +1,6 @@
 ---
 name: google-maps
-description: Android와 iPhone용 Google Maps 앱에서 장소를 검색하고 상세 정보를 확인합니다. 장소·매장·주소 찾기, 평점·리뷰 수·카테고리·영업시간 읽기, Android에서 휠체어 접근성 확인, 주변 카테고리 탐색, 길찾기 조회에 사용합니다.
+description: Android와 iPhone용 Google Maps 앱에서 장소를 검색하고 상세 정보를 확인합니다. 장소·매장·주소 찾기, 평점·리뷰 수 읽기, Android에서 주제나 키워드별 개별 리뷰 확인, 카테고리·영업시간 읽기, Android에서 휠체어 접근성 확인, 주변 카테고리 탐색, 길찾기 조회에 사용합니다.
 keywords: [google maps, maps, map, place, address, directions, rating, reviews, opening hours, nearby, restaurants, hotels, coffee, route, 구글 지도, 구글맵, 장소, 주소, 길찾기, 영업시간, 경로, accessibility, wheelchair access, 휠체어, 접근성]
 platform: [android, ios]
 app_package: com.google.android.apps.maps
@@ -44,6 +44,7 @@ bundle_id: com.google.Maps
 - 요청받지 않았다면 Contribute에서 리뷰를 작성하거나 사진을 추가하거나 장소 정보를 수정하지 않습니다.
 
 ## 참고 가이드
+- [Android에서 리뷰 읽기](references/android-reviews.ko.md): 한 장소의 리뷰 안에서 검색하거나 정렬하거나 주제를 바꾸기 전에 읽습니다. 이전 주제가 정렬을 바꿔도 남아 있을 수 있습니다.
 - [Android 휠체어 접근성 확인](references/wheelchair-access.ko.md): 장소를 비교할 때 출입구, 주차장, 화장실의 휠체어 접근성을 확인하는 방법입니다.
 - [references/filters-and-layers.ko.md](references/filters-and-layers.ko.md): Layers 시트, Explore 칩, 카테고리 필터 칩, 전체 Filters 시트 안내입니다.
 - [references/directions-and-routes.ko.md](references/directions-and-routes.ko.md): 장소 시트, Directions 컨트롤, 이동 수단, 계산된 경로 화면 안내입니다.

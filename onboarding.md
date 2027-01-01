@@ -1,3 +1,5 @@
+**English** | [简体中文](onboarding.zh-CN.md) | [한국어](onboarding.ko.md)
+
 # Lusor agent onboarding
 
 Paste this prompt into Claude Code, Codex, Cursor, ChatGPT, Grok, Hermes, OpenCode, or Pi to set up Lusor on a real iPhone or Android phone:

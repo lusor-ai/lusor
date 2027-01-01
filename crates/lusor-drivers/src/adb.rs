@@ -17,20 +17,26 @@ use lusor_format::{format_elements, FormatOptions, FormatResult, PressKey, Struc
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::interact::Frame;
 use crate::uiautomator::{has_active_window, parse_uiautomator_hierarchy, ScreenSize};
 
 const START_ADB_HINT: &str = "Start the adb server (adb start-server) and reconnect your Android phone over Wi-Fi (adb connect or Wireless Debugging), USB, or an Android Emulator.";
 const DEFAULT_ADB_TIMEOUT: Duration = Duration::from_secs(20);
 const FORM_FACTOR_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+const HARDWARE_SERIAL_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+const ADB_MDNS_TLS_CONNECT_MARKER: &str = "._adb-tls-connect._tcp";
 const FOREGROUND_APP_TIMEOUT: Duration = Duration::from_secs(3);
 const DISPLAY_SIZE_TIMEOUT: Duration = Duration::from_secs(3);
-const FORM_FACTOR_PROBE_CMD: &str = r#"echo "ch=$(getprop ro.build.characteristics)"; echo "mf=$(getprop ro.product.manufacturer)"; echo "md=$(getprop ro.product.model)"; pm list features 2>/dev/null"#;
+const FORM_FACTOR_PROBE_CMD: &str = r#"echo "ch=$(getprop ro.build.characteristics)"; echo "mf=$(getprop ro.product.manufacturer)"; echo "md=$(getprop ro.product.model)"; echo "qemu=$(getprop ro.boot.qemu),$(getprop ro.kernel.qemu)"; cmd device_state print-states 2>/dev/null; pm list features 2>/dev/null"#;
 /// Fixed `adb shell` command that reads the current resumed Android activity.
 pub const ANDROID_FOREGROUND_COMMAND: &str =
     "dumpsys activity activities | grep -m1 -E 'topResumedActivity=|mResumedActivity:'";
 /// Fixed `adb shell` command that reads the current size of each logical Android display.
 pub const ANDROID_DISPLAY_SIZE_COMMAND: &str =
     "dumpsys window displays | grep -E 'mDisplayId=|cur='";
+/// Fixed `adb shell` command that reads where the on-screen keyboard is on each Android display.
+pub const ANDROID_SOFT_KEYBOARD_COMMAND: &str =
+    "dumpsys window displays | grep -E 'mDisplayId=|InsetsSource .*type=(ime|ITYPE_IME) '";
 /// Android system packages that host runtime permission prompts.
 pub const ANDROID_PERMISSION_PROMPT_PACKAGES: &[&str] = &[
     "com.google.android.permissioncontroller",
@@ -43,6 +49,9 @@ const CLEAR_FALLBACK_DEL_COUNT: usize = 200;
 const MAX_URL_CHARS: usize = 4_096;
 const DEFAULT_SWIPE_AMOUNT: f32 = 0.55;
 const DEFAULT_SWIPE_DURATION_MS: u32 = 300;
+// INVARIANT: Keep centered swipe endpoints inside [0.15, 0.85] so large amounts cannot trigger Android status-bar, nav-bar, or edge back gestures.
+const SWIPE_SAFE_VERTICAL_INSET: f64 = 0.15;
+const SWIPE_SAFE_HORIZONTAL_INSET: f64 = 0.15;
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 /// Maximum allowed text length in UTF-16 code units for `type` and `fill`.
 pub const MAX_TEXT_CHARS: usize = 8_192;
@@ -567,13 +576,187 @@ pub fn clipboard_unsupported_reason(stdout: &str, stderr: &str) -> Option<String
     None
 }
 
+/// Returns `true` when `serial` is an ADB Wireless Debugging mDNS TLS transport
+/// (for example `adb-<serial>._adb-tls-connect._tcp` or
+/// `adb-<serial>-<rand>._adb-tls-connect._tcp.`).
+#[must_use]
+pub fn is_adb_mdns_tls_serial(serial: &str) -> bool {
+    serial.contains("_adb-tls-connect._tcp")
+}
+
+/// Returns `true` when `serial` is a TCP `<host>:<port>` wireless ADB transport
+/// rather than an mDNS TLS service, USB serial, or emulator serial.
+#[must_use]
+pub fn is_adb_tcp_wireless_serial(serial: &str) -> bool {
+    !is_adb_mdns_tls_serial(serial) && classify_adb_connection(serial) == AdbConnection::Wifi
+}
+
+/// Extracts the `<serial>` or `<serial>-<rand>` instance body from an ADB Wireless
+/// Debugging mDNS TLS serial (`adb-<instance>._adb-tls-connect._tcp`).
+#[must_use]
+pub fn extract_adb_mdns_tls_instance(serial: &str) -> Option<&str> {
+    let prefix = serial.split_once(ADB_MDNS_TLS_CONNECT_MARKER)?.0;
+    let instance = prefix.strip_prefix("adb-")?;
+    (!instance.is_empty()).then_some(instance)
+}
+
+/// Returns `true` when an ADB mDNS TLS serial refers to the given Android hardware
+/// serial (`ro.serialno`).
+///
+/// Matches both `adb-<serial>._adb-tls-connect._tcp` and ADB 35+/37+
+/// `adb-<serial>-<rand>._adb-tls-connect._tcp` (with or without a trailing dot).
+#[must_use]
+pub fn mdns_tls_serial_matches_hardware_serial(mdns_serial: &str, hardware_serial: &str) -> bool {
+    let hw = hardware_serial.trim();
+    if hw.is_empty() || hw.eq_ignore_ascii_case("unknown") {
+        return false;
+    }
+    let Some(instance) = extract_adb_mdns_tls_instance(mdns_serial) else {
+        return false;
+    };
+    if instance.eq_ignore_ascii_case(hw) {
+        return true;
+    }
+    if instance.len() > hw.len() + 1
+        && instance.is_char_boundary(hw.len())
+        && instance[..hw.len()].eq_ignore_ascii_case(hw)
+        && instance.as_bytes()[hw.len()] == b'-'
+    {
+        let suffix = &instance[hw.len() + 1..];
+        return !suffix.is_empty() && suffix.bytes().all(|b| b.is_ascii_alphanumeric());
+    }
+    false
+}
+
+fn adb_device_metadata_compatible(a: &AdbDevice, b: &AdbDevice) -> bool {
+    let matches_if_both_present = |x: Option<&str>, y: Option<&str>| match (x, y) {
+        (Some(lhs), Some(rhs)) => lhs == rhs,
+        _ => true,
+    };
+    matches_if_both_present(a.model.as_deref(), b.model.as_deref())
+        && matches_if_both_present(a.product.as_deref(), b.product.as_deref())
+        && matches_if_both_present(a.device.as_deref(), b.device.as_deref())
+}
+
+/// Collapses authorized wireless ADB duplicate entries when the same physical Android
+/// device appears as both a TCP `<ip>:<port>` transport and an mDNS TLS
+/// (`adb-<serial>[-<rand>]._adb-tls-connect._tcp`) transport.
+///
+/// `probe_hardware_serial` is called only for authorized `<ip>:<port>` entries that have
+/// at least one metadata-compatible authorized mDNS TLS candidate in `devices`, ensuring
+/// zero extra `adb` calls on single-device, USB-only, emulator-only, or non-overlapping
+/// wireless setups.
+///
+/// When both transports confirm the same hardware serial (`ro.serialno`), the `<ip>:<port>`
+/// entry is kept deterministically because the user explicitly ran `adb connect <ip>:<port>`
+/// and `<ip>:<port>` works across both `adb` and `direct-adb`.
+#[must_use]
+pub fn deduplicate_wireless_adb_devices<F>(
+    mut devices: Vec<AdbDevice>,
+    mut probe_hardware_serial: F,
+) -> Vec<AdbDevice>
+where
+    F: FnMut(&str) -> Option<String>,
+{
+    let mdns_indices: Vec<usize> = devices
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, dev)| {
+            (dev.state.is_authorized() && is_adb_mdns_tls_serial(&dev.serial)).then_some(idx)
+        })
+        .collect();
+    if mdns_indices.is_empty() {
+        return devices;
+    }
+
+    let tcp_indices: Vec<usize> = devices
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, dev)| {
+            (dev.state.is_authorized() && is_adb_tcp_wireless_serial(&dev.serial)).then_some(idx)
+        })
+        .collect();
+    if tcp_indices.is_empty() {
+        return devices;
+    }
+
+    let mut drop_indices: HashSet<usize> = HashSet::new();
+    let mut seen_matched_hw_serials: HashSet<String> = HashSet::new();
+
+    for tcp_idx in tcp_indices {
+        let has_compatible_mdns = mdns_indices.iter().any(|&mdns_idx| {
+            !drop_indices.contains(&mdns_idx)
+                && adb_device_metadata_compatible(&devices[tcp_idx], &devices[mdns_idx])
+        });
+        if !has_compatible_mdns {
+            continue;
+        }
+
+        let Some(raw_hw_serial) = probe_hardware_serial(&devices[tcp_idx].serial) else {
+            continue;
+        };
+        let hw_serial = raw_hw_serial.trim();
+        if hw_serial.is_empty() || hw_serial.eq_ignore_ascii_case("unknown") {
+            continue;
+        }
+
+        let hw_key = hw_serial.to_ascii_lowercase();
+        let mut matched_mdns: Vec<usize> = Vec::new();
+        for &mdns_idx in &mdns_indices {
+            if drop_indices.contains(&mdns_idx) {
+                continue;
+            }
+            if adb_device_metadata_compatible(&devices[tcp_idx], &devices[mdns_idx])
+                && mdns_tls_serial_matches_hardware_serial(&devices[mdns_idx].serial, hw_serial)
+            {
+                matched_mdns.push(mdns_idx);
+            }
+        }
+
+        for &mdns_idx in &matched_mdns {
+            let mdns_model = devices[mdns_idx].model.clone();
+            let mdns_product = devices[mdns_idx].product.clone();
+            let mdns_device = devices[mdns_idx].device.clone();
+            let tcp_dev = &mut devices[tcp_idx];
+            if tcp_dev.model.is_none() {
+                tcp_dev.model = mdns_model;
+            }
+            if tcp_dev.product.is_none() {
+                tcp_dev.product = mdns_product;
+            }
+            if tcp_dev.device.is_none() {
+                tcp_dev.device = mdns_device;
+            }
+            drop_indices.insert(mdns_idx);
+        }
+
+        if !matched_mdns.is_empty() {
+            if !seen_matched_hw_serials.insert(hw_key) {
+                drop_indices.insert(tcp_idx);
+            }
+        } else if seen_matched_hw_serials.contains(&hw_key) {
+            drop_indices.insert(tcp_idx);
+        }
+    }
+
+    if drop_indices.is_empty() {
+        return devices;
+    }
+
+    devices
+        .into_iter()
+        .enumerate()
+        .filter_map(|(idx, dev)| (!drop_indices.contains(&idx)).then_some(dev))
+        .collect()
+}
+
 /// Classifies an `adb` serial into emulator, Wi-Fi, or USB transport.
 #[must_use]
 pub fn classify_adb_connection(serial: &str) -> AdbConnection {
     if serial.starts_with("emulator-") {
         return AdbConnection::Emulator;
     }
-    if serial.contains("_adb-tls-connect._tcp") {
+    if is_adb_mdns_tls_serial(serial) {
         return AdbConnection::Wifi;
     }
     if let Some((_, port)) = serial.rsplit_once(':') {
@@ -640,7 +823,7 @@ pub fn adb_recovery_steps(devices: &[AdbDevice]) -> Vec<&'static str> {
 pub fn parse_adb_devices(stdout: &str) -> Vec<AdbDevice> {
     let mut devices = Vec::new();
     for line in stdout.lines() {
-        let trimmed = line.trim();
+        let trimmed = line.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
         if trimmed.is_empty() || trimmed.starts_with("List of devices") || trimmed.starts_with('*')
         {
             continue;
@@ -706,6 +889,24 @@ pub fn classify_android_form_factor(
     model: &str,
     features: &[&str],
 ) -> (FormFactor, DeviceOs) {
+    classify_android_form_factor_with_context(
+        characteristics,
+        manufacturer,
+        model,
+        features,
+        false,
+        0,
+    )
+}
+
+fn classify_android_form_factor_with_context(
+    characteristics: &str,
+    manufacturer: &str,
+    model: &str,
+    features: &[&str],
+    is_qemu_emulator: bool,
+    device_state_count: usize,
+) -> (FormFactor, DeviceOs) {
     let has_char = |needle: &str| {
         characteristics
             .split(',')
@@ -743,7 +944,12 @@ pub fn classify_android_form_factor(
     if has_feature("android.hardware.type.pc") || has_char("desktop") || has_char("pc") {
         return (FormFactor::Desktop, DeviceOs::Android);
     }
-    if has_feature("android.hardware.sensor.hinge_angle") || has_char("foldable") {
+    let is_emulator = is_qemu_emulator || has_char("emulator");
+    let has_multiple_device_states = device_state_count > 1;
+    let is_foldable = has_char("foldable")
+        || (has_feature("android.hardware.sensor.hinge_angle") && !is_emulator)
+        || (is_emulator && has_multiple_device_states);
+    if is_foldable {
         return (FormFactor::Foldable, DeviceOs::Android);
     }
     if has_char("tablet") {
@@ -754,14 +960,16 @@ pub fn classify_android_form_factor(
 
 /// Parses stdout from the single bounded Android form-factor discovery shell probe.
 ///
-/// Returns `None` when the output contains none of the expected `ch=`/`mf=`/`md=`/`feature:`
-/// markers (for example when the shell command failed or returned unrelated text).
+/// Returns `None` when the output contains none of the expected `ch=`/`mf=`/`md=`/`qemu=`/
+/// `feature:` markers (for example when the shell command failed or returned unrelated text).
 #[must_use]
 pub fn parse_android_form_factor_probe(stdout: &str) -> Option<(FormFactor, DeviceOs)> {
     let mut saw_marker = false;
     let mut characteristics = "";
     let mut manufacturer = "";
     let mut model = "";
+    let mut is_qemu_emulator = false;
+    let mut device_state_count = 0usize;
     let mut features: Vec<&str> = Vec::new();
 
     for line in stdout.lines() {
@@ -775,23 +983,30 @@ pub fn parse_android_form_factor_probe(stdout: &str) -> Option<(FormFactor, Devi
         } else if let Some(val) = trimmed.strip_prefix("md=") {
             saw_marker = true;
             model = val.trim();
+        } else if let Some(val) = trimmed.strip_prefix("qemu=") {
+            saw_marker = true;
+            is_qemu_emulator |= val.split(',').any(|tok| tok.trim() == "1");
         } else if let Some(feat) = trimmed.strip_prefix("feature:") {
             saw_marker = true;
             let feat = feat.trim();
             if !feat.is_empty() {
                 features.push(feat);
             }
+        } else {
+            device_state_count += trimmed.matches("DeviceState{").count();
         }
     }
 
     if !saw_marker {
         return None;
     }
-    Some(classify_android_form_factor(
+    Some(classify_android_form_factor_with_context(
         characteristics,
         manufacturer,
         model,
         &features,
+        is_qemu_emulator,
+        device_state_count,
     ))
 }
 
@@ -1041,6 +1256,53 @@ pub fn parse_current_display_size(stdout: &str) -> Option<ScreenSize> {
         }
     }
     None
+}
+
+/// Parses the default display's visible on-screen keyboard from [`ANDROID_SOFT_KEYBOARD_COMMAND`]
+/// output.
+///
+/// Returns `None` when the keyboard is hidden or covers nothing.
+#[must_use]
+pub fn parse_soft_keyboard_frame(stdout: &str) -> Option<Frame> {
+    let mut on_default_display = true;
+    for line in stdout.lines() {
+        if let Some((_, rest)) = line.split_once("mDisplayId=") {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            on_default_display = &rest[..digits] == "0";
+        }
+        let is_visible_keyboard = line
+            .split_whitespace()
+            .any(|token| matches!(token, "type=ime" | "type=ITYPE_IME"))
+            && line.split_whitespace().any(|token| token == "visible=true");
+        if !on_default_display || !is_visible_keyboard {
+            continue;
+        }
+        let frame = line
+            .split_whitespace()
+            .find_map(|token| token.strip_prefix("frame="))
+            .and_then(parse_corner_bounds);
+        if frame.is_some() {
+            return frame;
+        }
+    }
+    None
+}
+
+/// Parses `[left,top][right,bottom]` into a non-empty `[x, y, width, height]` frame.
+fn parse_corner_bounds(bounds: &str) -> Option<Frame> {
+    let (top_left, bottom_right) = bounds
+        .strip_prefix('[')?
+        .strip_suffix(']')?
+        .split_once("][")?;
+    let corner = |text: &str| -> Option<(i32, i32)> {
+        let (x, y) = text.split_once(',')?;
+        Some((x.parse().ok()?, y.parse().ok()?))
+    };
+    let (left, top) = corner(top_left)?;
+    let (right, bottom) = corner(bottom_right)?;
+    let width = right.checked_sub(left)?;
+    let height = bottom.checked_sub(top)?;
+    (width > 0 && height > 0).then_some([left, top, width, height])
 }
 
 fn parse_wm_size_prefix(stdout: &str, prefix: &str) -> Option<ScreenSize> {
@@ -1590,10 +1852,137 @@ fn run_command_with_timeout(
     })
 }
 
+fn is_executable_file(path: &std::path::Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+#[cfg(not(windows))]
+fn wsl_windows_user_root_under(
+    mnt_root: &std::path::Path,
+    dir: &std::path::Path,
+) -> Option<std::path::PathBuf> {
+    use std::path::Component;
+
+    let rel = dir.strip_prefix(mnt_root).ok()?;
+    let mut comps = rel.components();
+    let Component::Normal(drive) = comps.next()? else {
+        return None;
+    };
+    let drive_str = drive.to_str()?;
+    if drive_str.len() != 1 || !drive_str.as_bytes()[0].is_ascii_alphabetic() {
+        return None;
+    }
+    let Component::Normal(users_dir) = comps.next()? else {
+        return None;
+    };
+    if !users_dir.to_str()?.eq_ignore_ascii_case("Users") {
+        return None;
+    }
+    let Component::Normal(user) = comps.next()? else {
+        return None;
+    };
+    let user_str = user.to_str()?;
+    if user_str.is_empty()
+        || ["public", "default", "default user", "all users"]
+            .iter()
+            .any(|skip| user_str.eq_ignore_ascii_case(skip))
+    {
+        return None;
+    }
+    Some(mnt_root.join(drive).join(users_dir).join(user))
+}
+
+fn find_adb_executable_with_roots(
+    path_var: Option<&std::ffi::OsStr>,
+    #[cfg_attr(windows, allow(unused_variables))] wsl_mnt_root: &std::path::Path,
+) -> Option<(std::path::PathBuf, bool)> {
+    let paths = path_var?;
+    let primary_names: &[&str] = if cfg!(windows) {
+        &["adb.exe", "adb"]
+    } else {
+        &["adb"]
+    };
+    for dir in std::env::split_paths(paths) {
+        for name in primary_names {
+            let candidate = dir.join(name);
+            if is_executable_file(&candidate) {
+                return Some((candidate, true));
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        for dir in std::env::split_paths(paths) {
+            let candidate = dir.join("adb.exe");
+            if is_executable_file(&candidate) {
+                return Some((candidate, false));
+            }
+        }
+
+        let mut seen_roots = HashSet::new();
+        for dir in std::env::split_paths(paths) {
+            let Some(user_root) = wsl_windows_user_root_under(wsl_mnt_root, &dir) else {
+                continue;
+            };
+            if !seen_roots.insert(user_root.clone()) {
+                continue;
+            }
+            let candidate = user_root
+                .join("AppData")
+                .join("Local")
+                .join("Android")
+                .join("Sdk")
+                .join("platform-tools")
+                .join("adb.exe");
+            if is_executable_file(&candidate) {
+                return Some((candidate, false));
+            }
+        }
+    }
+
+    None
+}
+
+/// Locates the `adb` executable on `PATH`, falling back on WSL2 to `adb.exe` on `PATH` or the
+/// active Windows user's default Android Studio SDK `platform-tools` directory.
+#[must_use]
+pub fn find_adb_executable() -> Option<std::path::PathBuf> {
+    find_adb_executable_with_roots(
+        std::env::var_os("PATH").as_deref(),
+        std::path::Path::new("/mnt"),
+    )
+    .map(|(path, _)| path)
+}
+
+fn resolve_default_adb_path() -> String {
+    match find_adb_executable_with_roots(
+        std::env::var_os("PATH").as_deref(),
+        std::path::Path::new("/mnt"),
+    ) {
+        Some((_, true)) | None => "adb".to_string(),
+        Some((path, false)) => path.to_string_lossy().into_owned(),
+    }
+}
+
 /// Fixed-argument wrapper around the local `adb` binary.
 #[derive(Debug, Clone)]
 pub struct AdbClient {
-    adb_path: String,
+    adb_path: Option<String>,
     serial: Option<String>,
     timeout: Duration,
     sdk_level: OnceLock<Option<u32>>,
@@ -1628,7 +2017,7 @@ impl AdbClient {
     #[must_use]
     pub fn new(serial: impl Into<String>) -> Self {
         Self {
-            adb_path: "adb".to_string(),
+            adb_path: None,
             serial: Some(serial.into()),
             timeout: DEFAULT_ADB_TIMEOUT,
             sdk_level: OnceLock::new(),
@@ -1639,7 +2028,7 @@ impl AdbClient {
     #[must_use]
     pub fn global() -> Self {
         Self {
-            adb_path: "adb".to_string(),
+            adb_path: None,
             serial: None,
             timeout: DEFAULT_ADB_TIMEOUT,
             sdk_level: OnceLock::new(),
@@ -1649,8 +2038,14 @@ impl AdbClient {
     /// Overrides the `adb` binary path (for testing or custom SDK paths).
     #[must_use]
     pub fn with_adb_path(mut self, adb_path: impl Into<String>) -> Self {
-        self.adb_path = adb_path.into();
+        self.adb_path = Some(adb_path.into());
         self
+    }
+
+    fn effective_adb_path(&self) -> String {
+        self.adb_path
+            .clone()
+            .unwrap_or_else(resolve_default_adb_path)
     }
 
     /// Overrides the per-command timeout applied to blocking `adb` invocations.
@@ -1672,7 +2067,8 @@ impl AdbClient {
         label: &str,
         timeout: Duration,
     ) -> Result<Output, AdbError> {
-        let mut cmd = Command::new(&self.adb_path);
+        let adb_path = self.effective_adb_path();
+        let mut cmd = Command::new(&adb_path);
         if let Some(serial) = &self.serial {
             cmd.arg("-s").arg(serial);
         }
@@ -1718,7 +2114,8 @@ impl AdbClient {
     /// Returns [`AdbError::NotFound`] if `adb` is missing, [`AdbError::TimedOut`] if the
     /// command exceeds its timeout, or [`AdbError::CommandFailed`] if `adb devices -l` fails.
     pub fn list_devices(&self) -> Result<Vec<AdbDevice>, AdbError> {
-        let mut cmd = Command::new(&self.adb_path);
+        let adb_path = self.effective_adb_path();
+        let mut cmd = Command::new(&adb_path);
         cmd.args(["devices", "-l"]);
         let output = run_command_with_timeout(&mut cmd, "devices -l", self.timeout)?;
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -1749,8 +2146,49 @@ impl AdbClient {
         parse_android_form_factor_probe(&stdout)
     }
 
-    /// Lists devices reported by `adb devices -l` and classifies each authorized device's
-    /// [`FormFactor`] and [`DeviceOs`] via one fast bounded shell probe per device.
+    /// Reads the physical Android hardware serial (`ro.serialno`) for this device
+    /// via a bounded `adb shell getprop ro.serialno` call.
+    #[must_use]
+    pub fn probe_hardware_serial(&self) -> Option<String> {
+        let probe_timeout = self.timeout.min(HARDWARE_SERIAL_PROBE_TIMEOUT);
+        let output = self
+            .run_raw_with_timeout(
+                &["shell", "getprop", "ro.serialno"],
+                "shell getprop ro.serialno",
+                probe_timeout,
+            )
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let serial = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if serial.is_empty() || serial.eq_ignore_ascii_case("unknown") {
+            return None;
+        }
+        Some(serial)
+    }
+
+    /// Deduplicates authorized wireless ADB `<ip>:<port>` and mDNS TLS
+    /// (`adb-..._adb-tls-connect._tcp`) entries that refer to the same physical device.
+    ///
+    /// Makes zero `adb` calls unless `devices` contains both an authorized `<ip>:<port>`
+    /// entry and a metadata-compatible authorized mDNS TLS entry.
+    #[must_use]
+    pub fn deduplicate_wireless_devices(&self, devices: Vec<AdbDevice>) -> Vec<AdbDevice> {
+        let mut resolved_adb_path: Option<String> = None;
+        deduplicate_wireless_adb_devices(devices, |serial| {
+            let adb_path = resolved_adb_path.get_or_insert_with(|| self.effective_adb_path());
+            Self::new(serial)
+                .with_adb_path(adb_path.clone())
+                .with_timeout(self.timeout)
+                .probe_hardware_serial()
+        })
+    }
+
+    /// Lists devices reported by `adb devices -l`, deduplicates overlapping wireless
+    /// `<ip>:<port>` and mDNS TLS entries for the same physical device, and classifies each
+    /// authorized device's [`FormFactor`] and [`DeviceOs`] via one fast bounded shell probe
+    /// per device.
     ///
     /// Intended for device discovery (`phone devices`, `phone doctor`), never for hot
     /// tap/action paths.
@@ -1760,13 +2198,15 @@ impl AdbClient {
     /// Returns [`AdbError::NotFound`], [`AdbError::TimedOut`], or [`AdbError::CommandFailed`]
     /// if `adb devices -l` fails.
     pub fn list_devices_detailed(&self) -> Result<Vec<AdbDevice>, AdbError> {
-        let mut devices = self.list_devices()?;
+        let adb_path = self.effective_adb_path();
+        let resolved = self.clone().with_adb_path(adb_path.clone());
+        let mut devices = resolved.deduplicate_wireless_devices(resolved.list_devices()?);
         for dev in &mut devices {
             if !dev.state.is_authorized() {
                 continue;
             }
             let client = Self::new(dev.serial.clone())
-                .with_adb_path(self.adb_path.clone())
+                .with_adb_path(adb_path.clone())
                 .with_timeout(self.timeout);
             if let Some((form_factor, device_os)) = client.probe_form_factor() {
                 dev.form_factor = Some(form_factor);
@@ -1880,6 +2320,22 @@ impl AdbClient {
             .ok()
             .and_then(|out| parse_current_display_size(&String::from_utf8_lossy(&out.stdout)));
         current.map_or_else(|| self.wm_size(), Ok)
+    }
+
+    /// Reads where the on-screen keyboard is, or `None` when it is closed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the shell command cannot run.
+    pub fn soft_keyboard_frame(&self) -> Result<Option<Frame>, AdbError> {
+        let out = self.run_raw_with_timeout(
+            &["shell", ANDROID_SOFT_KEYBOARD_COMMAND],
+            "shell dumpsys window displays",
+            self.timeout.min(DISPLAY_SIZE_TIMEOUT),
+        )?;
+        Ok(parse_soft_keyboard_frame(&String::from_utf8_lossy(
+            &out.stdout,
+        )))
     }
 
     /// Dumps the raw Android accessibility hierarchy XML via `uiautomator dump`.
@@ -2150,7 +2606,9 @@ impl AdbClient {
     /// (API 33+) or when the SDK level is unavailable. On Android 12/12L (API 31-32)
     /// and older, `input keycombination` dispatches keys with `metaState=0` and would
     /// type a literal `a`, so this skips `keycombination` and falls through directly
-    /// to `KEYCODE_MOVE_END` plus 200 `KEYCODE_DEL` events.
+    /// to `KEYCODE_MOVE_END` plus one `KEYCODE_DEL` per character in the focused
+    /// `EditText`, because surplus deletes can move into a previous field (Material
+    /// time picker). Sends 200 deletes when that length cannot be read.
     ///
     /// # Errors
     ///
@@ -2164,13 +2622,35 @@ impl AdbClient {
         if !skip_keycombination && matches!(self.ctrl_combination(KEYCODE_A), Ok(true)) {
             return self.keyevent(KEYCODE_DEL);
         }
+        let del_count = self
+            .focused_text_len()
+            .unwrap_or(CLEAR_FALLBACK_DEL_COUNT)
+            .min(CLEAR_FALLBACK_DEL_COUNT);
+        if del_count == 0 {
+            return Ok(());
+        }
         self.keyevent(KEYCODE_MOVE_END)?;
-        let mut del_args = Vec::with_capacity(2 + CLEAR_FALLBACK_DEL_COUNT);
+        let mut del_args = Vec::with_capacity(2 + del_count);
         del_args.push("input");
         del_args.push("keyevent");
-        del_args.extend(std::iter::repeat_n("67", CLEAR_FALLBACK_DEL_COUNT));
+        del_args.extend(std::iter::repeat_n("67", del_count));
         self.run_shell_checked(&del_args, "shell input keyevent")?;
         Ok(())
+    }
+
+    /// Character count of the focused single-line `EditText`, or `None` when it cannot be
+    /// trusted (no such node, password, multi-line text, or a failed UI dump).
+    fn focused_text_len(&self) -> Option<usize> {
+        let xml = self.dump_ui_xml().ok()?;
+        let node = parse_uiautomator_hierarchy(&xml, None)
+            .nodes
+            .into_iter()
+            .find(|n| n.flags.focused && n.class_name == "android.widget.EditText")?;
+        if node.flags.password == Some(true) {
+            return None;
+        }
+        let text = node.text.unwrap_or_default();
+        (!text.contains('\n')).then(|| text.chars().count())
     }
 
     fn type_ascii_chunks(&self, line: &str) -> Result<(), AdbError> {
@@ -2658,7 +3138,8 @@ impl AdbClient {
     /// Performs a centered directional swipe scaled by `amount` of the display dimension.
     ///
     /// Reads display dimensions from [`Self::wm_size`], clamps `amount` to `0.1..=0.9`
-    /// (default `0.55`), and computes centered start and end points along the swipe axis:
+    /// (default `0.55`), and computes centered start and end points clamped to `[0.15, 0.85]`
+    /// along the swipe axis so gestures stay clear of status-bar, navigation-bar, and edge insets:
     /// - [`SwipeDirection::Up`] drags from a lower `y` to an upper `y` (scrolls content down).
     /// - [`SwipeDirection::Down`] drags from an upper `y` to a lower `y` (scrolls content up).
     /// - [`SwipeDirection::Left`] drags from a right `x` to a left `x`.
@@ -2693,7 +3174,8 @@ impl AdbClient {
     /// command exceeds its timeout, [`AdbError::CommandFailed`] if `adb version` exits
     /// non-zero, or [`AdbError::Parse`] if output is empty.
     pub fn adb_version(&self) -> Result<String, AdbError> {
-        let mut cmd = Command::new(&self.adb_path);
+        let adb_path = self.effective_adb_path();
+        let mut cmd = Command::new(&adb_path);
         cmd.arg("version");
         let output = run_command_with_timeout(&mut cmd, "version", self.timeout)?;
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -2721,7 +3203,7 @@ impl AdbClient {
     #[must_use]
     pub fn probe_device(&self, dev: &AdbDevice) -> AndroidDeviceProbe {
         let device_client = Self::new(dev.serial.clone())
-            .with_adb_path(self.adb_path.clone())
+            .with_adb_path(self.effective_adb_path())
             .with_timeout(self.timeout);
 
         let (form_factor, device_os) = match (dev.form_factor, dev.device_os) {
@@ -2805,13 +3287,14 @@ impl AdbClient {
     /// authorized, and `capture_ui` succeeds.
     #[must_use]
     pub fn doctor_android(&self, target_serial: Option<&str>) -> AndroidDoctorReport {
-        let adb_version = match self.adb_version() {
+        let client = self.clone().with_adb_path(self.effective_adb_path());
+        let adb_version = match client.adb_version() {
             Ok(version) => Some(version),
             Err(AdbError::NotFound) => return missing_adb_doctor_report(),
             Err(_) => None,
         };
 
-        let devices = match self.list_devices() {
+        let devices = match client.list_devices() {
             Ok(devices) => devices,
             Err(AdbError::NotFound) => return missing_adb_doctor_report(),
             Err(err) => {
@@ -2887,7 +3370,7 @@ impl AdbClient {
 
         let (ok, device_probe, summary, fix) = match selected {
             Ok(dev) => {
-                let probe = self.probe_device(dev);
+                let probe = client.probe_device(dev);
                 let (ok, summary, fix) = format_probe_outcome(&probe);
                 (ok, Some(probe), summary, fix)
             }
@@ -2994,12 +3477,22 @@ fn swipe_direction_points(
     let h = f64::from(screen.height);
     let cx = round_coord(w / 2.0, screen.width);
     let cy = round_coord(h / 2.0, screen.height);
-    let start_offset = 0.5 - frac / 2.0;
-    let end_offset = 0.5 + frac / 2.0;
-    let high_y = round_coord(h * start_offset, screen.height);
-    let low_y = round_coord(h * end_offset, screen.height);
-    let left_x = round_coord(w * start_offset, screen.width);
-    let right_x = round_coord(w * end_offset, screen.width);
+    let start_y_offset =
+        (0.5 - frac / 2.0).clamp(SWIPE_SAFE_VERTICAL_INSET, 1.0 - SWIPE_SAFE_VERTICAL_INSET);
+    let end_y_offset =
+        (0.5 + frac / 2.0).clamp(SWIPE_SAFE_VERTICAL_INSET, 1.0 - SWIPE_SAFE_VERTICAL_INSET);
+    let start_x_offset = (0.5 - frac / 2.0).clamp(
+        SWIPE_SAFE_HORIZONTAL_INSET,
+        1.0 - SWIPE_SAFE_HORIZONTAL_INSET,
+    );
+    let end_x_offset = (0.5 + frac / 2.0).clamp(
+        SWIPE_SAFE_HORIZONTAL_INSET,
+        1.0 - SWIPE_SAFE_HORIZONTAL_INSET,
+    );
+    let high_y = round_coord(h * start_y_offset, screen.height);
+    let low_y = round_coord(h * end_y_offset, screen.height);
+    let left_x = round_coord(w * start_x_offset, screen.width);
+    let right_x = round_coord(w * end_x_offset, screen.width);
 
     Ok(match direction {
         SwipeDirection::Up => (cx, low_y, cx, high_y),
@@ -3169,6 +3662,35 @@ esac"#,
             client.current_display_size().expect("size"),
             ScreenSize::new(720, 1600)
         );
+    }
+
+    #[test]
+    fn parses_the_visible_keyboard_on_the_default_display() {
+        let open = "  Display: mDisplayId=0 (organized)
+        InsetsSource id=3 type=ime frame=[0,1392][1080,2400] visibleFrame=[0,1392][1080,2400] visible=true flags= sideHint=BOTTOM boundingRects=null
+        mSource=InsetsSource id=3 type=ime frame=[0,1392][1080,2400] visibleFrame=[0,1392][1080,2400] visible=true flags= sideHint=BOTTOM boundingRects=null
+";
+        let closed = "  Display: mDisplayId=0 (organized)
+        InsetsSource id=3 type=ime frame=[0,0][0,0] visibleFrame=[0,1392][1080,2400] visible=false flags= sideHint=NONE boundingRects=null
+";
+        assert_eq!(parse_soft_keyboard_frame(open), Some([0, 1392, 1080, 1008]));
+        assert_eq!(parse_soft_keyboard_frame(closed), None);
+        assert_eq!(parse_soft_keyboard_frame(""), None);
+
+        let older_name = "InsetsSource type=ITYPE_IME frame=[0,900][720,1600] visible=true";
+        assert_eq!(
+            parse_soft_keyboard_frame(older_name),
+            Some([0, 900, 720, 700])
+        );
+        for ignored in [
+            "InsetsSource id=3 type=ime frame=[0,1392][1080,2400] visible=false",
+            "InsetsSource id=3 type=ime frame=[0,0][0,0] visible=true",
+            "InsetsSource id=3 type=ime frame=[0,x][1080,2400] visible=true",
+            "InsetsSource id=1 type=navigationBars frame=[0,2265][1080,2400] visible=true",
+            "Display: mDisplayId=2\nInsetsSource id=3 type=ime frame=[0,400][800,600] visible=true",
+        ] {
+            assert_eq!(parse_soft_keyboard_frame(ignored), None, "{ignored}");
+        }
     }
 
     #[test]
@@ -3639,11 +4161,12 @@ exit 0"#,
 
         let calls = std::fs::read_to_string(&log).expect("read log");
         let lines: Vec<&str> = calls.lines().collect();
-        assert_eq!(lines.len(), 4);
         assert!(lines[0].ends_with("shell getprop ro.build.version.sdk"));
         assert!(lines[1].ends_with("shell input keycombination 113 29"));
-        assert!(lines[2].ends_with("shell input keyevent 123"));
-        let del_count = lines[3]
+        assert!(calls.contains("shell input keyevent 123"), "{calls}");
+        let del_count = lines
+            .last()
+            .unwrap_or(&"")
             .split_whitespace()
             .filter(|tok| *tok == "67")
             .count();
@@ -3847,6 +4370,35 @@ exit 0"#,
 
     #[cfg(unix)]
     #[test]
+    fn clear_focused_deletes_only_the_focused_field_length_on_android_12() {
+        for (text, expected) in [("00", 2), ("", 0)] {
+            let tmp = tempfile::tempdir().expect("tempdir");
+            let log = tmp.path().join("calls.log");
+            let stub = write_stub_adb(
+                tmp.path(),
+                &format!(
+                    r#"printf '%s\n' "$*" >> "{}"
+if [ "$4" = "getprop" ]; then
+  printf '31\n'
+fi
+if [ "$4" = "uiautomator" ]; then
+  printf '%s' '<hierarchy rotation="0"><node class="android.widget.EditText" text="{text}" focused="true" enabled="true" bounds="[0,0][100,100]" /></hierarchy>'
+fi
+exit 0"#,
+                    log.display()
+                ),
+            );
+            let client = AdbClient::new("emulator-5554").with_adb_path(stub.display().to_string());
+            client.clear_focused().expect("clear focused");
+
+            let calls = std::fs::read_to_string(&log).expect("read log");
+            let dels = calls.split_whitespace().filter(|tok| *tok == "67").count();
+            assert_eq!(dels, expected, "{calls}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn screenshot_uses_exec_out_and_falls_back_with_cleanup() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let log = tmp.path().join("direct.log");
@@ -4020,9 +4572,48 @@ exit 0"#,
             .collect();
         assert_eq!(swipes.len(), 4, "{calls}");
         assert!(swipes[0].ends_with("shell input swipe 540 1860 540 540 300"));
-        assert!(swipes[1].ends_with("shell input swipe 540 120 540 2280 450"));
+        assert!(swipes[1].ends_with("shell input swipe 540 360 540 2040 450"));
         assert!(swipes[2].ends_with("shell input swipe 594 1200 486 1200 300"));
         assert!(swipes[3].ends_with("shell input swipe 243 1200 837 1200 300"));
+    }
+
+    #[test]
+    fn swipe_direction_points_clamps_away_from_system_gesture_insets() {
+        let pixel9 = ScreenSize::new(1080, 2424);
+        assert_eq!(
+            swipe_direction_points(pixel9, SwipeDirection::Down, Some(0.9)).expect("down 0.9"),
+            (540, 364, 540, 2060)
+        );
+        assert_eq!(
+            swipe_direction_points(pixel9, SwipeDirection::Up, Some(0.9)).expect("up 0.9"),
+            (540, 2060, 540, 364)
+        );
+        assert_eq!(
+            swipe_direction_points(pixel9, SwipeDirection::Right, Some(0.9)).expect("right 0.9"),
+            (162, 1212, 918, 1212)
+        );
+        assert_eq!(
+            swipe_direction_points(pixel9, SwipeDirection::Left, Some(0.9)).expect("left 0.9"),
+            (918, 1212, 162, 1212)
+        );
+
+        let landscape = ScreenSize::new(2424, 1080);
+        assert_eq!(
+            swipe_direction_points(landscape, SwipeDirection::Down, Some(0.9))
+                .expect("landscape down 0.9"),
+            (1212, 162, 1212, 918)
+        );
+        assert_eq!(
+            swipe_direction_points(landscape, SwipeDirection::Right, Some(0.9))
+                .expect("landscape right 0.9"),
+            (364, 540, 2060, 540)
+        );
+
+        let screen = ScreenSize::new(1000, 2000);
+        assert_eq!(
+            swipe_direction_points(screen, SwipeDirection::Up, Some(0.5)).expect("up 0.5"),
+            (500, 1500, 500, 500)
+        );
     }
 
     #[cfg(unix)]
@@ -4386,6 +4977,80 @@ exit 0"#,
                 "ch=nosdcard\nmf=Google\nmd=Pixel 9\nfeature:android.hardware.touchscreen\n"
             ),
             Some((FormFactor::Phone, DeviceOs::Android))
+        );
+    }
+
+    #[test]
+    fn classifies_emulator_foldable_phone_and_tablet_form_factors() {
+        assert_eq!(
+            classify_android_form_factor(
+                "emulator",
+                "Google",
+                "sdk_gphone64_arm64",
+                &["feature:android.hardware.sensor.hinge_angle"]
+            ),
+            (FormFactor::Phone, DeviceOs::Android)
+        );
+        assert_eq!(
+            classify_android_form_factor(
+                "emulator,tablet",
+                "Google",
+                "sdk_gphone64_arm64",
+                &["feature:android.hardware.sensor.hinge_angle"]
+            ),
+            (FormFactor::Tablet, DeviceOs::Android)
+        );
+        assert_eq!(
+            classify_android_form_factor(
+                "emulator,foldable",
+                "Google",
+                "sdk_gphone64_arm64",
+                &["feature:android.hardware.sensor.hinge_angle"]
+            ),
+            (FormFactor::Foldable, DeviceOs::Android)
+        );
+
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=emulator\nmf=Google\nmd=sdk_gphone64_arm64\nqemu=1,1\nSupported states: [\n  DeviceState{identifier=0, name='DEFAULT'}\n]\nfeature:android.hardware.sensor.hinge_angle\n"
+            ),
+            Some((FormFactor::Phone, DeviceOs::Android))
+        );
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=default\nmf=Google\nmd=sdk_gphone64_x86_64\nqemu=1,\nSupported states: [\n  DeviceState{identifier=0, name='DEFAULT'}\n]\nfeature:android.hardware.sensor.hinge_angle\n"
+            ),
+            Some((FormFactor::Phone, DeviceOs::Android))
+        );
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=tablet,nosdcard\nmf=Google\nmd=sdk_gphone64_arm64\nqemu=,1\nSupported states: [\n  DeviceState{identifier=0, name='DEFAULT'}\n]\nfeature:android.hardware.sensor.hinge_angle\n"
+            ),
+            Some((FormFactor::Tablet, DeviceOs::Android))
+        );
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=emulator\nmf=Google\nmd=sdk_gphone64_arm64\nqemu=1,1\nSupported states: [\n  DeviceState{identifier=0, name='CLOSED'},\n  DeviceState{identifier=1, name='HALF_OPENED'},\n  DeviceState{identifier=2, name='OPENED'}\n]\nfeature:android.hardware.sensor.hinge_angle\n"
+            ),
+            Some((FormFactor::Foldable, DeviceOs::Android))
+        );
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=emulator,foldable\nmf=Google\nmd=sdk_gphone64_arm64\nqemu=1,1\nfeature:android.hardware.touchscreen\n"
+            ),
+            Some((FormFactor::Foldable, DeviceOs::Android))
+        );
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=default\nmf=Samsung\nmd=SM-F956U\nqemu=0,0\nfeature:android.hardware.sensor.hinge_angle\n"
+            ),
+            Some((FormFactor::Foldable, DeviceOs::Android))
+        );
+        assert_eq!(
+            parse_android_form_factor_probe(
+                "ch=default\nmf=Samsung\nmd=SM-F956U\nfeature:android.hardware.sensor.hinge_angle\n"
+            ),
+            Some((FormFactor::Foldable, DeviceOs::Android))
         );
     }
 
@@ -5214,5 +5879,323 @@ exit 0"#,
             ]
         );
         assert!(!logged.contains("media_session"), "{logged}");
+    }
+
+    #[test]
+    fn mdns_tls_serial_matching_handles_legacy_random_suffix_trailing_dot_and_mismatches() {
+        assert!(mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A._adb-tls-connect._tcp",
+            "R52W123456A"
+        ));
+        assert!(mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A._adb-tls-connect._tcp.",
+            "R52W123456A"
+        ));
+        assert!(mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A-aB3dEf._adb-tls-connect._tcp",
+            "R52W123456A"
+        ));
+        assert!(mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A-aB3dEf._adb-tls-connect._tcp.",
+            "R52W123456A"
+        ));
+        assert!(mdns_tls_serial_matches_hardware_serial(
+            "adb-r52w123456a-ab3def._adb-tls-connect._tcp",
+            "R52W123456A"
+        ));
+        assert!(mdns_tls_serial_matches_hardware_serial(
+            "adb-0123-4567-k9x2Lm._adb-tls-connect._tcp",
+            "0123-4567"
+        ));
+
+        assert!(!mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W999999B._adb-tls-connect._tcp",
+            "R52W123456A"
+        ));
+        assert!(!mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A0._adb-tls-connect._tcp",
+            "R52W123456A"
+        ));
+        assert!(!mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A-._adb-tls-connect._tcp",
+            "R52W123456A"
+        ));
+        assert!(!mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A-foo-bar._adb-tls-connect._tcp",
+            "R52W123456A"
+        ));
+        assert!(!mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A._adb-tls-connect._tcp",
+            ""
+        ));
+        assert!(!mdns_tls_serial_matches_hardware_serial(
+            "adb-R52W123456A._adb-tls-connect._tcp",
+            "unknown"
+        ));
+        assert!(!mdns_tls_serial_matches_hardware_serial(
+            "192.168.1.50:41235",
+            "R52W123456A"
+        ));
+    }
+
+    #[test]
+    fn deduplicate_wireless_adb_devices_collapses_same_serial_and_keeps_distinct_same_model() {
+        let same_legacy = parse_adb_devices(
+            "\
+List of devices attached
+192.168.1.50:41235                     device product:gta9p model:SM_X115 device:gta9p transport_id:1
+adb-R52W123456A._adb-tls-connect._tcp  device product:gta9p model:SM_X115 device:gta9p transport_id:2
+",
+        );
+        let mut probed = Vec::new();
+        let deduped = deduplicate_wireless_adb_devices(same_legacy, |serial| {
+            probed.push(serial.to_string());
+            Some("R52W123456A".to_string())
+        });
+        assert_eq!(probed, vec!["192.168.1.50:41235"]);
+        assert_eq!(deduped.len(), 1);
+        assert_eq!(deduped[0].serial, "192.168.1.50:41235");
+
+        let mdns_first_with_rand = parse_adb_devices(
+            "\
+List of devices attached
+adb-R52W123456A-aB3dEf._adb-tls-connect._tcp.  device product:gta9p model:SM_X115 device:gta9p transport_id:1
+192.168.1.50:41235                             device transport_id:2
+",
+        );
+        let mut probed_rand = Vec::new();
+        let deduped_rand = deduplicate_wireless_adb_devices(mdns_first_with_rand, |serial| {
+            probed_rand.push(serial.to_string());
+            Some("R52W123456A".to_string())
+        });
+        assert_eq!(probed_rand, vec!["192.168.1.50:41235"]);
+        assert_eq!(deduped_rand.len(), 1);
+        assert_eq!(deduped_rand[0].serial, "192.168.1.50:41235");
+        assert_eq!(deduped_rand[0].model.as_deref(), Some("SM_X115"));
+        assert_eq!(deduped_rand[0].product.as_deref(), Some("gta9p"));
+        assert_eq!(deduped_rand[0].device.as_deref(), Some("gta9p"));
+
+        let distinct_same_model = parse_adb_devices(
+            "\
+List of devices attached
+192.168.1.50:41235                             device product:gta9p model:SM_X115 device:gta9p transport_id:1
+adb-R52W999999B-xY7zQr._adb-tls-connect._tcp   device product:gta9p model:SM_X115 device:gta9p transport_id:2
+",
+        );
+        let distinct_out = deduplicate_wireless_adb_devices(distinct_same_model, |_| {
+            Some("R52W123456A".to_string())
+        });
+        assert_eq!(distinct_out.len(), 2);
+        assert_eq!(distinct_out[0].serial, "192.168.1.50:41235");
+        assert_eq!(
+            distinct_out[1].serial,
+            "adb-R52W999999B-xY7zQr._adb-tls-connect._tcp"
+        );
+
+        let common_cases = [
+            "R52W123456A device model:SM_X115 transport_id:1\nR52W999999B device model:SM_X115 transport_id:2\n",
+            "192.168.1.50:41235 device model:SM_X115 transport_id:1\n192.168.1.51:41235 device model:SM_X115 transport_id:2\n",
+            "adb-R52W123._adb-tls-connect._tcp device model:SM_X115 transport_id:1\nadb-R52W999._adb-tls-connect._tcp device model:SM_X115 transport_id:2\n",
+            "192.168.1.50:41235 device model:Pixel_9 transport_id:1\nadb-R52W123._adb-tls-connect._tcp device model:SM_X115 transport_id:2\n",
+        ];
+        for raw in common_cases {
+            let parsed = parse_adb_devices(raw);
+            let mut probe_calls = 0usize;
+            let result = deduplicate_wireless_adb_devices(parsed, |_| {
+                probe_calls += 1;
+                Some("R52W123".to_string())
+            });
+            assert_eq!(probe_calls, 0, "unexpected probe for:\n{raw}");
+            assert_eq!(result.len(), 2);
+        }
+
+        let probe_failed = parse_adb_devices(
+            "192.168.1.50:41235 device model:SM_X115\nadb-R52W123456A._adb-tls-connect._tcp device model:SM_X115\n",
+        );
+        let kept_both = deduplicate_wireless_adb_devices(probe_failed, |_| None);
+        assert_eq!(kept_both.len(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn list_devices_detailed_deduplicates_wireless_ip_and_mdns_for_same_serial() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let log = tmp.path().join("dedup-calls.log");
+        let stub = write_stub_adb(
+            tmp.path(),
+            &format!(
+                r#"printf '%s\n' "$*" >> "{}"
+if [ "$1" = "devices" ]; then
+  printf 'List of devices attached\n192.168.1.50:41235\tdevice product:gta9p model:SM_X115 device:gta9p transport_id:1\nadb-R52W123456A-aB3dEf._adb-tls-connect._tcp\tdevice product:gta9p model:SM_X115 device:gta9p transport_id:2\n'
+  exit 0
+fi
+if [ "$1" = "-s" ] && [ "$2" = "192.168.1.50:41235" ] && [ "$3" = "shell" ] && [ "$4" = "getprop" ] && [ "$5" = "ro.serialno" ]; then
+  printf 'R52W123456A\n'
+  exit 0
+fi
+if [ "$1" = "-s" ] && [ "$2" = "192.168.1.50:41235" ] && [ "$3" = "shell" ]; then
+  printf 'ch=tablet\nmf=samsung\nmd=SM-X115\n'
+  exit 0
+fi
+exit 1"#,
+                log.display()
+            ),
+        );
+
+        let client = AdbClient::global().with_adb_path(stub.display().to_string());
+
+        let raw = client.list_devices().expect("raw list");
+        assert_eq!(raw.len(), 2);
+        let raw_calls = std::fs::read_to_string(&log).expect("read raw log");
+        assert_eq!(raw_calls.lines().count(), 1);
+        std::fs::write(&log, "").expect("clear log");
+
+        let detailed = client.list_devices_detailed().expect("detailed list");
+        assert_eq!(detailed.len(), 1);
+        assert_eq!(detailed[0].serial, "192.168.1.50:41235");
+        assert_eq!(detailed[0].form_factor, Some(FormFactor::Tablet));
+        assert_eq!(detailed[0].device_os, Some(DeviceOs::Android));
+
+        let detailed_calls = std::fs::read_to_string(&log).expect("read detailed log");
+        let lines: Vec<&str> = detailed_calls.lines().collect();
+        assert_eq!(
+            lines.len(),
+            3,
+            "expected 1 devices -l + 1 ro.serialno + 1 form-factor probe: {lines:?}"
+        );
+        assert!(!lines
+            .iter()
+            .any(|l| l.contains("adb-R52W123456A-aB3dEf._adb-tls-connect._tcp")));
+    }
+
+    #[test]
+    fn parses_wsl2_adb_exe_crlf_and_bom_output() {
+        let crlf_devices = concat!(
+            "\u{feff}* daemon not running; starting now at tcp:5037\r\n",
+            "* daemon started successfully\r\n",
+            "List of devices attached\r\n",
+            "emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:1\r\n",
+            "\r\n",
+        );
+        let devices = parse_adb_devices(crlf_devices);
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].serial, "emulator-5554");
+        assert_eq!(devices[0].state, AdbDeviceState::Device);
+        assert_eq!(devices[0].connection, AdbConnection::Emulator);
+        assert_eq!(devices[0].model.as_deref(), Some("sdk_gphone64_x86_64"));
+        assert_eq!(devices[0].transport_id.as_deref(), Some("1"));
+
+        let bom_header_only = "\u{feff}List of devices attached\r\n\r\n";
+        assert!(parse_adb_devices(bom_header_only).is_empty());
+
+        let probe_crlf = "ch=emulator\r\nmf=Google\r\nmd=sdk_gphone64_x86_64\r\nfeature:android.hardware.faketouch\r\n";
+        assert_eq!(
+            parse_android_form_factor_probe(probe_crlf),
+            Some((FormFactor::Phone, DeviceOs::Android))
+        );
+        assert_eq!(parse_android_sdk_level("35\r\n"), Some(35));
+        assert_eq!(
+            parse_wm_size("Physical size: 1080x2400\r\n"),
+            Some(ScreenSize::new(1080, 2400))
+        );
+        assert!(parse_pm_path_installed(
+            "package:/data/app/com.resy.android/base.apk\r\n"
+        ));
+        assert_eq!(
+            parse_resolved_launcher_activity(
+                "priority=0 preferredOrder=0\r\ncom.resy.android/.MainActivity\r\n",
+                "com.resy.android"
+            )
+            .as_deref(),
+            Some(".MainActivity")
+        );
+    }
+
+    #[cfg(unix)]
+    fn write_named_stub(
+        dir: &std::path::Path,
+        file_name: &str,
+        script_body: &str,
+    ) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::create_dir_all(dir).expect("create stub dir");
+        let path = dir.join(file_name);
+        let full = format!("#!/bin/sh\n{script_body}\n");
+        let _guard = STUB_ADB_EXEC_LOCK
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        std::fs::write(&path, full).expect("write named stub");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod named stub");
+        path
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolves_adb_exe_from_wsl2_path_and_windows_user_sdk() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let mnt_root = tmp.path().join("mnt");
+        let empty_bin = tmp.path().join("empty-bin");
+        std::fs::create_dir_all(&empty_bin).expect("empty bin");
+
+        assert!(find_adb_executable_with_roots(Some(empty_bin.as_os_str()), &mnt_root).is_none());
+
+        let win_apps = mnt_root
+            .join("c")
+            .join("Users")
+            .join("alice")
+            .join("AppData")
+            .join("Local")
+            .join("Microsoft")
+            .join("WindowsApps");
+        std::fs::create_dir_all(&win_apps).expect("win apps");
+        let win_sdk_pt = mnt_root
+            .join("c")
+            .join("Users")
+            .join("alice")
+            .join("AppData")
+            .join("Local")
+            .join("Android")
+            .join("Sdk")
+            .join("platform-tools");
+        let win_sdk_adb = write_named_stub(
+            &win_sdk_pt,
+            "adb.exe",
+            r"printf 'List of devices attached\r\nemulator-5554\tdevice model:sdk_gphone64_x86_64 transport_id:1\r\n\r\n'",
+        );
+        let wsl_path = std::env::join_paths([&empty_bin, &win_apps]).expect("join paths");
+        let (resolved_wsl_sdk, is_primary) =
+            find_adb_executable_with_roots(Some(wsl_path.as_os_str()), &mnt_root)
+                .expect("find wsl sdk adb.exe");
+        assert!(!is_primary);
+        assert_eq!(resolved_wsl_sdk, win_sdk_adb);
+
+        let devs = AdbClient::global()
+            .with_adb_path(resolved_wsl_sdk.display().to_string())
+            .list_devices()
+            .expect("list devices via CRLF adb.exe stub");
+        assert_eq!(devs.len(), 1);
+        assert_eq!(devs[0].serial, "emulator-5554");
+        assert_eq!(devs[0].state, AdbDeviceState::Device);
+
+        let path_exe_dir = tmp.path().join("path-exe");
+        let path_adb_exe = write_named_stub(&path_exe_dir, "adb.exe", "exit 0");
+        let path_with_exe =
+            std::env::join_paths([&path_exe_dir, &win_apps]).expect("join exe paths");
+        let (resolved_exe, is_primary_exe) =
+            find_adb_executable_with_roots(Some(path_with_exe.as_os_str()), &mnt_root)
+                .expect("find path adb.exe");
+        assert!(!is_primary_exe);
+        assert_eq!(resolved_exe, path_adb_exe);
+
+        let native_dir = tmp.path().join("native-bin");
+        let native_adb = write_named_stub(&native_dir, "adb", "exit 0");
+        let path_with_native =
+            std::env::join_paths([&native_dir, &path_exe_dir, &win_apps]).expect("join native");
+        let (resolved_native, is_primary_native) =
+            find_adb_executable_with_roots(Some(path_with_native.as_os_str()), &mnt_root)
+                .expect("find native adb");
+        assert!(is_primary_native);
+        assert_eq!(resolved_native, native_adb);
     }
 }

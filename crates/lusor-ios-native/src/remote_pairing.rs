@@ -48,8 +48,8 @@ use crate::pairing::{
 };
 use crate::{
     DeviceConnection, Error, NetOpener, NetTunnel, Result, STEP_TIMEOUT, WEBINSPECTOR_RSD_SERVICES,
-    bounded, ddi, ios_major, list_raw_devices, lockdown_info, pick_usb_device, provider, rsd,
-    same_udid,
+    bounded, boxed_net_adapter, ddi, ios_major, list_raw_devices, lockdown_info, pick_usb_device,
+    provider, rsd, same_udid,
 };
 
 /// Default TCP port served by Apple's `remotepairingdeviced` on iOS 27+.
@@ -1920,6 +1920,14 @@ pub async fn doctor_remote(
     udid: Option<&str>,
     store: &RemotePairingStore,
 ) -> RemoteDoctorReport {
+    Box::pin(doctor_remote_inner(endpoint, udid, store)).await
+}
+
+async fn doctor_remote_inner(
+    endpoint: &RemoteIosHost,
+    udid: Option<&str>,
+    store: &RemotePairingStore,
+) -> RemoteDoctorReport {
     let record = match store.resolve_for_endpoint(endpoint, udid) {
         Ok(rec) => rec,
         Err(err) => {
@@ -1957,7 +1965,7 @@ pub async fn doctor_remote(
         }
     };
 
-    let probe_res = bounded("doctor remote", REMOTE_DOCTOR_TIMEOUT, async move {
+    let probe_fut = Box::pin(async move {
         let net = opener().await?;
         let NetTunnel {
             stream,
@@ -1966,7 +1974,7 @@ pub async fn doctor_remote(
             rsd_port,
             keepalive: _keepalive,
         } = net;
-        let adapter = idevice::tcp::adapter::Adapter::new(Box::new(stream), client_ip, server_ip);
+        let adapter = boxed_net_adapter(stream, client_ip, server_ip);
         let mut conn = rsd(adapter, rsd_port).await?;
         if let Some(got) = conn
             .1
@@ -2006,7 +2014,8 @@ pub async fn doctor_remote(
             .any(|svc| conn.1.services.contains_key(*svc));
 
         let mut issues = Vec::new();
-        let (udid_out, device_name, model, ios_version, ios_supported, developer_mode) = match info {
+        let (udid_out, device_name, model, ios_version, ios_supported, developer_mode) = match info
+        {
             Ok(phone) => {
                 let supported = ios_major(&phone.ios_version) >= 27;
                 if !supported {
@@ -2064,8 +2073,8 @@ pub async fn doctor_remote(
             webinspector_ready: Some(webinspector_ready),
             issues,
         })
-    })
-    .await;
+    });
+    let probe_res = bounded("doctor remote", REMOTE_DOCTOR_TIMEOUT, probe_fut).await;
 
     match probe_res {
         Ok(device) => {

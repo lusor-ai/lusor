@@ -14,6 +14,11 @@ bundle_id: com.amazon.Amazon
 - 실행 호출: `open_app({ app: "com.amazon.mShop.android.shopping", activity: ".HomeActivity" })` (LAUNCHER 인텐트를 쓰려면 `activity`를 생략합니다.)
 - 콜드 스타트에는 3~5초가 걸리므로 조작 전에 기다립니다.
 - 왼쪽 하단의 Home 탭을 누르면 홈으로 돌아가고 페이지가 맨 위로 새로고침됩니다.
+- Windows에서는 인자 없이 `phone doctor`를 실행하면 스택 오버플로로 크래시할 수 있습니다(phone-cli 이슈 51). `phone doctor android`는 정상 동작합니다.
+
+## Android 상세 참고
+- Android에서 배송 위치, 검색, 필터, 상품 페이지, 장바구니를 단계별로 검증한 절차는 `references/android-search-filters-cart.ko.md`를 참고합니다.
+- 자동으로 회전하는 Home 피드 때문에 생기는 stale ref와 접근성 덤프 실패, 배송 위치에 따라 달라지는 가격 프리셋, Add to cart 뒤에 열릴 수 있는 추가 구성품 시트, 고정 Add to Cart 바를 피하는 안전한 스와이프 위치를 다룹니다.
 
 ## 검색 흐름
 1. 홈 화면 상단의 검색창(resource_id: `com.amazon.mShop.android.shopping:id/chrome_search_hint_view`)을 `tap`으로 탭합니다.
@@ -32,13 +37,16 @@ bundle_id: com.amazon.Amazon
 - 상품을 탭하면 상세 페이지가 1~2초 안에 로드됩니다.
 - **Add to Cart** 버튼은 보통 첫 화면 아래에 있으므로 아래로 스크롤해 찾습니다.
 - Add to Cart 리소스 ID: `com.amazon.mShop.android.shopping:id/add-to-cart-button`
+- 최근 Android 빌드에서는 구매 영역 버튼이 트리에 "Add to cart"로 표시되고 화면 하단 고정 바에는 "Add to Cart"로 표시됩니다. 버튼을 탭하면 "DONE" 버튼이 있는 추가 구성품 시트가 열릴 수 있으므로 "DONE"을 탭한 뒤 장바구니 수량을 확인하고 담겼다고 보고합니다.
 - "Buy Now"는 바로 근처에 있으며 한 단계로 주문을 완료합니다. 사용자가 바로 구매를 요청한 경우에만 사용하고, 그렇지 않으면 장바구니에 담습니다.
 - 상품 제목, 가격, 평점은 페이지 상단 부근에 표시됩니다.
+- 페이지 아래 섹션의 움직이는 캐러셀 때문에 접근성 덤프가 실패할 수 있습니다. 스냅샷이 "could not get idle state"로 실패하면 기다리거나 스크린샷을 사용하고, 값이 스크린샷에서 나온 경우 이를 밝힙니다.
 
 ## 장바구니
-- 장바구니 아이콘은 대부분 화면의 오른쪽 상단에 있습니다.
-- 리소스 ID: `com.amazon.mShop.android.shopping:id/chrome_action_bar_cart_count`
-- 장바구니 페이지에서 품목 목록, 수량, 소계를 확인할 수 있습니다.
+- Android에서는 장바구니가 하단 세 번째 탭이며, 설명에 품목 수가 들어간 "Cart N item Tab 3 of 4"로 표시됩니다. 이전 레이아웃에서는 오른쪽 상단에 리소스 ID `com.amazon.mShop.android.shopping:id/chrome_action_bar_cart_count`인 장바구니 아이콘이 표시됩니다.
+- 스크롤한 상품 페이지에서는 하단 탭 바가 고정 "Add to Cart" 바로 바뀔 수 있으므로 장바구니 위치를 탭하기 전에 스크린샷을 확인합니다.
+- 장바구니 페이지에서 품목 목록, 수량, 소계를 확인할 수 있습니다. 예: "Subtotal (2 items): $39.98".
+- 수량 조절 버튼의 설명에는 상품 전체 제목이 포함됩니다. 삭제는 확인 절차 없이 상품 전체 행을 즉시 제거하므로 요청받았을 때만 삭제합니다.
 
 ## "Customers Say" AI 요약
 - 모든 상품에 AI가 생성한 "Customers say" 리뷰 요약이 있는 것은 아닙니다. 보통 리뷰가 많은 상품(5,000개 이상)에 나타나지만 고정 기준은 없습니다.
@@ -63,6 +71,7 @@ bundle_id: com.amazon.Amazon
 - 슬라이더는 `phone_type`에 "20 to 60" 같은 범위 값을 넣어 설정합니다. 핸들을 손으로 드래그하지 않습니다.
 - 양쪽 가격을 다시 읽어 확인합니다. 슬라이더는 고정 단위로 스냅되므로 경계값이 요청한 정확한 숫자 대신 반올림된 값에 맞출 수 있습니다. 스냅된 경계는 근사 범위로 취급하며, 화면에 표시된 범위를 그대로 보고하고 정확히 일치했다고 주장하지 않습니다.
 - 시트 하단의 "Show N results" 버튼을 탭해 적용합니다. 결과를 읽기 전에 결과 페이지에 가격 필터가 적용됐는지 확인합니다.
+- Android 앱에서 Price & Deals 프리셋 칩은 배송 위치에 따라 달라집니다. 미국 ZIP 코드에서는 칩이 $15 to $20 등 대신 $15 to $25, $25 to $35, $35 & above일 수 있습니다. 탭을 연 뒤 칩을 읽고, 요청한 범위가 없으면 가장 가까운 칩을 사용한 뒤 적용된 범위를 보고합니다. "Show N results" 텍스트가 두 번 일치하면 index 옵션에 0을 전달하거나 스냅샷 ref를 탭합니다. 자세한 내용은 `references/android-search-filters-cart.ko.md`를 참고합니다.
 - 입력이 두 번 실패하면 X로 시트를 닫고 조건에 가장 가까운 가격 칩을 사용한 뒤 적용할 수 있었던 범위를 보고합니다.
 
 ## iPhone

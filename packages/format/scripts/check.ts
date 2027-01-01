@@ -54,7 +54,7 @@ function checkFile(file: string): Finding[] {
 }
 
 const files = (readdirSync(PKG, { recursive: true }) as string[])
-  .filter((f) => !f.split("/").includes("node_modules"))
+  .filter((f) => !f.split(/[\\/]/).includes("node_modules"))
   .map((f) => join(PKG, f))
   .filter((f) => statSync(f).isFile());
 

@@ -1,9 +1,9 @@
 ---
 title: "phone-cli"
-description: "通过扁平 CLI 命令和 stdio MCP，从终端或 agent 控制真实的 iOS 27+ iPhone、Android 手机、模拟器和 Lusor Cloud Phone。"
+description: "通过扁平 CLI 命令以及 stdio 和回环 Streamable HTTP MCP，从终端或 agent 控制真实的 iOS 27+ iPhone、Android 手机、模拟器、macOS 桌面应用和可选的云手机。"
 ---
 
-`phone-cli`（二进制文件 `phone`，别名 `phone-cli`，源码位于 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) ）为编码 agent 提供单一命令行工具、本地 stdio MCP 服务器，以及托管远程 Streamable HTTP MCP 端点（`https://mcp.phone-cli.dev/mcp`），用于控制真实 iPhone、Android 手机、模拟器和可选的云手机。本地模式直接在你的机器上运行，无需 Lusor 账号、无需模型 API key，也不收集遥测数据。完整的上游指南和发布详情请参阅 [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md) 。
+`phone-cli`（二进制文件 `phone`，别名 `phone-cli`，源码位于 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli)）为编码 agent 提供单一命令行工具、本地 stdio 和回环 Streamable HTTP MCP 服务器，以及托管远程 Streamable HTTP MCP 端点（`https://mcp.phone-cli.dev/mcp`），用于控制真实 iPhone、Android 手机、模拟器、模拟环境、macOS 桌面应用和可选的云手机。本地模式直接在你的机器上运行，无需 Lusor 账号、无需模型 API key，也不收集遥测数据。完整的上游指南和发布详情请参阅 [phone-cli README](https://github.com/lusor-ai/phone-cli/blob/main/README.md)。
 
 ```bash
 npm install -g phone-cli
@@ -14,28 +14,40 @@ phone snapshot
 
 你也可以不全局安装，直接通过 `npx -y phone-cli devices` 运行。全局安装会同时注册 `phone` 二进制文件和 `phone-cli` 别名。
 
-在 `v0.4.0` 中，预构建的 npm 发布二进制文件支持 macOS（`arm64`、`x64`）和 Linux（`x64`）。Windows 和 Linux（`arm64`）需要从源码使用 Rust 构建（在 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) 中执行 `cd crates && cargo build --release -p phone-cli`）。
+**快速重复调用。** 每条命令都运行 `npx phone-cli` 会增加约 3.5 秒的包解析开销，可能错过 2 到 3 秒后自动隐藏的视频播放器控件等覆盖层。使用 `npm install -g phone-cli` 全局安装（二进制启动约 12ms），并通过 `--daemon`（或 `PHONE_CLI_DAEMON=1`）启动 `phone daemon start`，可以保持设备会话热态（快照约 500ms）。
 
-## v0.4.0 包含的内容
+在 `v0.7.6` 中，预构建的 npm 和 GitHub Release 二进制文件支持 macOS（`arm64`、`x64`）、Linux（`x64`）和 Windows（`x64`）。只有 Linux（`arm64`）需要从源码使用 Rust 构建（`git clone https://github.com/lusor-ai/phone-cli && cd phone-cli/crates && cargo build --release -p phone-cli`）。
 
-`phone-cli` `v0.4.0` 提供全部 19 个扁平 CLI 命令、`--format <compact|markdown|json>`（别名 `md`）、4 个内嵌 skill 文件（`SKILL.md`、`onboarding.md`、`install.md` 和 `setup-prompt.md`），以及 `tools/list` 返回的 15 个 MCP 工具（接受 16 个名称，包括向后兼容的 `phone_cdp` 别名）：
+## v0.7.6 包含的内容
 
-- **核心控制与屏幕读取。** `devices`、`doctor`、`snapshot`/`tree`、`read [-i]`（默认输出 Markdown）、`tap`、`type`、`swipe`、`scroll`、`press`、`open` 和 `screenshot`。
-- **浏览器与 WebView 检查。** `phone browser`（保留 `phone cdp` 作为别名）、用于原始 JSON-RPC 的 `phone browser call`，以及回环 iOS 27+ Safari 和 WebView WebKit Inspector WebSocket 桥接（`phone browser ws`，支持 `--protocol <webkit|cdp>` 和 `--cdp-compat`）。
-- **App map、遍历与 Live View。** `phone map <show|route|validate|sanitize|record>`、无需 LLM key 的本地 BFS 探索 `phone walk`（它会在你的机器上构建单独的本地 `app-map.json` 文件，而不是更新托管的 Lusor Cloud 工作区 map），以及通过 `phone live` 提供的本地回环浏览器 Live View。
-- **会话录制与离线分析。** `phone record`（带时间戳的 `steps.json`、PNG 关键帧、可选的 `recording.mp4`、`audio.wav`、`--sanitize` 和 `replay.sh`）以及 `phone watch`（纯 Rust 的场景变化与停滞或循环检测、可选的本地 `tesseract` OCR、可选的本地 Whisper 转录，以及可选的 BYOK 视觉 OCR）。
+`phone-cli` `v0.7.6` 提供全部 28 个扁平 CLI 命令、`--format <compact|markdown|json>`（别名 `md`）、4 个内嵌 skill 文件（`SKILL.md`、`onboarding.md`、`install.md` 和 `setup-prompt.md`），以及通过 stdio 和回环 Streamable HTTP 提供的 `tools/list` 返回的 16 个 MCP 工具（接受 17 个工具名称，包括向后兼容的 `phone_cdp` 别名）：
+
+- **核心控制、自然触控与按需启用的本地混合视觉。** `devices`（包含 `rename`、`unname`、`wifi`、`pair-remote`、`unpair-remote` 以及 `formFactor` 和 `deviceOs` 分类）、`doctor`、`snapshot`/`tree`（`-i`、`--read tree|hybrid`、`--som`、`--som-out`、`--screenshot`、`--base64`）、`read`（默认输出 Markdown）、`tap`（支持 `--long` / `long-tap`）、`type`、`swipe`、`swipe-catch`、`scroll`、`press`（核心按键、macOS 组合键、TV D-pad/媒体遥控器以及 Wear OS/Watch 按键）、`open`、`no-thanks`、`screenshot`、`setup vision`（别名 `vision <setup|status>`）以及可选的 `--humanize` 自然触控。
+- **无服务器零守护进程传输、常驻 Helper DEX 和 macOS WDA。** 纯 Rust Direct ADB（`--direct-adb`，通过 `nusb` USB 和 Wireless ADB TLS 1.3）和 `phone android pair`（TLS 1.3 + Ed25519 SPAKE2）不需要外部 `adb` 守护进程。内嵌 `usbmuxd`（`--embedded-usbmuxd`，在 Linux 上缺少 `/var/run/usbmuxd` 时自动启用）去除了 Linux 主机对 `usbmuxd` 的要求。经过认证的 iOS 27+ RemotePairing（`phone devices pair-remote` 和 `--ios-host`）可通过直接 Wi-Fi 或 Tailscale TCP 连接，无需 `usbmuxd` 或 Bonjour。在 Android 上，可选的常驻 MIT Helper DEX（`PHONE_CLI_ANDROID_DEX`，默认通过 `--stdio` 管道传输）可加速读取和操作，缺失时回退到标准 `adb`。在 macOS 上，`phone wda` 会自动完成 pre-iOS 27 iPhone 和已启动 Simulator 的 Xcode WebDriverAgent 设置及进程内 `usbmuxd` 转发。
+- **Tier 3 原生 macOS 桌面控制（`--platform macos`）。** 在 macOS 上传入 `--platform macos`（别名 `mac` 和 `desktop`，或 `-d macos`），即可使用 Apple 的 `AXUIElement`、`CGEvent` 和 `/usr/sbin/screencapture` API 读取并驱动本地桌面应用，支持 `{ ref, seq }` 引用、`--som` 覆盖层和修饰键组合。需要 macOS 辅助功能权限（截图或 `--som` 还需要屏幕录制权限），仅限本地（拒绝 `--cloud` 和移动传输标志），不会抢占隐式手机自动选择，并且在 Streamable HTTP MCP 上需要 Bearer 认证。
+- **常驻热守护进程和单驱动设备租约。** `phone daemon start|stop|status`（`--daemon`、`--daemon-sock`）通过仅所有者可访问的 Unix socket（Windows 上为带 256 位 bearer token 的回环 TCP）保持设备会话和 Android Helper DEX 通道热态。顶层 `phone claim` / `phone release` 以及 `phone lease acquire|renew|release|status`（`--lease`、`--wait-secs`）共享 `~/.phone-cli/leases.json`，支持单调递增的围栏令牌和自动清理失效 PID，用于多 agent 协同。
+- **多设备目标。** 保留重命名后的 Apple Simulator（iPhone、iPad、Apple TV、Apple Watch、Vision Pro）的 `xcrun simctl` `deviceTypeIdentifier`，自动发现本地 `vphone-cli` 3.x VM（`vphone.sock`）和可选的进程外 Linux `x86sim` 模拟器（不链接或捆绑任何 GPL 代码），并对 Android 手机、平板、Android TV、Fire TV 和 Wear OS 进行分类。
+- **浏览器和 WebView 检查。** `phone browser`（保留 `phone cdp` 作为别名）、用于原始 JSON-RPC 的 `phone browser call`，以及回环 iOS 27+ Safari 和 WebView WebKit Inspector WebSocket 桥接（`phone browser ws`，支持 `--protocol <webkit|cdp>` 和 `--cdp-compat`）。
+- **App map、遍历与 Live View。** `phone map <show|route|validate|sanitize|record>`、无需 LLM key 的本地 BFS 探索 `phone walk`（它会在你的机器上构建单独的本地 `app-map.json` 文件，而不是更新托管的 Lusor Cloud 工作区 map），以及本地回环浏览器 Live View `phone live`（仅浏览器端点击圆环、滑动轨迹、顶部操作横幅和一键 Stop 按钮，同时保持截屏画面干净）。
+- **会话录制与离线分析。** `phone record`（带时间戳的 `steps.json`、PNG 关键帧、可选的 `recording.mp4`、`audio.wav`、`--sanitize` 和 `replay.sh`）以及 `phone watch`（纯 Rust 的场景变化与停滞或 2 到 4 周期循环检测、可选的本地 `tesseract` OCR、可选的本地 Whisper 转录，以及按需启用的 BYOK 视觉 OCR）。
+
+`v0.7.6` 还通过 `phone-cli-v0.7.6-x86_64-pc-windows-msvc.zip` 提供预构建的 Windows `x64` 二进制文件，包含 Windows 1 MiB 栈修复，使 `npx -y phone-cli` 在 Windows `x64` 上开箱即用。此版本新增 iOS 遮挡提示（`[occluded by eN]`）、热守护进程 `map record` 路由，以及 iOS 混合视觉引用连续性。
 
 ## 支持的平台
 
-`phone-cli` 在一个 CLI 中整合了原生 iOS 27+ 无障碍树和 HID 输入、跨 USB、Wi-Fi 和模拟器的 Android `adb` 控制、代际 `{ ref, seq }` 快照引用、内置 agent skill 和 MCP，以及可选的 `--cloud` 标志。
+`phone-cli` 在一个 CLI 中整合了原生 iOS 27+ 无障碍树和 HID 输入、旧版 iOS 和 Simulator WDA、本地 `vphone-cli` 3.x VM、Linux `x86sim`、Android `adb` 与无服务器 Direct ADB、Tier 3 原生 macOS 桌面控制、代际 `{ ref, seq }` 快照引用、内置 agent skill 和 MCP，以及可选的 `--cloud` 标志。
 
 | 目标 | 连接方式与操作系统 | 屏幕读取与输入 | 浏览器检查 | 账号与费用 |
 | --- | --- | --- | --- | --- |
-| 真实 iPhone（iOS 27+） | 直接内置于单个 `phone` 二进制文件的 USB、Wi-Fi 或 Tailscale。预构建的 `v0.4.0` npm 二进制文件支持 macOS（`arm64`、`x64`）和 Linux（`x64`）；Windows 和 Linux（`arm64`）需使用 Rust 从源码构建。无需 Xcode、WebDriverAgent、Apple Developer 签名或单独的 `phone-ios` 二进制文件。 | 直接读取 iOS 无障碍树，使用原生 HID 触摸和键盘输入，无需捕获 Mac 的 iPhone Mirroring 窗口，也不依赖 Vision OCR（不同于用于个人 iPhone 控制的屏幕镜像工具）。 | Safari 和 WebView WebKit Inspector，可选 `--cdp-compat` 桥接。 | 本地免费，无需账号、无需模型 API key、无遥测。 |
-| 真实 Android 与模拟器 | USB `adb`、无线调试或通过 Wi-Fi 的 `adb connect`，以及 Android 模拟器。预构建的 `v0.4.0` npm 二进制文件支持 macOS（`arm64`、`x64`）和 Linux（`x64`）；Windows 和 Linux（`arm64`）需使用 Rust 从源码构建。 | 读取 Android UI 无障碍树，使用 `{ ref, seq }` 引用，并支持 ASCII 和 Unicode 输入。 | Chrome 和 WebView CDP，包括 `phone browser call`。 | 本地免费，无需账号、无需模型 API key、无遥测。 |
+| 真实 iPhone（iOS 27+） | 直接内置于单个 `phone` 二进制文件的 USB、Wi-Fi 或 Tailscale（已配对 USB iPhone 会自动启用 CLI Wi-Fi，通过 `phone devices pair-remote` 和 `--ios-host` 提供认证 RemotePairing，并在 Linux 上缺少 `/var/run/usbmuxd` 或传入 `--embedded-usbmuxd` 时使用内嵌 `usbmuxd`）。预构建的 `v0.7.6` 二进制文件支持 macOS（`arm64`、`x64`）、Linux（`x64`）和 Windows（`x64`）；只有 Linux（`arm64`）需使用 Rust 从源码构建。无需 Xcode、WebDriverAgent、Apple Developer 签名或单独的 `phone-ios` 二进制文件。 | 直接读取 iOS 无障碍树，使用原生 HID 触摸和键盘输入（外加可选的本地 `--read hybrid` 和 `--som` 覆盖层），无需捕获 Mac 的 iPhone Mirroring 窗口。 | Safari 和 WebView WebKit Inspector，可选 `--cdp-compat` 桥接。 | 本地免费，无需账号、无需模型 API key、无遥测。 |
+| 真实 iPhone（pre-iOS 27）和 Xcode Simulator | 在安装 Xcode 的 macOS 上，`phone wda start`（或 `phone wda start --simulator`）会构建、启动并在进程内转发 Lusor 的 `apps/ios-wda` runner（`usbmuxd`，无需 `iproxy`）。`phone devices` 会保留重命名后的 iPhone、iPad、Apple TV、Apple Watch 和 Vision Pro Simulator 的 `simctl` `deviceTypeIdentifier`。`--wda-url <url>` 通过隔离隧道、USB `iproxy` 或 Simulator 连接到 Lusor 的 `apps/ios-wda` runner（暴露 `/state` 和 `/inputs/launch`，不是官方 Appium WebDriverAgent）。 | 使用 `{ ref, seq }` 引用读取 iOS 无障碍树，支持点击、输入、滑动、滚动、组合 `snapshot --screenshot`，以及可选的本地 `--read hybrid` / `--som`。 | 浏览器/CDP 检查请使用原生 iOS 27+ 或 Android。 | 本地免费，无需账号、无需模型 API key、无遥测。 |
+| 本地 `vphone-cli` 3.x 虚拟 Apple 设备 | 在启用完整 SIP 且无需 Xcode 的 Apple Silicon Mac 上，`phone devices` 会从 `~/.vphone/machines/*/vphone.sock`（以及 Launchpad socket）自动发现运行中的 `vphone-cli` 3.x VM，或通过 `--vphone-sock <path>` 或回环 `--vphone-url http://127.0.0.1:<port>`（`VPHONE_API_TOKEN`）连接。 | 使用 `{ ref, seq }` 引用、HID 触摸、Unicode 输入、硬件按键、FrontBoard URL 打开和 PNG 截图读取原生 iOS 无障碍树（`ui.tree`）。 | 浏览器/CDP 检查请使用实体 iOS 27+ 或 Android。 | 本地免费，无需账号、无需模型 API key、无遥测。 |
+| Linux `x86sim` Simulator（可选外部工具） | 在 `x86_64` Linux 上，通过 `X86SIM_BIN` 或 `PATH` 中的 `x86sim`（或 `--x86sim-bin`、回环 `--x86sim-url` 或 `--x86sim-sock`）自动发现用户安装的 `x86sim` 模拟器（iOS、iPadOS、tvOS、watchOS、visionOS），缺失时安静跳过。严格以进程外方式调用，不链接或捆绑任何 GPL 代码。 | 使用 `{ ref, seq }` 引用、触摸、TV 遥控器和 Watch 表冠按键、应用/URL 打开以及 PNG 截图读取模拟器无障碍树。 | 浏览器/CDP 检查请使用实体 iOS 27+ 或 Android。 | 本地免费，无需账号、无需模型 API key、无遥测。 |
+| 真实 Android 和模拟器（手机、平板、Android TV、Fire TV、Wear OS） | USB `adb`、通过 Wi-Fi 的无线调试或 `adb connect`、Android Emulator，或无服务器的纯 Rust Direct ADB（`--direct-adb` 通过 `nusb` USB + Wireless TLS 1.3，以及 `phone android pair` SPAKE2，无需外部 `adb` 守护进程）。可选的常驻 MIT Helper DEX 可加速读取和操作。自动检测 `formFactor` 和 `deviceOs`（`android`、`android-tv`、`fire-tv`、`wear-os`）。 | 使用 `{ ref, seq }` 引用（外加可选的本地 `--read hybrid` / `--som`）、`[focused]` D-pad 状态、TV 遥控器和 Wear OS 按键，以及 ASCII 或 Unicode 输入读取 Android UI 无障碍树。 | Chrome 和 WebView CDP，包括 `phone browser call`。 | 本地免费，无需账号、无需模型 API key、无遥测。 |
+| 原生 macOS 桌面（`--platform macos`，Tier 3） | 在 macOS 上通过 `--platform macos`（别名 `mac`、`desktop`）或 `-d macos` 显式指定仅限本地的目标。需要 macOS 辅助功能权限（截图或 `--som` 还需要屏幕录制权限），拒绝 `--cloud` 和移动传输标志，并且在 Streamable HTTP MCP 上需要 Bearer 认证。 | 使用 `AXUIElement` 和 `{ ref, seq }` 引用读取 macOS 应用无障碍树，驱动 `CGEvent` 点击、输入、滚动和修饰键组合，并通过 `/usr/sbin/screencapture` 捕获主显示器 PNG 截图和 `--som` 覆盖层。 | 通过原生 Accessibility 树控制桌面应用（移动浏览器/CDP 请使用 iOS 27+ 或 Android）。 | 本地免费，无需账号、无需模型 API key、无遥测。 |
 | 可选 `--cloud` | 使用 `LUSOR_API_KEY`，通过相同的扁平控制命令操作托管的 Lusor Cloud iPhone 和 Cloud Android。 | 相同的控制命令、`{ ref, seq }` 引用和 `phone mcp` 工具，适用于无人值守或并行运行。 | `phone --cloud --device <id> browser ws`（或 `cdp ws`）返回 Cloud Android CDP WebSocket URL（`tabs`、`eval`、`url` 和 `call` 仅限本地）。 | 传入 `--cloud` 时需要可选的 Lusor Cloud 账号和额度。 |
 
-原生 iOS 27+ 无障碍树和 HID 输入直接内置于单个 `phone` 二进制文件（无需 Xcode、无需 WebDriverAgent，也无需单独的 `phone-ios` 二进制文件）。`PHONE_IOS_DRIVER_BIN` 仍可作为可选覆盖项，`--wda-url <url>` 仍可用于通过隔离隧道或 `iproxy` 连接的旧版 iOS runner，或用于 iOS Simulator。对于多页面 `scrape`、`crawl` 和内置 agent 循环，请参阅 [Local CLI (`npx lusor-ai`)](/zh/core/local-cli)。
+原生 iOS 27+ 无障碍树和 HID 输入直接内置于单个 `phone` 二进制文件（无需 Xcode、无需 WebDriverAgent，也无需单独的 `phone-ios` 二进制文件）。`PHONE_IOS_DRIVER_BIN` 仍作为可选覆盖项保留，`--wda-url <url>` 和 `phone wda` 支持旧版 iOS runner 与 Xcode Simulator，本地 `vphone-cli` 3.x VM 会通过 `vphone.sock` 自动发现。对于多页面 `scrape`、`crawl` 和内置 agent 循环，请参阅 [本地 CLI（`npx lusor-ai`）](/zh/core/local-cli)。
 
 ## 安全首次运行与操作
 
@@ -46,7 +58,7 @@ phone snapshot
 ```bash
 phone doctor
 phone devices
-phone snapshot
+phone snapshot -i
 phone read -i
 ```
 
@@ -55,65 +67,101 @@ phone read -i
 ```bash
 # Open an app or URL and read a generational snapshot (seq + e0..eN refs)
 phone open com.apple.Preferences
-phone snapshot
+phone snapshot -i
 
 # Tap an element ref from your snapshot output with a --seq guard
 phone tap e4 --seq 1
 
 # Take a fresh snapshot before targeting elements on the updated screen
-phone snapshot
+phone snapshot -i
 phone type "Wi-Fi" --ref e2 --clear --submit
 
-# Scroll, swipe, and return home (back and recent are Android keys)
+# Scroll, guarded swipe-catch, optional --humanize, and return home
 phone scroll down --amount 0.6
-phone swipe up
+phone swipe-catch up --humanize
 phone press home
+
+# Optional zero-key local hybrid vision + Set-of-Mark overlay
+phone snapshot -i --read hybrid --som --som-out ./som.png
 
 # Save a screenshot and inspect browser tabs
 phone screenshot ./screen.png
 phone browser tabs
 ```
 
+当多个 agent 共享一台本地手机时，先申请独占租约，并在后续命令中传入 `--lease <token>`：
+
+```bash
+phone claim --ttl 120 --holder agent-a --json
+phone --lease "$LEASE_TOKEN" snapshot -i
+phone release --token "$LEASE_TOKEN"
+```
+
 ## 代际引用与 `StaleRefError`
 
 `phone snapshot`（别名 `phone tree`，传入 `-i` 仅显示交互元素）读取当前无障碍树，并标记单调递增的 `seq` 编号以及 `e0..eN` 元素引用。会话状态会按设备自动保存在 `~/.phone-cli/sessions/` 下（可通过 `--session <name>` 或 `--id <name>` 覆盖）。
+
+对于本地设备上没有标签的图标或自定义画布，传入 `--read hybrid` 可将原生无障碍元素与零 key 本地视觉融合（macOS Apple Vision、通过 `phone setup vision` 安装的可选 `SHA-256` 校验 ONNX 模型、本地 `tesseract`，以及内置的对比度 UI 框检测器），传入 `--som` 可写出带标注的 Set-of-Mark `e0..eN` PNG 覆盖层。
 
 在 `phone tap` 或 `phone type --ref` 上传入 `--seq <n>`，当快照序列在之前的操作或等待之后已经推进时，会拒绝过期引用并返回最新屏幕，让 agent 安全地重新选择，而不是基于过期引用执行操作。
 
 你也可以在没有先前引用的情况下定位元素：
 
 - **实时选择器。** 在 `phone tap` 或 `phone type` 上传入 `--text`、`--desc` 或 `--res`，并可附带从 0 开始的 `--index`。
-- **坐标。** 向 `phone tap` 传入 `<x> <y>`，或向 `phone swipe` 传入 `<x1> <y1> <x2> <y2>`。
+- **坐标。** 向 `phone tap` 传入 `<x> <y>`，或向 `phone swipe` 或 `phone swipe-catch` 传入 `<x1> <y1> <x2> <y2>`。
 
 ## Agent 设置与 `phone skill`
 
-将以下提示粘贴到 Claude Code、Codex、Cursor、OpenClaw、Hermes 或 Pi 中：
+将以下提示粘贴到 Claude Code、Codex、Cursor、Gemini CLI、OpenClaw、Hermes 或 Pi 中：
 
 ```text
-Install phone-cli (`npm install -g phone-cli`), register the skill for this client (`phone skill install --agent <claude|codex|cursor|openclaw|hermes|pi> --scope user`, or `phone skill install --target <client-skills-dir>` for another client skill path), run `phone doctor`, and walk me through connecting my iPhone or Android phone using https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/onboarding.md and https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/install.md.
+Install MIT phone-cli (`npm install -g phone-cli`, or run each command with `npx -y phone-cli`, zero account or LLM API key required), register the skill (`phone skill install`), run `phone doctor` and `phone devices`, and walk me through connecting my iPhone (iOS 27+ over USB, Wi-Fi, or Tailscale, or WDA/Simulator), Android (Wi-Fi, USB, or Emulator), or local vphone-cli 3.x device using https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/onboarding.md and https://github.com/lusor-ai/phone-cli/blob/main/skills/phone/install.md. When multiple agents share a device, claim it first with `phone claim <device> --ttl 120 --holder <agent>` and release it afterward with `phone release <device> --token <token>`.
 ```
 
-你也可以直接查看或为特定 agent 安装 skill。`phone skill show` 仅打印所选 `SKILL.md` 的内容，而 `phone skill install` 会内嵌并一起安装全部 4 个捆绑文件（`SKILL.md`、`onboarding.md`、`install.md` 和 `setup-prompt.md`）。对于 Claude Code，务必传入 `--agent claude`（省略 `--agent` 会写入 `.agents/skills/phone/SKILL.md`，Claude Code 不会自动发现该路径）。传入 `--target <dir>` 可写入自定义目录：
+在不传 `--agent` 或 `--target`/`--dir` 的情况下运行 `phone skill install`，会扫描你的主目录（`--scope user`，默认）或当前工作区（`--scope project`）以查找已有的本地 agent 根目录（`.claude`、`.codex`、`.cursor`、`.gemini`、`.openclaw`、`.hermes`、`.pi/agent` 或 `.pi`，以及 `.agents`），将全部 4 个捆绑 skill 文件（`SKILL.md`、`onboarding.md`、`install.md` 和 `setup-prompt.md`）安装到每个检测到的目录，并报告所有已安装路径。如果一个都不存在，则回退到 `.agents/skills/phone/SKILL.md`。`phone skill show` 仅打印所选 `SKILL.md` 的内容。
 
 ```bash
 phone skill show
+phone skill install
 phone skill install --agent claude --scope user
 phone skill install --agent codex --scope user
 phone skill install --agent cursor --scope project
+phone skill install --agent gemini --scope user
 phone skill install --agent openclaw --scope user
 phone skill install --agent hermes --scope user
 phone skill install --agent pi --scope user
-phone skill install --target ./custom-skills-dir
+phone skill install --dir ./custom-skills-dir
 ```
 
-## 本地 stdio MCP 与托管远程 MCP
+## 本地 stdio、Streamable HTTP 与托管远程 MCP
 
-### 本地 stdio MCP（`phone mcp`）
+### 本地 stdio 和 Streamable HTTP MCP（`phone mcp`）
 
-`phone mcp` 启动本地 stdio JSON-RPC 2.0 MCP 服务器，在 `tools/list` 中暴露 15 个工具，并接受 16 个工具名称（包括 `phone_browser` 的向后兼容别名 `phone_cdp`）。在默认本地模式下，它读取本地设备无障碍树，不发起任何云端调用：
+`phone mcp` 默认启动 stdio JSON-RPC 2.0 MCP 服务器，传入 `phone mcp --http [127.0.0.1:8788]` 时则启动仅限回环的 Streamable HTTP MCP 服务器（`POST`/`GET`/`DELETE /mcp`）。两种传输都在 `tools/list` 中暴露 **16 个工具**，并接受 **17 个工具名称**（包括 `phone_browser` 的向后兼容别名 `phone_cdp`）：
 
-- **核心控制、屏幕读取与浏览器（`tools/list` 中 12 个工具，接受 13 个名称）。** `phone_devices`、`phone_doctor`、`phone_snapshot`、`phone_read`、`phone_tap`、`phone_type`、`phone_swipe`、`phone_scroll`、`phone_press`、`phone_open`、`phone_screenshot` 和 `phone_browser`（外加 `phone_cdp` 别名）。
+- **核心控制、屏幕读取与浏览器（`tools/list` 中 13 个工具，接受 14 个名称）。** `phone_devices`、`phone_doctor`、`phone_snapshot`、`phone_read`、`phone_tap`（支持 `long: true` 和 `durationMs`）、`phone_type`、`phone_swipe`、`phone_swipe_catch`、`phone_scroll`、`phone_press`、`phone_open`、`phone_screenshot` 和 `phone_browser`（外加 `phone_cdp` 别名）。`phone_snapshot` 和 `phone_read` 接受 `read: "tree" | "hybrid"`、`som: true`（仅限本地，附加 Set-of-Mark PNG 图像块）和 `screenshot: true`。操作工具接受可选的 `humanize: true`，设备工具接受用于多 agent 协同的 `lease` 和 `waitSecs`，本地模式接受用于已配对 iOS 27+ RemotePairing 的 `ios_host`。
 - **只读内联 app map（`tools/list` 中 3 个工具）。** `phone_map_show`、`phone_map_route` 和 `phone_map_validate`。出于安全考虑，这三个 `phone_map_*` 工具只接受内联 `map` JSON 对象，拒绝主机文件 `path` 参数；如需读取磁盘文件，请使用本地 CLI `phone map`。
+
+**启动时固定的本地与 `--cloud` 模式。** 模式在启动 MCP 服务器时锁定，无法按工具调用切换：
+
+- `phone mcp` 将服务器锁定为本地模式。每次调用传入的 `cloud: true` 和 `phone_doctor` 的 `target: "cloud"` 会被 `mode_locked` 拒绝，`phone_devices` 只列出本地设备。
+- `phone mcp --cloud`（服务器环境中包含 `LUSOR_API_KEY`）将服务器锁定为 Lusor Cloud 模式。每次调用传入的 `cloud: false` 和 `phone_doctor` 的 `"ios"`、`"android"`、`"macos"` 目标会被 `mode_locked` 拒绝，`phone_devices` 只列出 Lusor Cloud 手机。
+
+**仅内联的 `phone_screenshot` 默认行为与按需启用的 `--screenshot-dir`。** 默认情况下，MCP `phone_screenshot` 仅返回内联 PNG 字节，不写入任何主机文件，并以 `screenshot_path_disabled` 拒绝 `path` 或 `base64: false`。如需允许在已有目录内进行受限文件写入，请使用 `--screenshot-dir <dir>` 启动服务器或设置 `PHONE_CLI_MCP_SCREENSHOT_DIR`（无法通过 MCP 工具参数传入）。写入仅限该已打开目录内的相对文件名，拒绝绝对路径、`.`、`..` 和符号链接，且绝不覆盖已有文件。
+
+**回环 Streamable HTTP 与客户端配置片段。** 使用 `phone mcp --http [127.0.0.1:8788]`、`phone mcp --http --bind <addr>` 或 `phone mcp --http --port <n>` 启动回环 HTTP 服务器，并加上可选的 `--bearer-token-env <ENV_VAR>`，即可支持并发多 agent 会话，具备 `Mcp-Session-Id` 隔离和 `Host`/`Origin`/`Sec-Fetch-Site` DNS 重绑定防护。`--bind`、`--port` 和 `--bearer-token-env` 都要求同时传入 `--http`，且显式 `--http` 或 `--bind` 地址不能与 `--port` 同时使用。非回环绑定和命令行参数中的原始 `--bearer-token` 密钥会被拒绝；通过 HTTP MCP 驱动 `--platform macos` 需要 `--bearer-token-env`。使用 `phone mcp add`（别名 `phone add-mcp`、`--print-config`）打印零网络客户端配置片段：
+
+```bash
+# Print ready-to-paste client snippets (stdio or Streamable HTTP)
+phone mcp add
+phone mcp add claude --http http://127.0.0.1:8788/mcp
+
+# Run loopback Streamable HTTP MCP for concurrent agents
+phone mcp --http 127.0.0.1:8788 --bearer-token-env PHONE_MCP_TOKEN
+
+# Opt into confined host screenshot writes for MCP phone_screenshot
+phone mcp --screenshot-dir ./screenshots
+```
 
 将其添加到客户端的 MCP 配置中，用于本地手机：
 
@@ -137,8 +185,8 @@ phone skill install --target ./custom-skills-dir
 托管远程 MCP 通过已认证的 Lusor 工作区设备暴露 10 个确定性的 `phone_*` 工具：
 
 - `phone_devices`、`phone_doctor`（只读的工作区设备发现与连接就绪检查）
-- `phone_snapshot`、`phone_screenshot`（屏幕检查；`phone_snapshot` 会标记 `seq` 和 `e0..eN` 引用，并保留一个 `session_id` 供后续引用操作使用）
-- `phone_tap`、`phone_type`、`phone_swipe`、`phone_scroll`、`phone_press`、`phone_open`（带 `stale_ref` 恢复的分步操作）
+- `phone_snapshot`、`phone_screenshot`（屏幕检查；`phone_snapshot` 会标记 `seq` 和 `e0..eN` 引用，并保留一个处于等待状态的 `session_id` 供后续引用操作使用）
+- `phone_tap`、`phone_type`、`phone_swipe`、`phone_scroll`、`phone_press`、`phone_open`（分步操作；当以 ref 为目标的 `phone_tap` 和 `phone_type` 遇到 `stale_ref` 时，该操作不会执行：刷新成功时返回新的 `screen`，如果未包含 `screen`，则指示客户端使用返回的 `session_id` 调用 `phone_snapshot`）
 
 当屏幕缺少原生无障碍树时，Lusor 的托管 AI 视觉服务（由 Lusor, Inc. 运营）会将截图解析为带标签的 UI 元素。
 
@@ -159,39 +207,62 @@ phone skill install --target ./custom-skills-dir
 
 | 标志 | 说明 |
 | --- | --- |
-| `--device <id>`, `-d <id>` | 连接多台手机时，指定目标设备 ID 或序列号。 |
-| `--platform <ios\|android>` | 将设备选择限制为 `ios`（也接受 `iphone`）或 `android`。 |
-| `--wda-url <url>` | 连接到独立的 WebDriverAgent runner URL（隧道、USB `iproxy` 或 iOS Simulator），而不是使用原生 iOS 27+。 |
+| `--device <id-or-name>`, `-d <id-or-name>` | 指定目标设备 ID、序列号、自定义别名（`phone devices rename`）或显示名称。省略时自动选择唯一的就绪本地设备。 |
+| `--platform <ios\|android\|macos>` | 将设备选择限制为 `ios`（也接受 `iphone`）、`android` 或 `macos`（本地原生 macOS 桌面控制使用别名 `mac`、`desktop`）。 |
+| `--direct-adb` | 使用内置的无服务器纯 Rust Direct ADB，通过 `nusb` USB 和 Wireless ADB TLS 1.3（`STLS`），无需外部 `adb` 守护进程（`PHONE_CLI_DIRECT_ADB=1`）。 |
+| `--embedded-usbmuxd` | 在仅所有者可访问的 Unix socket 上使用内嵌 `usbmuxd` USB 多路复用器（`PHONE_CLI_EMBEDDED_USBMUXD=1`；Linux 上缺少 `/var/run/usbmuxd` 时自动使用，设为 `0` 可禁用）。 |
+| `--ios-host <ip-or-host[:port]>` | 通过 Wi-Fi 或 Tailscale 上经过认证的 RemotePairing 定位已配对的 iOS 27+ 设备，无需 `usbmuxd` 或 Bonjour（`PHONE_CLI_IOS_HOST`，默认端口 `49152`）。请先使用 `phone devices pair-remote` 配对。 |
+| `--wda-url <url>` | 通过隔离隧道、USB `iproxy` 或 iOS Simulator 连接到 Lusor 的 `apps/ios-wda` runner URL（暴露 `/state` 和 `/inputs/launch`，不是官方 Appium WebDriverAgent）。 |
+| `--vphone-sock <path>` | 直接连接到本地 `vphone-cli` 3.x Unix socket（`vphone.sock`；环境变量 `VPHONE_SOCK`）。 |
+| `--vphone-url <url>` | 连接到仅限回环的 `vphone-cli` 3.x HTTP RPC 端点（`http://127.0.0.1:<port>`，可选 `VPHONE_API_TOKEN`；环境变量 `VPHONE_API_URL`）。非回环 URL 会被拒绝。 |
+| `--x86sim-bin <path>` | 覆盖 Linux 上严格以进程外方式调用的可选用户安装 `x86sim` 二进制文件（`X86SIM_BIN`；默认使用 `PATH` 中的 `x86sim`）。 |
+| `--x86sim-url <url>` | 连接到仅限回环的 `x86sim` HTTP 控制端点（`http://127.0.0.1:<port>`，可选 `X86SIM_TOKEN`；环境变量 `X86SIM_URL`）。非回环 URL 会被拒绝。 |
+| `--x86sim-sock <path>` | 连接到本地 `x86sim` Unix 控制 socket（`X86SIM_SOCK`）。 |
 | `--cloud` | 使用 `LUSOR_API_KEY` 对 Lusor Cloud 手机运行命令。 |
+| `--daemon` | 通过常驻本地热守护进程路由符合条件的本地命令（`PHONE_CLI_DAEMON=1`）。 |
+| `--daemon-sock <path>` | 覆盖守护进程 Unix socket 路径（或 Windows TCP 状态文件路径；`PHONE_CLI_DAEMON_SOCK`）。 |
+| `--humanize` | 在 `tap`、`type`、`swipe`、`scroll` 和 `swipe-catch` 上使用自然触控运动（曲线滑动、受限的点击抖动与停顿、自然输入节奏；`PHONE_CLI_HUMANIZE=1`，默认关闭）。 |
+| `--no-humanize` | 显式禁用此命令的自然触控运动，覆盖 `PHONE_CLI_HUMANIZE=1`。 |
 | `--session <name>`, `--id <name>` | 覆盖存储在 `~/.phone-cli/sessions/` 中的默认按设备会话。 |
+| `--lease <token>` | 在定位已租约设备时传入 `phone claim` 或 `phone lease acquire` 返回的有效设备租约令牌。 |
+| `--wait-secs <0..3600>` | 等待已租约设备变为空闲最多 `N` 秒，超时则失败。 |
 | `--format <compact\|markdown\|json>` | 选择输出格式（`compact`、`markdown`、`md` 或 `json`；`phone map show` 还接受 `mermaid`）。 |
-| `--json` | 输出严格的 JSON，而不是紧凑文本。 |
+| `--json` | 输出严格 JSON，而不是紧凑文本。 |
 
 ## 命令参考
 
-`v0.4.0` 提供全部 19 个扁平 CLI 命令：
+`v0.7.6` 提供全部 28 个扁平 CLI 命令：
 
 | 命令 | 用法 | 说明 |
 | --- | --- | --- |
-| `devices` | `phone devices` | 列出已连接的本地 iOS 和 Android 设备，或使用 `--cloud` 列出工作区手机。 |
-| `doctor` | `phone doctor [ios\|android\|cloud]` | 检查本地驱动健康状况、传输就绪状态或云端凭据。 |
-| `snapshot` | `phone snapshot [-i]`（别名 `phone tree`） | 读取当前无障碍树，并标记 `seq` 以及 `e0..eN` 引用。传入 `-i` 仅获取交互元素。 |
-| `read` | `phone read [-i]` | 默认以干净的 Markdown 读取当前屏幕（可用 `--format compact` 或 `--json` 覆盖）。 |
-| `tap` | `phone tap <ref> [--seq <n>]` / `phone tap <x> <y>` / `phone tap --text\|--desc\|--res <val> [--index <n>]` | 点击快照引用（可选 `seq` 校验）、精确坐标，或实时 0 起始选择器。 |
-| `type` | `phone type <text> [--ref <eN> [--seq <n>] \| --text\|--desc\|--res <val> [--index <n>]] [--clear] [--submit]` | 向当前聚焦字段或目标元素输入 ASCII 或 Unicode 文本，可选 `seq` 校验、0 起始选择器 `--index`、清空和提交。 |
-| `swipe` | `phone swipe <x1> <y1> <x2> <y2> [--ms <n>]` / `phone swipe <up\|down\|left\|right> [--ms <n>]` | 执行坐标滑动或方向滑动，可选毫秒时长（`--ms`，`1` 到 `60000`，默认 `300`）。 |
-| `scroll` | `phone scroll <up\|down\|left\|right> [--amount <0.05..0.95>]` | 按屏幕比例向指定方向滚动（推荐 `0.05` 到 `0.95`，接受 `(0.0, 1.0]`，默认 `0.6`）。 |
-| `press` | `phone press <key>` | 按下 `home`、`back`（Android）、`enter`、`backspace`、`tab`、`escape`、`up`、`down`、`left`、`right`、`recent`（Android）、`search`、`volume-up`、`volume-down` 或 `power`。 |
+| `devices` | `phone devices [rename <id-or-name> <alias> \| rename <id-or-name> --clear \| unname <id-or-name> \| wifi [id-or-name] \| pair-remote <host[:port]> [--pin <6-digits> \| --pin-env <VAR>] [--udid <id>] [--usb] \| unpair-remote <id-or-host>]` | 列出已连接的本地 Apple 设备（iPhone、iPad、保留 `simctl` `deviceTypeIdentifier` 的 Simulator、`vphone-cli` 3.x VM、已保存的 iOS 27+ RemotePairing 主机、Linux `x86sim` 模拟器）、Android 设备（手机、平板、Android TV、Fire TV、Wear OS），或使用 `--cloud` 列出工作区手机，并附带 `formFactor` 和 `deviceOs` 元数据；管理别名（`~/.phone-cli/devices.json`）、启用 iPhone Wi-Fi 访问，或配对/取消配对 iOS 27+ RemotePairing 端点。 |
+| `doctor` | `phone doctor [ios\|android\|macos\|cloud]` | 检查本地驱动健康状况、传输就绪状态（Direct ADB、内嵌 `usbmuxd`、macOS 辅助功能与屏幕录制权限、本地视觉后端、`phone wda start` 提示）或云端凭据。 |
+| `wda` | `phone wda <setup\|start\|stop\|status> [--port <n>] [--simulator] [--team <id>] [--bundle-prefix <id>] [--wda-source <dir>] [--rebuild] [--foreground] [--timeout-s <n>]` | 用于 pre-iOS 27 iPhone（进程内 `usbmuxd` 转发，无需 `iproxy`）和已启动 iOS/iPhone Simulator 的 macOS Xcode WebDriverAgent 自动设置与生命周期管理器。仅限本地，仅限 CLI。 |
+| `snapshot` | `phone snapshot [-i] [--read tree\|hybrid] [--som] [--som-out <path>] [--screenshot [path]] [--base64]`（别名 `phone tree`） | 读取当前无障碍树，并标记 `seq` 以及 `e0..eN` 引用。传入 `-i` 仅获取交互元素，`--read hybrid` 启用零 key 本地视觉融合，`--som` / `--som-out` 生成 Set-of-Mark PNG 覆盖层（仅限本地），`--screenshot` 同时捕获 PNG。 |
+| `read` | `phone read [-i] [--read tree\|hybrid] [--som] [--som-out <path>] [--screenshot [path]] [--base64]` | 默认以干净的 Markdown 读取当前屏幕（可用 `--format compact` 或 `--json` 覆盖），支持可选的 `--read hybrid`、`--som` 覆盖层（仅限本地）和 `--screenshot` 捕获。 |
+| `tap` | `phone tap <ref> [--seq <n>] [--long] [--ms <50..10000>]` / `phone tap <x> <y>` / `phone tap --text\|--desc\|--res <val> [--index <n>]` | 点击快照引用（可选 `seq` 校验，`--long` / `phone long-tap` 为长按）、精确坐标，或实时 0 起始选择器。支持 `--humanize`。 |
+| `type` | `phone type <text> [--ref <eN> [--seq <n>] \| --text\|--desc\|--res <val> [--index <n>]] [--clear] [--submit]` | 向当前聚焦字段或目标元素输入 ASCII 或 Unicode 文本，可选 `seq` 校验、0 起始选择器 `--index`、清空、提交和 `--humanize`。 |
+| `swipe` | `phone swipe <x1> <y1> <x2> <y2> [--ms <n>]` / `phone swipe <up\|down\|left\|right> [--ms <n>]` | 执行坐标滑动或方向滑动，可选毫秒时长（`--ms`，`1` 到 `60000`，默认 `300`）和 `--humanize`。 |
+| `swipe-catch` | `phone swipe-catch <up\|down\|left\|right\|x1 y1 x2 y2> [--ms <1..5000>] [--catch-after-ms <0..300>] [--catch-hold-ms <100..300>] [--catch-back-px <0..5000>]` | 执行带保护的快速滑动后接捕捉停止，在屏幕边界内干净地刹住滚动惯性（仅限本地；Android 使用设备内 Helper DEX `swipe_catch`，iOS 使用抬指前停顿或 WDA 捕捉，其他平台使用主机端回退；支持 `--humanize`）。 |
+| `scroll` | `phone scroll <up\|down\|left\|right> [--amount <0.05..0.95>]` | 按屏幕比例向指定方向滚动（推荐 `0.05` 到 `0.95`，接受 `(0.0, 1.0]`，默认 `0.6`，可选 `--humanize`）。 |
+| `press` | `phone press <key>` | 按下核心按键（`home`、Android 的 `back`、`enter`、`backspace`、`tab`、`escape`、`up`、`down`、`left`、`right`、Android 的 `recent`、`search`、`volume-up`、`volume-down`、`power`）、macOS 桌面按键或组合键（`cmd+c`、`cmd+shift+p`、`f1..f12`）、TV D-pad 或媒体键（`dpad_center`/`select`/`ok`、`menu`、`play_pause`、`channel_up`、`mute`），或 Wear OS / Watch 按键（`stem_primary`/`crown`、`stem_1..3`、`sleep`、`wakeup`）。 |
 | `open` | `phone open <app-or-url>` | 通过 bundle ID、包名、应用别名或 URL 打开应用。 |
+| `no-thanks` | `phone no-thanks [--direct]` | 通过设置应用信息或 iOS 主屏幕长按（支持 25 种以上语言的多页发现与安全拒绝），从所选本地 iPhone 或 Android 设备卸载 Claude（`com.anthropic.claude`）并验证已移除。传入 `--direct`（`--confirm`）以确认直接通过操作系统卸载。仅限本地。 |
 | `screenshot` | `phone screenshot [path] [--base64]` | 将 PNG 截图保存到 `path` 或默认路径，或使用 `--base64` 输出 base64 编码的 PNG 数据。 |
-| `browser`（`cdp`） | `phone browser <tabs\|ws\|url [new-url]\|eval <expr>\|call <method> [params-json]> [--port <n>] [--tab <id-or-index>] [--protocol <webkit\|cdp>] [--cdp-compat]` | 列出浏览器标签页、输出或提供 WebSocket 端点、执行 JavaScript、读取或导航 URL，或通过 Android Chrome/WebView CDP 和 iOS 27+ WebKit Inspector 桥接调用原始 JSON-RPC 方法。`--protocol` 和 `--cdp-compat` 仅适用于 `ws`（不能同时使用 `--protocol webkit` 和 `--cdp-compat`）。在 `--cloud` 模式下，Cloud Android 仅支持带 `--device <id>` 的 `ws`（`tabs`、`eval`、`url` 和 `call` 仅限本地）。 |
+| `browser`（`cdp`） | `phone browser <tabs\|ws\|url [new-url]\|eval <expr>\|call <method> [params-json]> [--port <n>] [--tab <id-or-index>] [--protocol <webkit\|cdp>] [--cdp-compat]` | 通过 Android Chrome/WebView CDP 和 iOS 27+ WebKit Inspector 桥接列出浏览器标签页、打印或提供 WebSocket 端点、执行 JavaScript、读取或导航 URL，或调用原始 JSON-RPC 方法。`--protocol` 和 `--cdp-compat` 仅适用于 `ws`（不能同时使用 `--protocol webkit` 和 `--cdp-compat`）。在 `--cloud` 模式下，Cloud Android 仅支持带 `--device <id>` 的 `ws`（`tabs`、`eval`、`url` 和 `call` 仅限本地）。 |
 | `map` | `phone map <show\|route\|validate\|sanitize\|record> ...` | 渲染（`compact`、`markdown`、`json`、`mermaid`）、路由（`--to`、`--app`、`--from-title`、`--max-depth`）、校验（`--strict`）、清理 PII 和原始点边（`--out`、`--in-place`、`--drop-points`），或记录（`--out`、`--steps`、`--interval-ms`、`--sanitize`，仅限本地）规范的 `app-map.json` 文件。 |
-| `walk` | `phone walk [--app <app>] [--max-steps <n>] [--max-depth <n>] [--out <path>] [--checkpoint <path>] [--resume <path>] [--sanitize] [--dry-run]` | 无需 LLM API 密钥，通过 BFS 探索本地应用，内置安全拒绝列表和原子 `0600` 检查点，生成单独的本地 `app-map.json` 文件（不会更新由托管 [Crawl](/zh/core/crawl) 填充的托管工作区地图）。仅限本地。 |
-| `live` | `phone live [--port <0..65535>] [--interval-ms <100..10000>] [--read-only] [--open]` | 在本地 `127.0.0.1` 提供浏览器 Live View，包含元素叠加层、CSRF 保护控件和可复制的 `phone` 命令。仅限本地。 |
+| `walk` | `phone walk [--app <app>] [--max-steps <n>] [--max-depth <n>] [--out <path>] [--checkpoint <path>] [--resume <path>] [--sanitize] [--dry-run]` | 无需 LLM API 密钥，使用内置安全拒绝列表和原子 `0600` 检查点，通过 BFS 探索本地应用，生成单独的本地 `app-map.json` 文件（不会更新由托管 [Crawl](/zh/core/crawl) 填充的托管工作区地图）。仅限本地。 |
+| `live` | `phone live [--port <0..65535>] [--interval-ms <100..10000>] [--read-only] [--open]` | 在本地 `127.0.0.1` 提供浏览器 Live View，包含交互元素覆盖层、仅浏览器端点击圆环、方向滑动轨迹、操作横幅、一键 Stop 按钮、CSRF 保护控件和可复制的 `phone` 命令（设备截图保持干净）。仅限本地。 |
 | `record` | `phone record [--out <dir>] [--max-steps <1..500>] [--interval-ms <200..10000>] [--duration-s <1..600>] [--video] [--audio [--audio-device <name>]] [--sanitize] [--script]` | 将带时间戳的 `steps.json`（`0600`）和 PNG 关键帧记录到私有 `0700` 目录，可选生成 `recording.mp4`、`audio.wav`、PII 脱敏和 `replay.sh`。仅限本地。 |
-| `watch` | `phone watch <recording-dir-or-video> [--ocr auto\|tesseract\|byok\|none] [--transcribe auto\|whisper\|none] [--byok-url <url>] [--byok-model <name>] [--max-frames <1..500>] [--fps <0.1..10.0>] [--loop-threshold <2..20>] [--out <path>] [--format compact\|markdown\|json]` | 使用纯 Rust 离线分析 `phone record` 目录或独立视频中的场景变化以及停滞或循环，可选本地 `tesseract` OCR、本地 Whisper 转写或按需启用的 BYOK 视觉 OCR。仅限本地，仅限 CLI。 |
-| `skill` | `phone skill [show\|install] [--agent claude\|codex\|cursor\|openclaw\|hermes\|pi] [--scope user\|project] [--target <dir>]` | `phone skill show`（默认）仅输出所选 `SKILL.md` 内容；`phone skill install` 嵌入并安装全部 4 个捆绑文件（`SKILL.md`、`onboarding.md`、`install.md`、`setup-prompt.md`）。传入 `--agent claude` 以支持 Claude Code 发现。 |
-| `mcp` | `phone mcp` | 在本地或使用 `--cloud` 启动 stdio JSON-RPC 2.0 MCP 服务器（`tools/list` 返回 15 个工具，接受 16 个名称，包括 `phone_cdp` 别名）。 |
+| `watch` | `phone watch <recording-dir-or-video> [--ocr auto\|tesseract\|byok\|none] [--transcribe auto\|whisper\|none] [--byok-url <url>] [--byok-model <name>] [--max-frames <1..500>] [--fps <0.1..10.0>] [--loop-threshold <2..20>] [--out <path>] [--format compact\|markdown\|json]` | 使用纯 Rust 离线分析 `phone record` 目录或独立视频中的场景变化以及停滞或 2 到 4 周期循环，可选本地 `tesseract` OCR、本地 Whisper 转写或按需启用的 BYOK 视觉 OCR。仅限本地，仅限 CLI。 |
+| `setup vision`（`vision`） | `phone setup vision [--model default\|ppocr-en\|ui-det\|all\|<id>] [--dir <path>] [--status] [--dry-run]` / `phone vision status [--dir <path>]` | 下载并 `SHA-256` 校验可选的 `Apache-2.0` / `MIT` 本地 ONNX OCR 和 UI 检测模型到 `~/.cache/phone-cli/vision/`（`PHONE_CLI_VISION_DIR`），或检查本地视觉后端就绪状态。 |
+| `android pair` | `phone android pair <host:port> (<code> \| --code-env <ENV_VAR>)` | 使用纯 Rust 直接通过 TLS 1.3 + Ed25519 SPAKE2 配对 Android 无线调试，无需外部 `adb` 二进制文件（也读取 `PHONE_CLI_PAIRING_CODE`）。 |
+| `skill` | `phone skill [show\|install] [--agent claude\|codex\|cursor\|gemini\|openclaw\|hermes\|pi] [--scope user\|project] [--target\|--dir <dir>]` | `phone skill show`（默认）仅输出 `SKILL.md`；`phone skill install` 内嵌并安装全部 4 个捆绑文件（`SKILL.md`、`onboarding.md`、`install.md`、`setup-prompt.md`），省略 `--agent` 和 `--target`/`--dir` 时自动检测本地 agent 根目录。 |
+| `claim` | `phone claim [device] [--ttl-secs <1..86400> \| --ttl <1..86400>] [--holder <label>] [--pid <pid>] [--wait-secs <0..3600>] [--force]` | 在显式指定或唯一就绪的本地设备上申请独占单驱动租约（`~/.phone-cli/leases.json`）。当另一个 agent 持有设备且未传入 `--force` 时，以 `device_leased` 失败。 |
+| `release` | `phone release [device] [--token <token> \| --lease <token>] [--force]` | 通过 `--token` 或全局 `--lease` 释放有效的本地设备租约，或使用显式 `<device>` 加 `--force` 强制清除。 |
+| `lease` | `phone lease <acquire\|renew\|release\|status> [device] [--ttl-secs <1..86400>] [--holder <label>] [--pid <pid>] [--token <token>] [--force]` | 获取、续期、释放或检查按设备的独占 TTL 租约（`~/.phone-cli/leases.json`），具备单调围栏令牌和失效 PID 清理。 |
+| `daemon` | `phone daemon <start [--idle-secs <0..86400>] [--foreground] \| stop \| status>` | 在仅所有者可访问的 Unix socket（Windows 上为带 bearer token 的回环 TCP）上启动、停止或检查常驻本地热守护进程，用于快速重复 CLI 调用和热态 Android Helper DEX 通道。 |
+| `mcp` | `phone mcp [--http [<addr> \| --bind <addr> \| --port <n>]] [--bearer-token-env <ENV_VAR>] [--screenshot-dir <dir>]` / `phone mcp add [all\|claude\|cursor\|codex\|pi] [--http [url]] [--bearer-token-env <ENV_VAR>]` | 启动本地或锁定到 `--cloud` 的 stdio 或回环 Streamable HTTP JSON-RPC 2.0 MCP 服务器（`tools/list` 16 个工具，接受 17 个名称，包括 `phone_cdp`），或打印零网络客户端配置（`phone add-mcp` / `--print-config`）。 |
 
 ## 使用 `--cloud` 切换到 Lusor Cloud
 
@@ -204,7 +275,7 @@ phone snapshot --cloud --device "$DEVICE_ID"
 phone --cloud --device "$DEVICE_ID" browser ws
 ```
 
-在 `--cloud` 模式下，`phone --cloud --device <id> browser ws`（或 `cdp ws`）返回 Cloud Android CDP WebSocket URL；`tabs`、`eval`、`url`、`call`、`map record`、`walk`、`live`、`record` 和 `watch` 仅限本地。Cloud Phone 请使用 Lusor 仪表板中的托管 Cloud Live View。
+在 `--cloud` 模式下，`phone --cloud --device <id> browser ws`（或 `cdp ws`）返回 Cloud Android CDP WebSocket URL；`tabs`、`eval`、`url`、`call`、`wda`、`swipe-catch`、`no-thanks`、`setup vision`、`android pair`、`claim`、`release`、`lease`、`daemon`、`map record`、`walk`、`live`、`record`、`watch`、`--read hybrid`、`--som` 和 `--platform macos` 仅限本地。Cloud Phone 请使用 Lusor 仪表板中的托管 Cloud Live View。
 
 云端运行会根据你的工作区计划扣除积分和 Lusor Phone 分钟数。请在 [自己的手机与 Lusor Cloud 手机对比](/zh/phones/personal-vs-cloud) 中比较个人手机和托管手机，并在 [积分与分钟数](/zh/billing/credits-and-minutes) 中查看使用规则。
 
@@ -227,13 +298,13 @@ phone --cloud --device "$DEVICE_ID" browser ws
 
 ## 贡献
 
-请在 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) 报告可复现问题（附脱敏命令输出），或提交 CLI、驱动、文档和脱敏 `app_maps/<app>/app-map.json` 的拉取请求（问题提交至 [github.com/lusor-ai/phone-cli/issues](https://github.com/lusor-ai/phone-cli/issues) ，应用地图 schema 见 [app_maps/SCHEMA.md](https://github.com/lusor-ai/phone-cli/blob/main/app_maps/SCHEMA.md) ）。在应用技能目录切换完成之前，请按照 [CONTRIBUTING.md#app-skills](https://github.com/lusor-ai/lusor/blob/main/CONTRIBUTING.md#app-skills) 向 `github.com/lusor-ai/lusor` 贡献移动应用技能（新技能和招聘挑战使用 `skills-unverified/<app>/SKILL.md`，已验证更新使用 `skills/<app>/`）。
+请在 [github.com/lusor-ai/phone-cli](https://github.com/lusor-ai/phone-cli) 报告可复现问题（附脱敏命令输出），或提交 CLI、驱动、文档和脱敏 `app_maps/<app>/app-map.json` 的拉取请求（问题提交至 [github.com/lusor-ai/phone-cli/issues](https://github.com/lusor-ai/phone-cli/issues)，应用地图 schema 见 [app_maps/SCHEMA.md](https://github.com/lusor-ai/phone-cli/blob/main/app_maps/SCHEMA.md)）。在应用技能目录切换完成之前，请按照 [CONTRIBUTING.md#app-skills](https://github.com/lusor-ai/lusor/blob/main/CONTRIBUTING.md#app-skills) 向 `github.com/lusor-ai/lusor` 贡献移动应用技能（新技能和招聘挑战使用 `skills-unverified/<app>/SKILL.md`，已验证更新使用 `skills/<app>/`）。
 
 ## 致谢
 
 `phone-cli` 基于以下开源项目和标准构建：
 
-- [`idevice`](https://github.com/jkcoxson/idevice) 和 [`jktcp`](https://github.com/jkcoxson/jktcp) ，作者 Jackson Coxson（MIT License）：CoreDevice 隧道、RSD、DDI/Cryptex1、HID 和 WebInspector 协议栈，为无需 Xcode 的 iOS 27+ 控制提供支持。
+- [`idevice`](https://github.com/jkcoxson/idevice) 和 [`jktcp`](https://github.com/jkcoxson/jktcp)，作者 Jackson Coxson（MIT License）：CoreDevice 隧道、RSD、DDI/Cryptex1、HID 和 WebInspector 协议栈，为无需 Xcode 的 iOS 27+ 控制提供支持。
 - Android Platform Tools（`adb` 和 `uiautomator`）以及 Chrome DevTools Protocol（CDP）：Android 设备控制、UI 无障碍树和浏览器检查。
-- [Appium WebDriverAgent](https://github.com/appium/WebDriverAgent) （BSD-3-Clause）：用于旧版 iOS 和 iOS Simulator 的可选 `--wda-url` 回退方案。
-- [Model Context Protocol (MCP)](https://modelcontextprotocol.io) ：由 `phone mcp` 提供的 stdio JSON-RPC 2.0 服务器。
+- [Appium WebDriverAgent](https://github.com/appium/WebDriverAgent)（BSD-3-Clause）：Lusor 的 [`apps/ios-wda`](https://github.com/lusor-ai/lusor/tree/main/apps/ios-wda) runner 的上游基础，用于旧版 iOS 和 iOS Simulator 上的 `phone wda` 及 `--wda-url`。
+- [Model Context Protocol（MCP）](https://modelcontextprotocol.io)：由 `phone mcp` 提供的 stdio 和回环 Streamable HTTP JSON-RPC 2.0 服务器。

@@ -161,8 +161,10 @@ final class UiCapture {
         Walker walker;
         long overlayRootsMs;
         long mergeFrom;
+        String rootPkg = null;
         try {
             try {
+                try { rootPkg = normalizePackageName(root.getPackageName()); } catch (Throwable ignored) {}
                 long overlayFrom = SystemClock.uptimeMillis();
                 overlays = overlayRoots(root, ph, opts.imeWindow, imes);
                 overlayRootsMs = SystemClock.uptimeMillis() - overlayFrom;
@@ -194,6 +196,7 @@ final class UiCapture {
         walker.flushSrDebug();
         ph.overlayMs = Math.max(0, overlayRootsMs - Math.max(0, ph.windowsMs)) + (SystemClock.uptimeMillis() - mergeFrom);
         JSONObject out = new JSONObject();
+        if (rootPkg != null) out.put("package_name", rootPkg);
         JSONObject dims = new JSONObject();
         dims.put("width", walker.screenWidth);
         dims.put("height", walker.screenHeight);
@@ -203,6 +206,12 @@ final class UiCapture {
         long tookMs = SystemClock.uptimeMillis() - started;
         if (tookMs >= 500 || ++captures % 50 == 0) log("capture took " + tookMs + "ms");
         return out;
+    }
+
+    static String normalizePackageName(CharSequence raw) {
+        if (raw == null) return null;
+        String trimmed = raw.toString().trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static final long WINDOWS_TIMEOUT_MS = 800;

@@ -43,6 +43,27 @@ const INDIAN = new RegExp(
   + `|(${INDIAN_COUNT})${GAP}${LAKH}${AFTER_LAKH}|(?<=(?:₹|(?<![a-z])rs\\.?)${GAP})(${INDIAN_COUNT})${GAP}${BARE_L}${AFTER_LAKH})`, "gi",
 );
 
+// INVARIANT: "4K" is also a screen, "5M" a length, "5m" five minutes and "$20 M" a size, so read a letter only when it touches the number and a
+// counted noun or a currency sign says what it counts. The words thousand, million and billion need no such help.
+const ENGLISH_ZEROS: Record<string, number> = { k: 3, thousand: 3, m: 6, million: 6, b: 9, billion: 9 };
+const ENGLISH_COUNT = `(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?`;
+const COUNTED = "(?:views|likes|dislikes|followers|following|subscribers|comments|replies|reposts|retweets|shares|saves|posts|plays|listeners|viewers"
+  + "|watching|downloads|installs|reviews|ratings|votes|upvotes|members|users|sold|bought)(?![a-z\\d])";
+const COUNTED_AFTER = `\\+?${GAP}(?:(?:monthly|total|global|verified|active)${GAP})?${COUNTED}`;
+const COUNTED_BEFORE = `(?<![a-z])${COUNTED}\\*{0,2}:\\*{0,2}${GAP}`;
+const NOT_AFTER_BILLION = `(?<!billion${GAP})`;
+const NOT_AFTER_LARGER_THAN_K = `(?<!(?:billion|million|${CRORE_ANY}|${LAKH}|\\d${GAP}l)${GAP})`;
+const ENGLISH_LETTER = new RegExp(
+  `${INDIAN_START}(?:(?:(${ENGLISH_COUNT})(b)|${NOT_AFTER_BILLION}(${ENGLISH_COUNT})(m)|${NOT_AFTER_LARGER_THAN_K}(${ENGLISH_COUNT})(k))(?=${COUNTED_AFTER})`
+  + `|(?<=(?:${COUNTED_BEFORE}|\\p{Sc}${GAP}|(?<![a-z])rs\\.?${GAP}))(${ENGLISH_COUNT})([kmb])(?![a-z\\d]))`, "giu",
+);
+// INVARIANT: an amount in several parts ("2 million 500 thousand") is not read at all, because each part alone is a number the screen does not show.
+const ENGLISH_WORD = new RegExp(
+  `${INDIAN_START}(?:(${ENGLISH_COUNT})${GAP}(billion)(?![a-z])${noSmallerPart(`(?:million|thousand)(?![a-z])|[mk](?![a-z])`)}`
+  + `|${NOT_AFTER_BILLION}(${ENGLISH_COUNT})${GAP}(million)(?![a-z])${AFTER_LAKH}`
+  + `|${NOT_AFTER_LARGER_THAN_K}(${ENGLISH_COUNT})${GAP}(thousand)(?![a-z]))`, "gi",
+);
+
 /** The values a written number can stand for. "1.299" is 1.299 or 1299, since the page does not say which way it writes numbers. */
 function readings(token: string): number[] {
   const out: number[] = [];
@@ -103,6 +124,18 @@ export class ShownNumbers {
       if (!Number.isFinite(value)) continue;
       this.values.add(value);
       if (NEGATIVE.test(text.slice(Math.max(0, match.index - 6), match.index))) this.values.add(-value);
+    }
+    for (const pattern of [ENGLISH_LETTER, ENGLISH_WORD]) {
+      for (const match of text.matchAll(pattern)) {
+        const [count, unit] = match.slice(1).filter((part): part is string => part !== undefined);
+        if (!count || !unit || unit === "m" || unit === "b") continue; // "5m Likes" in a feed is five minutes and a button.
+        const zeros = ENGLISH_ZEROS[unit.toLowerCase()];
+        if (zeros === undefined) continue;
+        const value = Number(`${count.replace(/,/g, "")}e${zeros}`);
+        if (!Number.isFinite(value)) continue;
+        this.values.add(value);
+        if (NEGATIVE.test(text.slice(Math.max(0, match.index - 6), match.index))) this.values.add(-value);
+      }
     }
     for (const [run] of text.matchAll(DIALLED)) this.dialled.add(run.replace(/\D/g, ""));
   }

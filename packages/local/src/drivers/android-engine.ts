@@ -565,7 +565,8 @@ export class AndroidEngineDriver extends AdbDriver {
       const dims = isRecord(rawCapture.screen_dimensions) ? rawCapture.screen_dimensions : undefined;
       const width = Number(dims?.width ?? 0);
       const height = Number(dims?.height ?? 0);
-      const packageName = packageFromEngineNodes(nodes);
+      const rawPackageName = typeof rawCapture.package_name === "string" ? rawCapture.package_name.trim() : "";
+      const packageName = rawPackageName || packageFromEngineNodes(nodes);
       const captureReply: CaptureReply = {
         snapshot_id: `engine-${randomUUID()}`,
         nodes,

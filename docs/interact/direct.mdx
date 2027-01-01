@@ -335,8 +335,8 @@ Stateless per-action device endpoints under `/v1/workspaces/{workspaceId}/device
 | Retired route | `POST /v1/interact` `direct` replacement |
 | --- | --- |
 | `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/state` | `{ "type": "state" }` |
-| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }` |
-| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }` |
+| `GET /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }` (the retired `GET` returned raw PNG bytes, whereas `direct` returns a `screenshot` HTTPS URL or inline `data:image/png;base64,...` data URL inside the completed turn's `output`) |
+| `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/screenshot` | `{ "type": "screenshot" }`, or `[{ "type": "screenshot" }, { "type": "state" }]` when migrating capture-aware calls that also need the UI tree (`elements`) |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/tap` | `{ "type": "tap", "ref": "e0" }`, `{ "type": "tap", "text": "..." }`, or `{ "type": "tap", "x": 540, "y": 204 }` |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/swipe` | `{ "type": "swipe", "startX": 540, "startY": 1600, "endX": 540, "endY": 600 }` |
 | `POST /v1/workspaces/{workspaceId}/devices/{deviceId}/type` | `{ "type": "type", "text": "..." }` or `{ "type": "fill", "ref": "e0", "text": "..." }` |

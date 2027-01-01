@@ -232,6 +232,128 @@ describe("AndroidEngineDriver", () => {
     }
   });
 
+  test("uses trimmed top-level package_name when present, including Compose nodes with null resource_id", async () => {
+    const composeNodes = [
+      makeNode(null, "Network & internet"),
+      makeNode(null, "Connected devices"),
+    ];
+    const { bin } = makeFakeAdb(
+      "adb-top-level-package-name",
+      `
+      if (args[2] === "push") process.exit(0);
+      const COMPOSE_NODES = ${JSON.stringify(composeNodes)};
+      let seq = 0;
+      const rl = createInterface({ input: process.stdin });
+      rl.on("line", (line) => {
+        const req = JSON.parse(line);
+        if (req.op === "ping") {
+          process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "ping", data: {} }) + "\\n");
+        } else if (req.op === "capture") {
+          seq += 1;
+          const capture = seq === 1
+            ? {
+                package_name: "  com.android.settings \\t ",
+                screen_dimensions: { width: 1080, height: 2400 },
+                nodes: COMPOSE_NODES,
+              }
+            : {
+                package_name: " com.example.compose ",
+                screen_dimensions: { width: 1080, height: 2400 },
+                nodes: NODES,
+              };
+          process.stdout.write(JSON.stringify({
+            id: req.id,
+            ok: true,
+            op: "capture",
+            seq,
+            data: { seq, capture },
+          }) + "\\n");
+        } else if (req.op === "shutdown") {
+          rl.close();
+          process.exit(0);
+        }
+      });
+      `,
+    );
+
+    const driver = new AndroidEngineDriver("emulator-5554", dir, bin, { dexPath: fakeDex });
+    try {
+      const composeOut = await driver.capture({ captureType: "get_ui_state" });
+      expect(composeOut.answered).toBe(true);
+      if (!composeOut.answered) throw new Error("expected answered compose capture");
+      expect(composeOut.reply.package_name).toBe("com.android.settings");
+
+      const overrideOut = await driver.capture({ captureType: "get_ui_state" });
+      expect(overrideOut.answered).toBe(true);
+      if (!overrideOut.answered) throw new Error("expected answered override capture");
+      expect(overrideOut.reply.package_name).toBe("com.example.compose");
+    } finally {
+      await driver.close();
+    }
+  });
+
+  test("falls back to packageFromEngineNodes when top-level package_name is blank, missing, or non-string", async () => {
+    const composeNodes = [makeNode(null, "Empty resource ids")];
+    const { bin } = makeFakeAdb(
+      "adb-package-name-fallback",
+      `
+      if (args[2] === "push") process.exit(0);
+      const COMPOSE_NODES = ${JSON.stringify(composeNodes)};
+      const cases = [
+        { package_name: "   \\t\\n ", nodes: NODES },
+        { package_name: "", nodes: NODES },
+        { package_name: null, nodes: NODES },
+        { package_name: 123, nodes: NODES },
+        { nodes: NODES },
+        { package_name: "   ", nodes: COMPOSE_NODES },
+      ];
+      let idx = 0;
+      const rl = createInterface({ input: process.stdin });
+      rl.on("line", (line) => {
+        const req = JSON.parse(line);
+        if (req.op === "ping") {
+          process.stdout.write(JSON.stringify({ id: req.id, ok: true, op: "ping", data: {} }) + "\\n");
+        } else if (req.op === "capture") {
+          const item = cases[idx++];
+          process.stdout.write(JSON.stringify({
+            id: req.id,
+            ok: true,
+            op: "capture",
+            seq: idx,
+            data: {
+              seq: idx,
+              capture: {
+                screen_dimensions: { width: 1080, height: 2400 },
+                ...item,
+              },
+            },
+          }) + "\\n");
+        } else if (req.op === "shutdown") {
+          rl.close();
+          process.exit(0);
+        }
+      });
+      `,
+    );
+
+    const driver = new AndroidEngineDriver("emulator-5554", dir, bin, { dexPath: fakeDex });
+    try {
+      for (let i = 0; i < 5; i += 1) {
+        const out = await driver.capture({ captureType: "get_ui_state" });
+        expect(out.answered).toBe(true);
+        if (!out.answered) throw new Error(`expected answered fallback capture ${i}`);
+        expect(out.reply.package_name).toBe("com.android.settings");
+      }
+
+      const noneOut = await driver.capture({ captureType: "get_ui_state" });
+      expect(noneOut.answered).toBe(true);
+      if (!noneOut.answered) throw new Error("expected answered empty-package capture");
+      expect(noneOut.reply.package_name).toBeUndefined();
+    } finally {
+      await driver.close();
+    }
+  });
+
   test("falls back to AdbDriver capture when DEX is absent or engine returns ok:false", async () => {
     const { bin } = makeFakeAdb(
       "adb-fallback",

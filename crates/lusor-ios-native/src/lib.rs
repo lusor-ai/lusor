@@ -1265,8 +1265,12 @@ pub async fn developer_mode(udid: &str, action: DeveloperModeAction) -> Result<(
 /// the USB steps (usbmuxd, lockdown pairing) are skipped.
 pub async fn connect<S: PairingStore>(mut opts: ConnectOptions<S>) -> Result<Session> {
     if let Some(open) = opts.network.take() {
-        return connect_network(open, opts).await;
+        return Box::pin(connect_network(open, opts)).await;
     }
+    Box::pin(connect_usb(opts)).await
+}
+
+async fn connect_usb<S: PairingStore>(opts: ConnectOptions<S>) -> Result<Session> {
     let p = &opts.progress;
     let dev = pick(opts.udid.as_deref()).await?;
     let udid = dev.udid.clone();
@@ -1298,7 +1302,7 @@ pub async fn connect<S: PairingStore>(mut opts: ConnectOptions<S>) -> Result<Ses
 
     let conn = bounded("tunnel", STEP_TIMEOUT, quiet(tunnel(&dev, &pairing))).await?;
     step(p, "tunnel", &format!("{} services", conn.1.services.len()));
-    finish(conn, phone, opts, Some((udid, pairing)), None).await
+    Box::pin(finish(conn, phone, opts, Some((udid, pairing)), None)).await
 }
 
 /// [`connect`] over [`ConnectOptions::network`]: the tunnel, then RSD, the
@@ -1317,7 +1321,7 @@ async fn connect_network<S: PairingStore>(
         rsd_port,
         keepalive,
     } = net;
-    let adapter = idevice::tcp::adapter::Adapter::new(Box::new(stream), client_ip, server_ip);
+    let adapter = boxed_net_adapter(stream, client_ip, server_ip);
     let mut conn = bounded("tunnel", STEP_TIMEOUT, rsd(adapter, rsd_port)).await?;
     let rsd_udid = conn
         .1
@@ -1378,7 +1382,7 @@ async fn connect_network<S: PairingStore>(
         "developer_mode",
         &format!("{} {} iOS {}", phone.name, phone.model, phone.ios_version),
     );
-    finish(conn, phone, opts, None, Some(keepalive)).await
+    Box::pin(finish(conn, phone, opts, None, Some(keepalive))).await
 }
 
 pub(crate) fn ios_major(version: &str) -> u32 {
@@ -1404,7 +1408,7 @@ async fn finish<S: PairingStore>(
     let detail = match bounded(
         "ddi",
         DDI_TIMEOUT,
-        ddi::ensure(&mut conn, opts.ddi.as_ref(), true),
+        Box::pin(ddi::ensure(&mut conn, opts.ddi.as_ref(), true)),
     )
     .await?
     {
@@ -1417,14 +1421,15 @@ async fn finish<S: PairingStore>(
                 ));
             };
             drop(conn);
-            let (c, v) = rebuild(&udid, &pairing).await?;
+            let (c, v) = Box::pin(rebuild(&udid, &pairing)).await?;
             conn = c;
             format!("{installed}; transport rebuilt; {v}")
         }
     };
     step(p, "ddi", &detail);
 
-    let (uhid, indigo, surfaces) = bounded("input", STEP_TIMEOUT, open_input(&mut conn)).await?;
+    let (uhid, indigo, surfaces) =
+        bounded("input", STEP_TIMEOUT, Box::pin(open_input(&mut conn))).await?;
     step(p, "input", &format!("{} surfaces", surfaces.len()));
 
     let mut allow_alternate_displays = surfaces.len() >= display::MULTI_DISPLAY_MIN_SURFACES
@@ -1469,14 +1474,14 @@ async fn finish<S: PairingStore>(
     let st = bounded(
         "display",
         STEP_TIMEOUT,
-        stream::start(
+        Box::pin(stream::start(
             &mut conn,
             sinks.clone(),
             initial_display_id,
             &candidate_ids,
             &[],
             allow_alternate_displays,
-        ),
+        )),
     )
     .await?;
     step(p, "display", "startMediaStream audio+video OK");
@@ -1748,33 +1753,69 @@ pub(crate) async fn lockdown_info(ld: &mut LockdownClient) -> Result<PhoneInfo> 
     })
 }
 
-/// CoreDeviceProxy tunnel, userspace TCP, and RSD handshake.
-pub(crate) async fn tunnel(dev: &UsbmuxdDevice, pf: &PairingFile) -> Result<Conn> {
-    let provider = pairing::PairedProvider::new(provider(dev), pf.clone());
-    let proxy = CoreDeviceProxy::connect(&provider)
-        .await
-        .map_err(tx("CoreDeviceProxy::connect"))?;
+#[inline(never)]
+pub(crate) fn boxed_net_adapter(
+    stream: Box<dyn ReadWrite>,
+    client_ip: IpAddr,
+    server_ip: IpAddr,
+) -> Box<idevice::tcp::adapter::Adapter> {
+    Box::new(idevice::tcp::adapter::Adapter::new(
+        Box::new(stream),
+        client_ip,
+        server_ip,
+    ))
+}
+
+#[inline(never)]
+fn create_software_tunnel_boxed(
+    proxy: CoreDeviceProxy,
+) -> Result<(Box<idevice::tcp::adapter::Adapter>, u16)> {
     let port = proxy.tunnel_info().server_rsd_port;
-    let adapter = proxy
-        .create_software_tunnel()
-        .map_err(tx("create_software_tunnel"))?;
-    rsd(adapter, port).await
+    match proxy.create_software_tunnel() {
+        Ok(adapter) => Ok((Box::new(adapter), port)),
+        Err(err) => Err(tx("create_software_tunnel")(err)),
+    }
+}
+
+#[inline(never)]
+fn start_adapter_handle(mut adapter: Box<idevice::tcp::adapter::Adapter>) -> AdapterHandle {
+    adapter.set_send_window(256 * 1024);
+    adapter.set_mss(1400);
+    adapter.to_async_handle()
+}
+
+/// CoreDeviceProxy tunnel, userspace TCP, and RSD handshake.
+pub(crate) fn tunnel<'a>(
+    dev: &'a UsbmuxdDevice,
+    pf: &'a PairingFile,
+) -> Pin<Box<dyn Future<Output = Result<Conn>> + Send + 'a>> {
+    Box::pin(async move {
+        let provider = pairing::PairedProvider::new(provider(dev), pf.clone());
+        let proxy = CoreDeviceProxy::connect(&provider)
+            .await
+            .map_err(tx("CoreDeviceProxy::connect"))?;
+        let (adapter, port) = create_software_tunnel_boxed(proxy)?;
+        rsd(adapter, port).await
+    })
 }
 
 /// The userspace TCP stack over a tunnel, and the RSD handshake on `port`.
-pub(crate) async fn rsd(mut adapter: idevice::tcp::adapter::Adapter, port: u16) -> Result<Conn> {
-    adapter.set_send_window(256 * 1024);
-    adapter.set_mss(1400);
-    let mut tcp = adapter.to_async_handle();
-    let s = tcp
-        .connect(port)
-        .await
-        .map_err(|e| Error::new("transport", format!("tcp connect [server]:{port}: {e}")))?;
-    let stream: Box<dyn ReadWrite> = Box::new(s);
-    let hs = RsdHandshake::new(stream)
-        .await
-        .map_err(tx("RsdHandshake"))?;
-    Ok((tcp, hs))
+pub(crate) fn rsd(
+    adapter: Box<idevice::tcp::adapter::Adapter>,
+    port: u16,
+) -> Pin<Box<dyn Future<Output = Result<Conn>> + Send>> {
+    Box::pin(async move {
+        let mut tcp = start_adapter_handle(adapter);
+        let s = tcp
+            .connect(port)
+            .await
+            .map_err(|e| Error::new("transport", format!("tcp connect [server]:{port}: {e}")))?;
+        let stream: Box<dyn ReadWrite> = Box::new(s);
+        let hs = RsdHandshake::new(stream)
+            .await
+            .map_err(tx("RsdHandshake"))?;
+        Ok((tcp, hs))
+    })
 }
 
 /// After a cryptex install: wait for the phone to come back (it may
@@ -1791,7 +1832,7 @@ async fn rebuild(udid: &str, pf: &PairingFile) -> Result<(Conn, String)> {
         let Some(dev) = devs.into_iter().find(|d| d.udid == udid) else {
             continue;
         };
-        let attempt = async {
+        let attempt = Box::pin(async {
             let mut c = quiet(async {
                 let mut ld = lockdown(&dev).await?;
                 ld.start_session(pf).await.map_err(tx("start_session"))?;
@@ -1799,9 +1840,9 @@ async fn rebuild(udid: &str, pf: &PairingFile) -> Result<(Conn, String)> {
                 tunnel(&dev, pf).await
             })
             .await?;
-            let (v, _) = ddi::ensure(&mut c, None, false).await?;
+            let (v, _) = Box::pin(ddi::ensure(&mut c, None, false)).await?;
             Ok::<_, Error>((c, v))
-        };
+        });
         match tokio::time::timeout(STEP_TIMEOUT, attempt).await {
             Ok(Ok(r)) => return Ok(r),
             Ok(Err(e)) => last = e.to_string(),
@@ -2014,20 +2055,23 @@ async fn uninstall_app_rsd((tcp, hs): &mut Conn, bundle_id: &str) -> Result<()> 
 /// Stop an app on an already paired USB phone without opening a display session.
 /// The developer services must already be available. `None` means the app was not running.
 pub async fn kill_usb_app(udid: Option<&str>, bundle_id: &str) -> Result<Option<u32>> {
-    check_kill_bundle_id(bundle_id)?;
-    let dev = pick(udid).await?;
-    let bytes = DefaultPairingStore::from_env()
-        .get(&dev.udid)
-        .await?
-        .ok_or_else(|| Error::new("pairing", "no stored pairing record for the iPhone"))?;
-    let pairing = PairingFile::from_bytes(&bytes)
-        .map_err(|_| Error::new("pairing", "the stored pairing record did not parse"))?;
-    let mut conn = bounded("tunnel", STEP_TIMEOUT, quiet(tunnel(&dev, &pairing))).await?;
-    bounded(
-        "kill",
-        LAUNCH_TIMEOUT,
-        kill_running_app(&mut conn, bundle_id),
-    )
+    Box::pin(async move {
+        check_kill_bundle_id(bundle_id)?;
+        let dev = pick(udid).await?;
+        let bytes = DefaultPairingStore::from_env()
+            .get(&dev.udid)
+            .await?
+            .ok_or_else(|| Error::new("pairing", "no stored pairing record for the iPhone"))?;
+        let pairing = PairingFile::from_bytes(&bytes)
+            .map_err(|_| Error::new("pairing", "the stored pairing record did not parse"))?;
+        let mut conn = bounded("tunnel", STEP_TIMEOUT, quiet(tunnel(&dev, &pairing))).await?;
+        bounded(
+            "kill",
+            LAUNCH_TIMEOUT,
+            kill_running_app(&mut conn, bundle_id),
+        )
+        .await
+    })
     .await
 }
 
@@ -2511,12 +2555,16 @@ impl Session {
             None => true,
         };
         if uhid_closed {
-            self.reopen_uhid().await?;
+            Box::pin(self.reopen_uhid()).await?;
         }
         self.note_input();
         let out = guarded(&mut self.uhid, &mut self.poisoned, what, VERB_TIMEOUT, f).await;
         self.note_input();
-        self.after_input(InputKind::Uhid, out).await
+        if out.is_err() {
+            Box::pin(self.after_input(InputKind::Uhid, out)).await
+        } else {
+            out
+        }
     }
 
     async fn indigo<T>(
@@ -2531,19 +2579,29 @@ impl Session {
             None => true,
         };
         if indigo_closed {
-            self.reopen_indigo().await?;
+            Box::pin(self.reopen_indigo()).await?;
         }
         self.note_input();
         let out = guarded(&mut self.indigo, &mut self.poisoned, what, limit, f).await;
         self.note_input();
-        self.after_input(InputKind::Indigo, out).await
+        if out.is_err() {
+            Box::pin(self.after_input(InputKind::Indigo, out)).await
+        } else {
+            out
+        }
     }
 
     /// HID acts only while the display stream is live, so a parked stream
-    /// restarts before sending input.
+    /// restarts before sending input, and input on a new stream waits until the
+    /// phone acts on it.
     async fn input_ready(&mut self) -> Result<()> {
         if self.stream.is_none() {
-            self.restart_stream().await?;
+            Box::pin(self.restart_stream()).await?;
+        }
+        if let Some(st) = &self.stream
+            && !st.wait_input_live().await
+        {
+            log::warn!("display stream has sent no video yet; the phone may ignore this input");
         }
         Ok(())
     }

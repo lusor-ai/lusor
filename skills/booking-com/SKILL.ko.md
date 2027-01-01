@@ -12,7 +12,9 @@ bundle_id: com.booking.BookingApp
 ## 앱 실행 및 이동
 - Android에서는 `phone_open({app: "com.booking"})`, iPhone에서는 `phone_open({app: "com.booking.BookingApp"})`로 앱을 엽니다.
 - 최초 실행 시 "Please turn on notifications" 창이 뜨면 "Not now"를 탭합니다. 이어지는 로그인 시트는 X로 닫아 비회원으로 탐색합니다.
-- 상단 탭은 Stays, Flights, Car rental이고 하단 바에는 Search, Saved, Bookings, Sign in이 있습니다. 위치가 아니라 라벨로 탭을 선택합니다.
+- 상단 탭은 Stays, Flights, Car rental이며(Android 71.8에서는 Transfers와 Attractions도 표시됨), 하단 바에는 Search, Saved, Bookings, Sign in이 있습니다. 위치가 아니라 라벨로 탭을 선택합니다.
+
+게스트 모드 Compose 동작 특이점, 캘린더 체크아웃 라벨 변경, SeekBar 인원 스테퍼, 중첩 Filter 시트의 오래된 ref, 객실 요금 성인당 가격 함정, 리뷰 세부 점수, Map에서 List로 돌아오기까지 자세한 Android 16 참고 사항은 [`references/android-stays-stress-guide.ko.md`](references/android-stays-stress-guide.ko.md)를 여세요.
 
 ## 검색
 1. Search 화면에서 Stays가 선택된 상태로 목적지 입력 칸을 탭하고 일치하는 추천 항목을 고릅니다.

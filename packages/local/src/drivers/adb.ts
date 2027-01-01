@@ -712,23 +712,66 @@ export class AdbDriver implements DeviceDriver {
     }
   }
 
+  private async dumpToFile(
+    dumpPath: string,
+    compressed: boolean,
+    signal?: AbortSignal,
+  ): Promise<{ ok: true } | { ok: false; error: string; notIdle: boolean }> {
+    const args = ["shell", "uiautomator", "dump", ...(compressed ? ["--compressed"] : []), dumpPath];
+    const r = await this.adb(args, signal, CAPTURE_TIMEOUT_MS);
+    const printed = `${r.stdout.toString("utf8")}\n${r.stderr}`.trim();
+    const notIdle = printed.toLowerCase().includes(NOT_IDLE);
+    if (r.code !== 0 || notIdle || /\b(?:ERROR|Error|Exception)\b|monkey aborted/.test(printed)) {
+      return { ok: false, error: shellFailure(printed) || `exit ${r.code}`, notIdle };
+    }
+    return { ok: true };
+  }
+
   private async dumpXml(signal?: AbortSignal): Promise<string> {
     const first = await this.adb(["exec-out", "uiautomator", "dump", "--windows", "/dev/tty"], signal, CAPTURE_TIMEOUT_MS);
     const direct = first.stdout.toString("utf8");
     const selected = activeWindowXml(direct);
     if (selected) return selected;
     // Keep the file-based retry single-window. Never persist a multi-window dump.
-    const notIdle = `${direct}\n${first.stderr}`.includes(NOT_IDLE);
+    const firstNotIdle = `${direct}\n${first.stderr}`.toLowerCase().includes(NOT_IDLE);
+    let sawNotIdle = firstNotIdle;
+    let fallbackNotIdle = false;
     const dumpPath = `${pinnedFileConfinement.runtimeRoot}lusor-ui-${randomUUID()}.xml`;
     try {
-      const dumped = await this.shellStep(["uiautomator", "dump", dumpPath], signal, CAPTURE_TIMEOUT_MS);
-      if (!dumped.ok) throw new Error(`uiautomator dump: ${dumped.error}`);
-      const xml = (await this.adb(["exec-out", "cat", dumpPath], signal)).stdout.toString("utf8");
-      if (notIdle && !xml.includes("<hierarchy")) throw new Error("no tree");
+      let dumped = await this.dumpToFile(dumpPath, firstNotIdle, signal);
+      if (!dumped.ok && !firstNotIdle && dumped.notIdle && !signal?.aborted) {
+        sawNotIdle = true;
+        dumped = await this.dumpToFile(dumpPath, true, signal);
+      }
+      if (!dumped.ok) {
+        if (dumped.notIdle) {
+          sawNotIdle = true;
+          fallbackNotIdle = true;
+        }
+        throw new Error(`uiautomator dump: ${dumped.error}`);
+      }
+      const cat = await this.adb(["exec-out", "cat", dumpPath], signal);
+      if (cat.overflowed) {
+        throw new Error("uiautomator dump read: output exceeded limit");
+      }
+      if (cat.code !== 0) {
+        throw new Error(`uiautomator dump read: ${firstLine(cat)}`);
+      }
+      const xml = cat.stdout.toString("utf8");
+      if (sawNotIdle && !xml.includes("<hierarchy")) {
+        const snippet = xml.trim().slice(0, 200);
+        throw new Error(snippet ? `no tree: ${snippet}` : "no tree");
+      }
       return xml;
     } catch (err) {
-      // The second dump often runs out of time here, and its own error would hide why the first one failed.
-      if (notIdle) throw new Error(`the screen did not go idle, so its UI tree could not be read; it may be animating (uiautomator: ${NOT_IDLE})`);
+      if (sawNotIdle) {
+        const base = `the screen did not go idle, so its UI tree could not be read; it may be animating (uiautomator: ${NOT_IDLE})`;
+        const detail = errorText(err).trim();
+        if (!fallbackNotIdle && detail && !detail.toLowerCase().includes(NOT_IDLE)) {
+          throw new Error(`${base}; fallback: ${detail}`);
+        }
+        throw new Error(base);
+      }
       throw err;
     } finally {
       await this.shellStep(["rm", "-f", dumpPath]).catch(() => undefined);

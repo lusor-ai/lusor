@@ -1569,6 +1569,133 @@ describe("AdbDriver capture of a screen that does not go idle", () => {
     const out = await capture("adb-not-idle-twice", `echo "${IDLE}"`);
     expect(out).toMatchObject({ answered: false, status: 503, error: expect.stringContaining("could not get idle state") });
   });
+
+  test("falls back directly to a single-window compressed file dump on not-idle and removes the file", async () => {
+    const xml = '<hierarchy rotation="0"><node package="demo.app" bounds="[0,0][300,300]" text="Recovered" /></hierarchy>';
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-not-idle-compressed-ok",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ] && [ "$5" = "dump" ] && [ "$6" = "--compressed" ]; then\n`
+        + `  printf 'UI hierchary dumped to: %s\\n' "$7"\n`
+        + `elif [ "$3" = "exec-out" ] && [ "$4" = "cat" ]; then\n`
+        + `  printf '%s\\n' '${xml}'\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    if (!out.answered) throw new Error(out.error);
+    expect(out.reply.nodes?.map((n) => n.text)).toEqual(["Recovered"]);
+
+    const all = readCalls();
+    const fileDumps = all.filter((c) => c[2] === "shell" && c[3] === "uiautomator" && c[4] === "dump");
+    expect(fileDumps).toHaveLength(1);
+    expect(fileDumps[0]?.[5]).toBe("--compressed");
+    const dumpPath = fileDumps[0]?.[6] ?? "";
+    expect(dumpPath).toMatch(/^\/data\/local\/tmp\/lusor-ui-[0-9a-f-]{36}\.xml$/);
+    expect(fileDumps[0]).not.toContain("--windows");
+
+    const catIdx = all.findIndex((c) => c[2] === "exec-out" && c[3] === "cat" && c[4] === dumpPath);
+    const rmIdx = all.findIndex((c) => c[2] === "shell" && c[3] === "rm" && c[4] === "-f" && c[5] === dumpPath);
+    expect(catIdx).toBeGreaterThan(-1);
+    expect(rmIdx).toBeGreaterThan(catIdx);
+  });
+
+  test("preserves distinct fallback error detail alongside not-idle and skips cat when dump fails", async () => {
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-not-idle-compressed-denied",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf 'Permission denied\\n' >&2\n`
+        + `  exit 1\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    expect(out).toMatchObject({ answered: false, status: 503 });
+    if (out.answered) throw new Error("expected capture to fail");
+    expect(out.error).toContain("could not get idle state");
+    expect(out.error).toContain("Permission denied");
+
+    const all = readCalls();
+    expect(all.some((c) => c[2] === "exec-out" && c[3] === "cat")).toBe(false);
+    const fileDump = all.find((c) => c[2] === "shell" && c[3] === "uiautomator" && c[4] === "dump");
+    expect(fileDump?.[5]).toBe("--compressed");
+    const dumpPath = fileDump?.[6] ?? "";
+    expect(all).toContainEqual(["-s", "emulator-5554", "shell", "rm", "-f", dumpPath]);
+  });
+
+  test("preserves cat error detail alongside not-idle when reading the compressed dump fails", async () => {
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-not-idle-cat-failed",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf 'UI hierchary dumped to: %s\\n' "$7"\n`
+        + `elif [ "$3" = "exec-out" ] && [ "$4" = "cat" ]; then\n`
+        + `  printf 'cat: Permission denied\\n' >&2\n`
+        + `  exit 1\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    expect(out).toMatchObject({ answered: false, status: 503 });
+    if (out.answered) throw new Error("expected capture to fail");
+    expect(out.error).toContain("could not get idle state");
+    expect(out.error).toContain("Permission denied");
+
+    const all = readCalls();
+    const fileDump = all.find((c) => c[2] === "shell" && c[3] === "uiautomator" && c[4] === "dump");
+    const dumpPath = fileDump?.[6] ?? "";
+    expect(all).toContainEqual(["-s", "emulator-5554", "shell", "rm", "-f", dumpPath]);
+  });
+
+  test("stops before cat on exit-0 uppercase ERROR not-idle without duplicating fallback detail", async () => {
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-not-idle-exit0-uppercase",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    expect(out).toMatchObject({ answered: false, status: 503 });
+    if (out.answered) throw new Error("expected capture to fail");
+    expect(out.error).toContain("could not get idle state");
+    expect(out.error).not.toContain("fallback:");
+    expect(readCalls().some((c) => c[2] === "exec-out" && c[3] === "cat")).toBe(false);
+  });
+
+  test("retries once with --compressed when no-active-window uncompressed fallback hits not-idle", async () => {
+    const noActive = '<displays><display id="0"><window id="10" layer="1" active="false" type="TYPE_APPLICATION">'
+      + '<hierarchy rotation="0"><node package="demo.app" bounds="[0,0][300,300]" text="Background" /></hierarchy>'
+      + '</window></display></displays>';
+    const compressedXml = '<hierarchy rotation="0"><node package="demo.app" bounds="[0,0][300,300]" text="Compressed" /></hierarchy>';
+    const { driver: stub, readCalls } = makeArgvAdbStub(
+      "adb-no-active-uncompressed-not-idle",
+      `if [ "$3" = "exec-out" ] && [ "$4" = "uiautomator" ]; then\n`
+        + `  printf '%s\\n' '${noActive}'\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ] && [ "$5" = "dump" ] && [ "$6" = "--compressed" ]; then\n`
+        + `  printf 'UI hierchary dumped to: %s\\n' "$7"\n`
+        + `elif [ "$3" = "shell" ] && [ "$4" = "uiautomator" ] && [ "$5" = "dump" ]; then\n`
+        + `  printf '%s\\n' "${IDLE}"\n`
+        + `elif [ "$3" = "exec-out" ] && [ "$4" = "cat" ]; then\n`
+        + `  printf '%s\\n' '${compressedXml}'\n`
+        + `fi`,
+    );
+    const out = await stub.capture({ captureType: "state" });
+    if (!out.answered) throw new Error(out.error);
+    expect(out.reply.nodes?.map((n) => n.text)).toEqual(["Compressed"]);
+
+    const all = readCalls();
+    const fileDumps = all.filter((c) => c[2] === "shell" && c[3] === "uiautomator" && c[4] === "dump");
+    expect(fileDumps).toHaveLength(2);
+    const dumpPath = fileDumps[0]?.[5] ?? "";
+    expect(dumpPath).toMatch(/^\/data\/local\/tmp\/lusor-ui-[0-9a-f-]{36}\.xml$/);
+    expect(fileDumps[0]).toEqual(["-s", "emulator-5554", "shell", "uiautomator", "dump", dumpPath]);
+    expect(fileDumps[1]).toEqual(["-s", "emulator-5554", "shell", "uiautomator", "dump", "--compressed", dumpPath]);
+    expect(all).toContainEqual(["-s", "emulator-5554", "exec-out", "cat", dumpPath]);
+    expect(all).toContainEqual(["-s", "emulator-5554", "shell", "rm", "-f", dumpPath]);
+  });
 });
 
 describe("argvLogScript", () => {

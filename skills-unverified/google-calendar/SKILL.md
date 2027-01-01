@@ -1,9 +1,10 @@
 ---
 name: google-calendar
-description: Search and create events in Calendar on Android with phone-cli, tested on Samsung Galaxy A73 where Google Calendar package was not installed and Samsung Calendar handled the Google account.
-keywords: [calendar, google calendar, samsung calendar, events, search, create event, android]
+description: Navigate months, search entries, preview a blank event or check next-week meeting availability in Google Calendar for Android.
+keywords: [calendar, availability, meeting, scheduling, search, month, preview]
 platform: android
-app_package: com.samsung.android.calendar
+app_package: com.google.android.calendar
+author: towt u
 ---
 
 # Google Calendar

@@ -9,6 +9,8 @@ bundle_id: com.expedia.bookings
 
 # Expedia
 
+On Android, open [`references/android-search-filters-flights.md`](references/android-search-filters-flights.md) before a filtered stay search or any flight search. It covers taps and scrolls that report ok and do the wrong thing.
+
 ## Opening and moving around
 - Open it with `phone_open({app: "com.expedia.bookings"})`. The id is the same on Android and iPhone.
 - Searching works without signing in.

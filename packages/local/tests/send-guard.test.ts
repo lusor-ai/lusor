@@ -1189,4 +1189,12 @@ describe("compareDestination phone numbers", () => {
       }
     }
   });
+
+  test("still refuses numbers too short to compare", () => {
+    for (const [task, screen] of [["0012345", "00 12345"], ["+376 01234", "+376 1234"]] as const) {
+      const compare = compareDestination(task, screen);
+      expect(compare, `${task} / ${screen}`).toEqual({ result: "mismatch", kind: "phone" });
+      expect(destinationRefuses(compare)).toBe(true);
+    }
+  });
 });

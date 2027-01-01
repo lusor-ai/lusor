@@ -883,12 +883,13 @@ function maybeSamePhone(a: string, b: string): boolean {
   const split = (raw: string) => {
     const { digits } = phoneParts(raw);
     // Only "+" or "00" proves a country code: a Chinese mobile number is also 11 digits starting with 1.
-    const code = /^(?:\+|00)/.test(raw) ? COUNTRY_CODE_RE.exec(digits)?.[0] ?? "" : "";
+    const code = /^(?:\+|00)/.test(raw.trim()) ? COUNTRY_CODE_RE.exec(digits)?.[0] ?? "" : "";
     return { digits, code, national: digits.slice(code.length).replace(/^0/, "") };
   };
   const [x, y] = [split(a), split(b)];
+  if (x.digits.length < 7 || y.digits.length < 7) return false;
   if (x.digits === y.digits) return true;
-  return x.national === y.national && (!x.code || !y.code || x.code === y.code);
+  return x.national.length >= 6 && x.national === y.national && (!x.code || !y.code || x.code === y.code);
 }
 const phonesIn = (s: string) => [...s.matchAll(PHONE_RE)].map((m) => m[0]).filter((p) => p.replace(/\D/g, "").length >= 7);
 const emailsIn = (s: string) => [...s.matchAll(EMAIL_RE)].map((m) => m[0].toLowerCase());

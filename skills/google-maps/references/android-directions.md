@@ -71,3 +71,16 @@ the Overflow menu and tap "Edit stops".
 3. Read the order again, then tap Done.
 
 Tap Preview only when the task asks to step through the route.
+
+## Remove a stop
+
+1. Open the Overflow menu and tap "Edit stops".
+2. Take a fresh snapshot. Tap the remove control whose label names the stop,
+   such as "Remove waypoint Connaught Place". Use the ref from this snapshot,
+   because an older ref can fail as stale.
+3. Take another snapshot. Check that the named stop is gone and the other
+   places are in the right order.
+4. Tap Done, then read the route and the selected mode tab again.
+
+The remove label was seen on Google Maps 25.11 on an Android 16 emulator, with
+the stop last in the list. Removing a middle stop was not checked.

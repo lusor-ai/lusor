@@ -21,6 +21,13 @@ After approval, reread the same covered scope and its boundary intervals and che
 
 Inspect each fresh screen before acting. Match one intended control uniquely and use its current ref and seq. Obtain a new snapshot after each action. Stop on unexpected dialogs, unknown screens, ambiguous controls, or errors. On stale_ref during safe navigation, read again and resolve the control once. Never retry Save.
 
+## Android 16 emulator notes (API 36, phone-cli 0.7.7)
+
+Observed with Google Calendar `2025.08.1-730459342-release` on an ARM64 Android 16 emulator (`sdk_gphone64_arm64`). This is emulator evidence, not real-phone verification.
+
+- Search: typing a query left the results list empty until `phone press enter`. Take a fresh snapshot afterward. Annual holidays returned one result per year, so open the result for the requested year.
+- Drawer selector: a text selector using the full `Show Calendar List and Settings drawer` label returned `not_found` even though the button appeared in the fresh tree. Use its current ref and matching `seq`, then reread after selecting a view.
+
 ## Android 16 real-phone notes (OnePlus Nord CE 4)
 
 Verified on a real OnePlus Nord CE 4 (CPH2613, Android 16) running Google Calendar `2026.48.0-1037621101-release` with `lusor-ai` `0.2.11` over local USB ADB.

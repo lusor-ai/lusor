@@ -24,7 +24,7 @@ This file avoids double hyphens, so options of `phone tap` and `phone type` are 
 ## Setting filters
 
 - Sort choices are `Best match`, `Price: low to high`, `Price: high to low`, `Best reviews` and `Newest`.
-- Price: type Min, read the screen again, then type Max with the clear option. Etsy can fill Max by itself, and typing without clearing appends to it. Asking for 1,000 to 3,000 gave 1,000 to 10,003,000.
+- Price: type Min, read the screen again, then type Max with the clear option. Etsy can fill Max by itself, and typing without clearing joins the two numbers, in either order. Asking for 1,000 to 3,000 gave a Max of 10,003,000 in one run and 30,001,000 in another.
 - For a real object, set `Item format` to `Physical items`. This leaves out listings sold only as downloads, but a physical listing can still offer a file as one of its options.
 - A ticked box shows `checked` on the unlabeled row just above its label, not on the checkbox.
 - Collapse a section to read its value under the heading, such as `₹500 to ₹1,500`.

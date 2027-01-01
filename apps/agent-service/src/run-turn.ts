@@ -5,6 +5,7 @@ import type { RunnerTimeMs } from "./interact-code.js";
 import { normalizeDirectActions } from "./interact-direct.js";
 import { promptAsWritten } from "./skill-paths.js";
 import { hasRegisteredModelProvider } from "./model-provider.js";
+import { missingProviderApiKeyRefusal } from "./run-failure.js";
 import {
   getAddressOpener,
   getDirectRunner,
@@ -78,7 +79,13 @@ export async function runTurn(req: RunConfig, session: AgentSession, opts: RunTu
     opts.readTool);
   if (!signal.aborted) {
     opts.onPrompt?.();
-    await promptAsWritten(session, prompt);
+    try {
+      await promptAsWritten(session, prompt);
+    } catch (err) {
+      const refusal = missingProviderApiKeyRefusal(err, !hasRegisteredModelProvider());
+      if (refusal) throw refusal;
+      throw err;
+    }
   }
   console.log(`[agent-service] Session ${req.session_id} completed`);
 }

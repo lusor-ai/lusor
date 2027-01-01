@@ -44,6 +44,15 @@
       "device": "vivo 1935",
       "os_version": "Android 10",
       "app_version": "21.51.370"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Use phone-cli over USB to filter NASA search results to Channels, locate the Apollo 11 moonwalk under Popular on the verified NASA channel, and inspect the Nancy Grace Roman Space Telescope playlist count and menu without saving.",
+      "platform": "android",
+      "device": "Samsung SM-X115",
+      "os_version": "Android 14",
+      "app_version": "21.51.370"
     }
   ]
 }

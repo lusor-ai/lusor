@@ -11,7 +11,18 @@ author: KentBrian054
 
 ## Opening
 - Open it with `phone_open({app: "org.telegram.messenger"})`.
+- For the direct APK from telegram.org, use `phone_open({app: "org.telegram.messenger.web"})` instead. For a requested calling code lookup, use the signed out flow below and stop at the phone-number form.
 - If a passcode, login or SMS code screen shows, stop and ask the person. Never type a code, phone number or password.
+
+## Signed out country lookup
+The English UI below was observed on Telegram 13.5.0 from telegram.org on an Android 17 emulator. Use the picker to read calling codes without selecting a country.
+
+1. If **Your phone number** is already visible, go straight to the picker. From the welcome screen, tap **Start Messaging** by text. The form can appear briefly before a system prompt. Wait briefly and read again if you see the form or an empty tree. Stop if the tree stays empty.
+2. If Android asks Telegram to make and manage phone calls, use Android Back once to dismiss the prompt. Check for **Your phone number**. Stop if the prompt persists or another dialog appears. Ask before changing any permission.
+3. On the form, tap **Country** by description. Leave **Country code**, **Phone number** and **Done** alone. Check for **Choose a country**.
+4. Tap **Search** by description. Type only when the empty search input is focused. It may show the placeholder **Search**. Check that neither **Clear** nor **Clear All** is present. Read the country and prefix together from a result row. If several names match, use the exact requested name or ask which country the person means. A shared prefix such as +1 cannot identify a country on its own.
+5. If **No results** appears in the country picker, check that the query is focused. Tap the search field's X, labeled **Clear** by description or **Clear All** by description. Confirm that the empty search input has focus. Try a corrected name once if available. If it still fails, report that no match appeared.
+6. Leave the result unselected. Use Android Back once to return to **Choose a country** and again to return to **Your phone number**. Check each destination and stop at the form. Another Back can exit Telegram.
 
 ## The chat list cannot be read directly
 Telegram draws the conversation rows on a canvas, so they reach the accessibility tree as empty nodes. A snapshot of the chat list returns rows with no name, no message preview and no time. This is the app's own behaviour, not a driver fault, and a screen read will not fix it.

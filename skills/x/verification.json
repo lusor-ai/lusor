@@ -17,6 +17,51 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "12.49"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Search OpenAI and open the top result, reproducing the bottom nav that auto hides on a scrolled feed and recovering with scroll up, a settle, and the desc selector",
+      "platform": "android",
+      "device": "Google Pixel 6a",
+      "os_version": "Android 16",
+      "app_version": "12.54.3-prod.01"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open a profile from a post and extract the bio, following and followers counts, and the pinned post, opening the profile by the avatar to avoid the Follow button",
+      "platform": "android",
+      "device": "Google Pixel 6a",
+      "os_version": "Android 16",
+      "app_version": "12.54.3-prod.01"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open a post and extract the engagement counts and the top reply, clearing the sticky reply composer occlusion by scrolling the content up",
+      "platform": "android",
+      "device": "Google Pixel 6a",
+      "os_version": "Android 16",
+      "app_version": "12.54.3-prod.01"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open Explore with the desc selector and extract the trending list",
+      "platform": "android",
+      "device": "Google Pixel 6a",
+      "os_version": "Android 16",
+      "app_version": "12.54.3-prod.01"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Scroll Home and collect unique posts across passes, waiting for the feed refresh to settle before reading and deduping by handle",
+      "platform": "android",
+      "device": "Google Pixel 6a",
+      "os_version": "Android 16",
+      "app_version": "12.54.3-prod.01"
     }
   ]
 }

@@ -33,10 +33,10 @@ function shortResourceId(resourceId) {
  * Each candidate is sanitised before being returned.
  */
 function displayText(node) {
-    if (node.text && node.text.length > 0) {
+    if (node.text && node.text.trim().length > 0) {
         return sanitizeForPrompt(node.text);
     }
-    if (node.content_desc && node.content_desc.length > 0) {
+    if (node.content_desc && node.content_desc.trim().length > 0) {
         return sanitizeForPrompt(node.content_desc);
     }
     return '';

@@ -80,6 +80,25 @@ describe("formatElements", () => {
     expect(out[0]).toStartWith("    [1]<TextView />");
     expect(out[0]).not.toContain("[9]<Button");
   });
+
+  test("falls back to content_desc when text is whitespace-only", () => {
+    const back = node("back", "android.widget.Button", 100, {
+      text: "   ", content_desc: "Back", flags: { ...FLAGS, clickable: true },
+    });
+    const blankBoth = node("blank", "android.widget.Button", 200, {
+      text: "\n\t", content_desc: "   ", flags: { ...FLAGS, clickable: true },
+    });
+    const padded = node("padded", "android.widget.TextView", 300, {
+      text: "  Hello  ", content_desc: "Ignored",
+    });
+    const result = formatElements([back, blankBoth, padded]);
+    expect(result.elements).toBe([
+      '    [1]<Button /> "Back"  [0,100][1080,200]',
+      '    [2]<Button />  [0,200][1080,300]',
+      '    <TextView /> "  Hello  "  [0,300][1080,400]',
+    ].join("\n"));
+    expect(result.elements).not.toContain("Text escapes:");
+  });
 });
 
 describe("isValidAppId", () => {

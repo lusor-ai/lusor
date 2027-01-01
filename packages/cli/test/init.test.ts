@@ -469,6 +469,62 @@ describe("runInit", () => {
     expect(readFileSync(join(home, ".codex", "config.toml"), "utf8")).toBe(dottedToml);
   });
 
+  test("patches quoted and spaced mcp_servers.lusor TOML headers in place", () => {
+    const home = makeTempDir();
+    const cwd = makeTempDir();
+    mkdirSync(join(home, ".codex"), { recursive: true });
+
+    const headers = [
+      '["mcp_servers".lusor]',
+      "['mcp_servers'.lusor]",
+      "[mcp_servers . lusor]",
+    ];
+
+    for (const header of headers) {
+      const initialToml = [
+        "# Keep top comment",
+        header,
+        'url = "https://old.lusor.example/mcp"',
+        "enabled = true",
+        "",
+      ].join("\n");
+      writeFileSync(join(home, ".codex", "config.toml"), initialToml);
+
+      const updated = runInit({
+        clients: ["codex"],
+        auth: "api-key",
+        homeDir: home,
+        cwd,
+        env: { PATH: "" },
+      });
+      expect(updated.ok).toBe(true);
+      expect(updated.results[0]?.status).toBe("updated");
+
+      const nextRaw = readFileSync(join(home, ".codex", "config.toml"), "utf8");
+      expect(nextRaw).toContain("# Keep top comment");
+      expect(nextRaw).toContain(header);
+      expect(parseToml(nextRaw)).toEqual({
+        mcp_servers: {
+          lusor: {
+            url: "https://mcp.lusor.ai/mcp",
+            enabled: true,
+            bearer_token_env_var: "LUSOR_API_KEY",
+          },
+        },
+      });
+
+      const repeat = runInit({
+        clients: ["codex"],
+        auth: "api-key",
+        homeDir: home,
+        cwd,
+        env: { PATH: "" },
+      });
+      expect(repeat.ok).toBe(true);
+      expect(repeat.results[0]?.status).toBe("unchanged");
+    }
+  });
+
   test("strips Codex Authorization from http_headers subtable while preserving unrelated headers and comments", () => {
     const home = makeTempDir();
     const cwd = makeTempDir();

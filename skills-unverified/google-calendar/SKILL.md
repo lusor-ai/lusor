@@ -1,7 +1,7 @@
 ---
 name: google-calendar
-description: Find a 60-minute meeting slot next workweek in Google Calendar for Android, or explain why availability cannot be verified.
-keywords: [calendar, availability, meeting, scheduling]
+description: Find a 60-minute meeting slot next workweek in Google Calendar for Android, check a date, or preview weekly recurrence and custom notifications in a new event draft.
+keywords: [calendar, availability, meeting, scheduling, recurrence, notifications]
 platform: android
 app_package: com.google.android.calendar
 author: towtu
@@ -30,9 +30,35 @@ Verified on a real OnePlus Nord CE 4 (CPH2613, Android 16) running Google Calend
 - UI capture quirk: `snapshot`, `visible`, and selector `tap` on `res: "button2"` can fail intermittently after about 20 seconds with `uiautomator: could not get idle state`, even when raw `adb shell uiautomator dump` succeeds immediately. Workaround: retry with a fresh `snapshot` or dismiss the modal with `phone.back()`. See issue `https://github.com/lusor-ai/lusor/issues/226` (and Windows binary issue `https://github.com/lusor-ai/phone-cli/issues/52`).
 
 ## CPH2747 real-phone notes (phone-cli)
+
 - Device: CPH2747 (1080x2400) over USB ADB (`com.google.android.calendar`).
 - Stale refs: `eN` ref numbering shifts between month view and schedule/sheet transitions (e.g., Creation menu shifted between `e79` and `e40`). Re-run `snapshot -i` after every navigation transition before tapping.
 - Occlusion: Background toolbar icons and day cells remain in the tree marked `[occluded by ...]` while bottom sheets are open; ignore them.
 - Unfocused typing: `type` without an explicit target ref triggers an unfocused warning; target the title input explicitly by ref.
 - Sheet scrolling: `scroll down` on the Create Event sheet returned `ok` without scrolling the modal; use Collapse event sheet or Back to exit instead.
 - Deletion flow: Only delete an event when explicitly asked, and ask the user to confirm before tapping Delete. Open More options or Delete, wait for the `Delete this event?` dialog, and tap Delete on a fresh snapshot.
+
+## Date selection and event previews on Android
+
+Tested on Vivo V2132, Android 14, Calendar 2026.48.0-1037621101-release with phone-cli 0.7.7. These steps start on a dated screen with a month heading and Creation menu. Stop on an existing editor or an unexpected account prompt.
+
+### Check a date
+
+1. Read the current date with `snapshot -i`. Tap the current month heading by its fresh ref. In the month strip, match the full month by accessibility description. Check the year before crossing a year boundary.
+2. After choosing the month, wait for the transition to settle. Look for the checked month and the full weekday, day, month and year in the grid. A cell can include a changing item count. Use its current ref, never a partial text match or a stored number. If the grid is missing, read again before acting.
+3. Check the selected date against the dated header. A successful tap can still land on the wrong day. Close the strip via the month heading and recheck the date before creating a draft.
+
+### Preview a weekly event
+
+1. Target Creation menu by accessibility description. Select Event from the expanded menu. Verify New event, the requested date and the selected calendar. Ignore background controls behind the sheet.
+2. In a fresh draft, tap Does not repeat, then Every week. Read the event sheet again and verify Every week on the intended start date. Stop before Save.
+
+### Preview a custom notification
+
+1. Start a separate new Event as above. If the title keyboard is open, press Back once to hide it and verify the editor remains visible. An upward swipe over the keyboard can type into the title. Stop if unexpected input appears.
+2. Swipe up inside the sheet with the keyboard hidden. Choose Add notification, then Custom. Preserve existing alerts. A previously previewed offset can reappear as a preset even after discard, moving Custom down the list. Check the number, unit and delivery method. For a ten-hour alert, select Hours with 10 in the field and verify Hours before and As notification are checked.
+3. Done applies the choice inside the draft. Use a full `snapshot` to verify the exact offset alongside any defaults. Interactive output can omit static alert text.
+
+### Finish safely
+
+Ask before saving, inviting guests or changing existing events. For an explicitly disposable preview created in this run, tap Cancel, wait for Keep editing and Discard, then select Discard by text and verify the original date screen. If another app or System UI takes focus, pause until Calendar returns and verify the draft. If the tree is empty or a ref goes stale, read again. Never discard another draft. Keep account labels, event titles, attendees and device identifiers out of logs.

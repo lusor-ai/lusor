@@ -143,3 +143,35 @@ Report each message with the chat or channel it came from and the time as the sc
 - Wireless Debugging port expires when pairing screen closes; must keep screen open or re-pair
 - phone-cli devices does not list wireless-paired device until lease acquire called
 - Snapshot refs shift when "Web tabs" container appears or disappears; prefer description or text selectors
+
+
+
+
+
+
+## Retested workflows
+
+I retested the following three sections of the Telegram Android Skill on a Samsung Galaxy A36 running Android 14.
+
+### 1. Finding a chat
+- Tested searching for a chat using the Search Chats input.
+- Verified that search results appeared correctly.
+- Confirmed that the required chat could be opened from the results.
+- The observed behaviour matched the existing instructions.
+
+### 2. Search results
+- Checked the search results and their displayed information.
+- Verified the chat and channel details, including names and usernames.
+- Checked how the search result sections and filters were displayed.
+- The observed behaviour matched the existing instructions.
+
+### 3. Channel profile page
+- Opened a channel profile using its profile photo.
+- Checked the channel name, subscriber count, description and invite link.
+- Verified that the profile information was accessible as documented.
+- The observed behaviour matched the existing instructions.
+
+### Testing status
+All three tested sections behaved as expected during retesting. No changes were required in these sections based on the observations.
+
+This testing covers only the three workflows listed above. Other sections of the Skill have not been retested as part of this validation.

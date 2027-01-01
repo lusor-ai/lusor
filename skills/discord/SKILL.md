@@ -21,6 +21,7 @@ bundle_id: com.hammerandchisel.discord
 
 ## When the person is signed in
 - Read the server list, the channel list and the tab labels from the screen before tapping. Server icons may show only a picture or initials, so confirm the server name at the top after opening one.
+- On Android, read [references/android-channels-and-search.md](references/android-channels-and-search.md) before navigating channels, reading messages, running server search or drafting a reply.
 - Report a message with its sender, channel and time as the screen shows them.
 
 ## Do not act for the person

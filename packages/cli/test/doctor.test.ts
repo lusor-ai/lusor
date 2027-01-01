@@ -863,3 +863,107 @@ describe("runDoctor adb recovery", () => {
     expect(check?.fix?.match(/Reconnect the offline Android phone/g)?.length).toBe(1);
   });
 });
+
+describe("runDoctor summary local readiness", () => {
+  test("names only the missing model key when a phone is already ready", async () => {
+    const report = await runDoctor({
+      homeDir: makeTempDir(),
+      cwd: makeTempDir(),
+      nodeVersion: "22.20.0",
+      env: {},
+      whichImpl: () => undefined,
+      execImpl: makeExec({
+        adb: {
+          ok: true,
+          code: 0,
+          stderr: "",
+          stdout: "List of devices attached\n192.168.1.12:34585\tdevice model:SM_M325F\n",
+        },
+      }),
+      fetchImpl: mockFetch({
+        "http://127.0.0.1:8100/status": { status: 503, error: new Error("ECONNREFUSED") },
+        "https://mcp.lusor.ai/.well-known/oauth-protected-resource": { status: 200, body: {} },
+      }),
+    });
+
+    expect(report.ready.local).toBe(false);
+    expect(report.summary).toBe(
+      "Not ready: set a model key for local runs, set LUSOR_API_KEY for --cloud, or run lusor init for MCP.",
+    );
+  });
+
+  test("names only the missing phone when a model key is already set", async () => {
+    const report = await runDoctor({
+      homeDir: makeTempDir(),
+      cwd: makeTempDir(),
+      nodeVersion: "22.20.0",
+      env: { DEEPSEEK_API_KEY: "sk-test-summary" },
+      whichImpl: () => undefined,
+      execImpl: makeExec({
+        adb: { ok: true, code: 0, stderr: "", stdout: "List of devices attached\n" },
+      }),
+      fetchImpl: mockFetch({
+        "http://127.0.0.1:8100/status": { status: 503, error: new Error("ECONNREFUSED") },
+        "https://mcp.lusor.ai/.well-known/oauth-protected-resource": { status: 200, body: {} },
+      }),
+    });
+
+    expect(report.ready.local).toBe(false);
+    expect(report.summary).toBe(
+      "Not ready: connect an Android or iPhone device for local runs, set LUSOR_API_KEY for --cloud, or run lusor init for MCP.",
+    );
+  });
+
+  test("keeps both steps when neither phone nor model key is ready", async () => {
+    const report = await runDoctor({
+      homeDir: makeTempDir(),
+      cwd: makeTempDir(),
+      nodeVersion: "22.20.0",
+      env: {},
+      whichImpl: () => undefined,
+      execImpl: makeExec({
+        adb: { ok: true, code: 0, stderr: "", stdout: "List of devices attached\n" },
+      }),
+      fetchImpl: mockFetch({
+        "http://127.0.0.1:8100/status": { status: 503, error: new Error("ECONNREFUSED") },
+        "https://mcp.lusor.ai/.well-known/oauth-protected-resource": { status: 200, body: {} },
+      }),
+    });
+
+    expect(report.summary).toBe(
+      "Not ready: connect an Android or iPhone device and set a model key for local runs, set LUSOR_API_KEY for --cloud, or run lusor init for MCP.",
+    );
+  });
+
+  test("names only the missing model key when MCP is configured and a phone is ready", async () => {
+    const home = makeTempDir();
+    writeFileSync(
+      join(home, ".claude.json"),
+      JSON.stringify({ mcpServers: { lusor: { type: "http", url: "https://mcp.lusor.ai/mcp" } } }),
+    );
+    const report = await runDoctor({
+      homeDir: home,
+      cwd: makeTempDir(),
+      nodeVersion: "22.20.0",
+      env: {},
+      whichImpl: () => undefined,
+      execImpl: makeExec({
+        adb: {
+          ok: true,
+          code: 0,
+          stderr: "",
+          stdout: "List of devices attached\n192.168.1.12:34585\tdevice model:SM_M325F\n",
+        },
+      }),
+      fetchImpl: mockFetch({
+        "http://127.0.0.1:8100/status": { status: 503, error: new Error("ECONNREFUSED") },
+        "https://mcp.lusor.ai/.well-known/oauth-protected-resource": { status: 200, body: {} },
+      }),
+    });
+
+    expect(report.ready.mcpConfigured).toBe(true);
+    expect(report.summary).toBe(
+      "Not ready: MCP is configured, but sign-in is completed inside your AI client (or export LUSOR_API_KEY for API-key auth); for local runs set a model key.",
+    );
+  });
+});

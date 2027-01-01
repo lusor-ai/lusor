@@ -933,10 +933,21 @@ function buildSummary(ready: DoctorReady, cloudRequired: boolean, checks: readon
       !checks.some((check) => check.id === "ios_wda" && check.status === "ok")) {
     return "Not ready: no Android device passed the simulated input check. See the Android (adb) check for details.";
   }
+  const hasLocalPhone = checks.some(
+    (check) =>
+      (check.id === "adb" && (check.status === "ok" || check.meta?.inputReady === true)) ||
+      (check.id === "ios_wda" && check.status === "ok"),
+  );
+  const hasModelKey = checks.some((check) => check.id === "model_key" && check.status === "ok");
+  const localGap = (phoneLabel: string): string => {
+    if (hasLocalPhone && !hasModelKey) return "set a model key";
+    if (!hasLocalPhone && hasModelKey) return phoneLabel;
+    return `${phoneLabel} and set a model key`;
+  };
   if (ready.mcpConfigured) {
-    return "Not ready: MCP is configured, but sign-in is completed inside your AI client (or export LUSOR_API_KEY for API-key auth); for local runs connect a phone and set a model key.";
+    return `Not ready: MCP is configured, but sign-in is completed inside your AI client (or export LUSOR_API_KEY for API-key auth); for local runs ${localGap("connect a phone")}.`;
   }
-  return "Not ready: connect an Android or iPhone device and set a model key for local runs, set LUSOR_API_KEY for --cloud, or run lusor init for MCP.";
+  return `Not ready: ${localGap("connect an Android or iPhone device")} for local runs, set LUSOR_API_KEY for --cloud, or run lusor init for MCP.`;
 }
 
 export async function runDoctor(options: DoctorOptions = {}): Promise<DoctorReport> {

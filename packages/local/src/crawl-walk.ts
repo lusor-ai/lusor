@@ -3400,7 +3400,9 @@ export async function walkIosList(io: IosWalkIo, o: IosWalkOpts): Promise<IosWal
     if (!o.pagination) return "end";
     const full = cur.full, rows = shownRows(cur).filter((c) => c.carousel === undefined);
     const lastRows = rows.slice(-3);
-    const row = lastRows.find((c) => iosLoadMoreRow(c.texts[0] ?? c.name!) === "explicit" && c.texts.length === 1 && !c.switch);
+    const controls = lastRows.filter((c) => iosLoadMoreRow(c.texts[0] ?? c.name!) === "explicit" && c.texts.length === 1 && !c.switch);
+    if (controls.length > 1) throw new WalkStop("end not proven: multiple load-more rows at the end of the list; nothing was tapped");
+    const row = controls[0];
     const doubt = lastRows.find((c) => iosLoadMoreRow(c.texts[0] ?? c.name!) && c !== row);
     if (doubt && !row) throw new WalkStop(`end not proven: the row ${JSON.stringify(doubt.texts[0] ?? doubt.name)} may be a load-more control (not an explicit load-more phrase); not tapped`);
     const l = P.listFrame(full);

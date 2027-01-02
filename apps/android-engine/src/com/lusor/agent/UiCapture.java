@@ -2,7 +2,11 @@ package com.lusor.agent;
 
 import android.app.UiAutomation;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.Spanned;
+import android.text.style.ClickableSpan;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
@@ -655,6 +659,7 @@ final class UiCapture {
                         o.put("row", rp);
                     }
                     nodes.put(o);
+                    emitClickableSpans(node, depth, o);
                     int wid = -1;
                     try { wid = node.getWindowId(); } catch (Throwable ignored) {}
                     windowIdList.add(wid);
@@ -703,6 +708,98 @@ final class UiCapture {
                         if (srDebug != null) srDebug.fold(emittedNode.optString("stable_id"), fold);
                     }
                 }
+            }
+        }
+
+        /**
+         * Emits each inline ClickableSpan inside `node`'s text as its own clickable child node,
+         * so `snapshot -i` lists the link and `tap` can target the span's own bounds instead of
+         * the parent TextView's center.
+         */
+        private void emitClickableSpans(AccessibilityNodeInfo node, int depth, JSONObject parent) {
+            CharSequence text = node.getText();
+            if (!(text instanceof Spanned)) return;
+            Spanned spanned = (Spanned) text;
+            ClickableSpan[] spans = spanned.getSpans(0, text.length(), ClickableSpan.class);
+            if (spans.length == 0) return;
+            RectF[] charRects = fetchCharacterRects(node, text.length());
+            if (charRects == null) return;
+            int wid = -1;
+            try { wid = node.getWindowId(); } catch (Throwable ignored) {}
+            String parentStableId = parent.isNull("stable_id") ? "node" : parent.optString("stable_id", "node");
+            for (int s = 0; s < spans.length; s++) {
+                int start = spanned.getSpanStart(spans[s]);
+                int end = spanned.getSpanEnd(spans[s]);
+                if (end <= start || start < 0 || end > text.length()) continue;
+                RectF union = null;
+                for (int i = start; i < end && i < charRects.length; i++) {
+                    RectF r = charRects[i];
+                    if (r == null) continue;
+                    if (union == null) union = new RectF(r);
+                    else union.union(r);
+                }
+                if (union == null) continue;
+                nextId += 1;
+                JSONObject spanNode = new JSONObject();
+                try {
+                    spanNode.put("stable_id", String.format("%s_span%d", parentStableId, s));
+                    spanNode.put("class_name", "android.widget.TextView");
+                    spanNode.put("resource_id", JSONObject.NULL);
+                    spanNode.put("text", spanned.subSequence(start, end).toString());
+                    spanNode.put("content_desc", JSONObject.NULL);
+                    int left = (int) Math.floor(union.left);
+                    int top = (int) Math.floor(union.top);
+                    int right = (int) Math.ceil(union.right);
+                    int bottom = (int) Math.ceil(union.bottom);
+                    JSONObject b = new JSONObject();
+                    b.put("left", left);
+                    b.put("top", top);
+                    b.put("right", right);
+                    b.put("bottom", bottom);
+                    spanNode.put("bounds", b);
+                    spanNode.put("depth", depth + 1);
+                    spanNode.put("visibility_pct", UiCapture.computeVisibilityPct(
+                            left, top, right, bottom, screenWidth, screenHeight));
+                    JSONObject flags = new JSONObject();
+                    flags.put("clickable", true);
+                    flags.put("focusable", true);
+                    flags.put("checkable", false);
+                    flags.put("scrollable", false);
+                    flags.put("long_clickable", false);
+                    flags.put("focused", false);
+                    flags.put("enabled", safeFlag(node, "enabled"));
+                    flags.put("checked", false);
+                    flags.put("selected", false);
+                    spanNode.put("flags", flags);
+                    spanNode.put("input_method", false);
+                    nodes.put(spanNode);
+                    windowIdList.add(wid);
+                } catch (Throwable t) {
+                    log("clickable span node failed: " + t.getMessage());
+                }
+            }
+        }
+
+        private static RectF[] fetchCharacterRects(AccessibilityNodeInfo node, int length) {
+            try {
+                Bundle args = new Bundle();
+                args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, 0);
+                args.putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, length);
+                boolean ok = node.refreshWithExtraData(
+                        AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY, args);
+                if (!ok) return null;
+                Bundle ex = node.getExtras();
+                if (ex == null) return null;
+                Object raw = ex.getParcelableArray(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY);
+                if (!(raw instanceof Object[])) return null;
+                Object[] arr = (Object[]) raw;
+                RectF[] out = new RectF[arr.length];
+                for (int i = 0; i < arr.length; i++) {
+                    out[i] = (RectF) arr[i];
+                }
+                return out;
+            } catch (Throwable ignored) {
+                return null;
             }
         }
 

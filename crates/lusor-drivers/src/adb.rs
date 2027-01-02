@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::io::Read;
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -2000,6 +2001,37 @@ fn first_diagnostic_line(stdout: &str, stderr: &str, code: Option<i32>) -> Strin
 /// What `uiautomator dump` prints, with exit code 0, when the screen never stops changing.
 const IDLE_TIMEOUT: &str = "could not get idle state";
 
+static UI_DUMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn next_ui_dump_path() -> String {
+    let seq = UI_DUMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("/data/local/tmp/lusor-ui-{}-{seq}.xml", std::process::id())
+}
+
+fn is_idle_timeout(text: &str) -> bool {
+    text.to_ascii_lowercase().contains(IDLE_TIMEOUT)
+}
+
+fn has_dump_error(text: &str) -> bool {
+    has_android_shell_error(text)
+        || is_idle_timeout(text)
+        || text
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| word == "ERROR")
+}
+
+fn format_not_idle_error(detail: &str, fallback_not_idle: bool) -> String {
+    let base = format!(
+        "the screen did not go idle, so its UI tree could not be read; it may be animating (uiautomator: {IDLE_TIMEOUT})"
+    );
+    let trimmed = detail.trim();
+    if !fallback_not_idle && !trimmed.is_empty() && !is_idle_timeout(trimmed) {
+        format!("{base}; fallback: {trimmed}")
+    } else {
+        base
+    }
+}
+
 fn has_android_shell_error(output: &str) -> bool {
     output.contains("monkey aborted")
         || output.contains(IDLE_TIMEOUT)
@@ -2761,11 +2793,42 @@ impl AdbClient {
         Ok(parse_screen_on(&String::from_utf8_lossy(&out.stdout)))
     }
 
+    fn dump_ui_to_file(&self, dump_path: &str, compressed: bool) -> Result<(), (AdbError, bool)> {
+        let label = if compressed {
+            "shell uiautomator dump --compressed"
+        } else {
+            "shell uiautomator dump"
+        };
+        let args: Vec<&str> = if compressed {
+            vec!["shell", "uiautomator", "dump", "--compressed", dump_path]
+        } else {
+            vec!["shell", "uiautomator", "dump", dump_path]
+        };
+        let output = self.run_raw(&args, label).map_err(|err| (err, false))?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let combined = format!("{stdout}\n{stderr}");
+        let not_idle = is_idle_timeout(&combined);
+        if !output.status.success() || not_idle || has_dump_error(&combined) {
+            return Err((
+                AdbError::CommandFailed {
+                    command: label.to_string(),
+                    code: output.status.code(),
+                    detail: first_diagnostic_line(&stdout, &stderr, output.status.code()),
+                },
+                not_idle,
+            ));
+        }
+        Ok(())
+    }
+
     /// Dumps the raw Android accessibility hierarchy XML via `uiautomator dump`.
     ///
     /// Asks for every window, because an open menu is a separate window that a plain dump leaves
     /// out. Accepts a plain hierarchy from Android versions that ignore `--windows`, and falls
-    /// back to a plain file dump when the reply has no active window.
+    /// back to a unique per-call temp file when the reply has no active window. When
+    /// `uiautomator` reports `could not get idle state` (for example on an animating screen),
+    /// retries once with `--compressed` before failing with an actionable error.
     ///
     /// # Errors
     ///
@@ -2779,28 +2842,84 @@ impl AdbClient {
         if let Some(xml) = extract_direct_ui_xml(&direct_text) {
             return Ok(xml.to_string());
         }
+        let direct_stderr = String::from_utf8_lossy(&direct.stderr);
+        let first_not_idle = is_idle_timeout(&direct_text) || is_idle_timeout(&direct_stderr);
+        let mut saw_not_idle = first_not_idle;
+        let mut fallback_not_idle = false;
 
-        let dump_path = format!("/data/local/tmp/lusor-ui-{}.xml", std::process::id());
-        let dump_result = self.run_shell_checked(
-            &["uiautomator", "dump", &dump_path],
-            "shell uiautomator dump",
-        );
-        let read_result = match dump_result {
-            Ok(_) => self.run_raw(&["exec-out", "cat", &dump_path], "exec-out cat"),
+        let dump_path = next_ui_dump_path();
+        let mut dumped = self.dump_ui_to_file(&dump_path, first_not_idle);
+        if let Err((_, not_idle)) = &dumped {
+            if !first_not_idle && *not_idle {
+                saw_not_idle = true;
+                dumped = self.dump_ui_to_file(&dump_path, true);
+            }
+        }
+        if let Err((err, not_idle)) = dumped {
+            let _ = self.run_raw(&["shell", "rm", "-f", &dump_path], "shell rm");
+            if not_idle {
+                saw_not_idle = true;
+                fallback_not_idle = true;
+            }
+            if saw_not_idle {
+                return Err(AdbError::CommandFailed {
+                    command: "uiautomator dump".to_string(),
+                    code: None,
+                    detail: format_not_idle_error(&err.to_string(), fallback_not_idle),
+                });
+            }
+            return Err(err);
+        }
+
+        let read_result = self.run_raw(&["exec-out", "cat", &dump_path], "exec-out cat");
+        let _ = self.run_raw(&["shell", "rm", "-f", &dump_path], "shell rm");
+
+        let cat_out = match read_result {
+            Ok(out) => out,
             Err(err) => {
-                let _ = self.run_raw(&["shell", "rm", "-f", &dump_path], "shell rm");
+                if saw_not_idle {
+                    return Err(AdbError::CommandFailed {
+                        command: "uiautomator dump".to_string(),
+                        code: None,
+                        detail: format_not_idle_error(&err.to_string(), fallback_not_idle),
+                    });
+                }
                 return Err(err);
             }
         };
-        let _ = self.run_raw(&["shell", "rm", "-f", &dump_path], "shell rm");
-
-        let cat_out = read_result?;
+        if !cat_out.status.success() {
+            let stdout = String::from_utf8_lossy(&cat_out.stdout);
+            let stderr = String::from_utf8_lossy(&cat_out.stderr);
+            let detail = first_diagnostic_line(&stdout, &stderr, cat_out.status.code());
+            if saw_not_idle {
+                return Err(AdbError::CommandFailed {
+                    command: "uiautomator dump".to_string(),
+                    code: cat_out.status.code(),
+                    detail: format_not_idle_error(&detail, fallback_not_idle),
+                });
+            }
+            return Err(AdbError::CommandFailed {
+                command: "exec-out cat".to_string(),
+                code: cat_out.status.code(),
+                detail,
+            });
+        }
         let xml = String::from_utf8_lossy(&cat_out.stdout).into_owned();
         if !xml.contains("<hierarchy") {
-            return Err(AdbError::Parse(format!(
-                "uiautomator dump returned no hierarchy: {}",
-                xml.trim().chars().take(200).collect::<String>()
-            )));
+            let snippet: String = xml.trim().chars().take(200).collect();
+            let detail = if snippet.is_empty() {
+                "no tree".to_string()
+            } else {
+                format!("uiautomator dump returned no hierarchy: {snippet}")
+            };
+            if saw_not_idle {
+                return Err(AdbError::CommandFailed {
+                    command: "uiautomator dump".to_string(),
+                    code: None,
+                    detail: format_not_idle_error(&detail, fallback_not_idle),
+                });
+            }
+            return Err(AdbError::Parse(detail));
         }
         Ok(xml)
     }
@@ -5302,6 +5421,133 @@ exit 0"#,
         assert!(xml.starts_with("<hierarchy "));
         assert!(xml.ends_with("</hierarchy>"));
         assert!(xml.contains("literal <window foo> text"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dump_ui_xml_uses_unique_temp_paths_across_calls() {
+        let p1 = next_ui_dump_path();
+        let p2 = next_ui_dump_path();
+        assert_ne!(p1, p2);
+        assert!(p1.starts_with("/data/local/tmp/lusor-ui-"));
+        assert_eq!(
+            std::path::Path::new(&p1).extension(),
+            Some(std::ffi::OsStr::new("xml"))
+        );
+        assert!(p2.starts_with("/data/local/tmp/lusor-ui-"));
+        assert_eq!(
+            std::path::Path::new(&p2).extension(),
+            Some(std::ffi::OsStr::new("xml"))
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dump_ui_xml_goes_straight_to_compressed_on_direct_not_idle_and_cleans_up() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let log = tmp.path().join("calls.log");
+        let stub = write_stub_adb(
+            tmp.path(),
+            &format!(
+                r#"printf '%s\n' "$*" >> "{}"
+case "$*" in
+*"--windows"*) printf 'ERROR: could not get idle state.\n' ;;
+*"--compressed"*) printf 'UI hierchary dumped to file\n' ;;
+*"exec-out cat"*) printf '<hierarchy rotation="0"><node package="com.example" text="Live" bounds="[0,0][100,100]" /></hierarchy>' ;;
+esac
+exit 0"#,
+                log.display()
+            ),
+        );
+        let client = AdbClient::new("emulator-5554").with_adb_path(stub.display().to_string());
+        let xml = client.dump_ui_xml().expect("compressed fallback");
+        assert!(xml.contains("Live"));
+
+        let calls = std::fs::read_to_string(&log).expect("read log");
+        let lines: Vec<&str> = calls.lines().collect();
+        assert!(lines
+            .iter()
+            .any(|l| l.contains("uiautomator dump --compressed")));
+        assert!(!lines.iter().any(
+            |l| l.contains("uiautomator dump /data/local/tmp/") && !l.contains("--compressed")
+        ));
+        assert!(lines
+            .iter()
+            .any(|l| l.contains("shell rm -f /data/local/tmp/lusor-ui-")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dump_ui_xml_retries_compressed_on_exit_zero_uppercase_not_idle_fallback() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let log = tmp.path().join("calls.log");
+        let stub = write_stub_adb(
+            tmp.path(),
+            &format!(
+                r#"printf '%s\n' "$*" >> "{}"
+case "$*" in
+*"--windows"*) printf 'ERROR: unknown option\n' ;;
+*"--compressed"*) printf 'UI hierchary dumped to file\n' ;;
+*"uiautomator dump /data/local/tmp/"*) printf 'ERROR: Could not get idle state.\n' ;;
+*"exec-out cat"*) printf '<hierarchy rotation="0"><node package="com.example" text="RetryOk" bounds="[0,0][100,100]" /></hierarchy>' ;;
+esac
+exit 0"#,
+                log.display()
+            ),
+        );
+        let client = AdbClient::new("emulator-5554").with_adb_path(stub.display().to_string());
+        let xml = client.dump_ui_xml().expect("compressed retry");
+        assert!(xml.contains("RetryOk"));
+
+        let calls = std::fs::read_to_string(&log).expect("read log");
+        assert!(calls.contains("uiautomator dump --compressed"));
+        assert!(calls.contains("shell rm -f /data/local/tmp/lusor-ui-"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dump_ui_xml_reports_animating_screen_when_compressed_retry_also_hits_not_idle() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let log = tmp.path().join("calls.log");
+        let stub = write_stub_adb(
+            tmp.path(),
+            &format!(
+                r#"printf '%s\n' "$*" >> "{}"
+case "$*" in
+*"--windows"*) printf 'ERROR: could not get idle state.\n' ;;
+*"--compressed"*) printf 'ERROR: could not get idle state.\n' ;;
+esac
+exit 0"#,
+                log.display()
+            ),
+        );
+        let client = AdbClient::new("emulator-5554").with_adb_path(stub.display().to_string());
+        let err = client.dump_ui_xml().expect_err("must fail");
+        let msg = err.to_string();
+        assert!(msg.contains("did not go idle"), "unexpected error: {msg}");
+        assert!(msg.contains("animating"), "unexpected error: {msg}");
+        let calls = std::fs::read_to_string(&log).expect("read log");
+        assert!(!calls.contains("exec-out cat"));
+        assert!(calls.contains("shell rm -f /data/local/tmp/lusor-ui-"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dump_ui_xml_keeps_distinct_fallback_detail_after_direct_not_idle() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let stub = write_stub_adb(
+            tmp.path(),
+            r#"case "$*" in
+*"--windows"*) printf 'ERROR: could not get idle state.\n' ;;
+*"--compressed"*) printf 'ERROR: null root node\n' ;;
+esac
+exit 0"#,
+        );
+        let client = AdbClient::new("emulator-5554").with_adb_path(stub.display().to_string());
+        let err = client.dump_ui_xml().expect_err("must fail");
+        let msg = err.to_string();
+        assert!(msg.contains("did not go idle"), "unexpected error: {msg}");
+        assert!(msg.contains("null root node"), "unexpected error: {msg}");
     }
 
     #[cfg(unix)]

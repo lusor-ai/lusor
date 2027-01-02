@@ -99,3 +99,26 @@ Tapping the open status line under the name doesn't show the hours.
 After Maps is closed and reopened, Satellite goes back to Default while Traffic
 stays on. To put things back, restore each option you noted and read the sheet
 once more.
+
+### Check a layer change that appears to do nothing
+
+On Maps 25.11.01.735126028, signed out on an Android 16 emulator, a tap on
+Traffic succeeded at country scale but the checkbox stayed off. The brief
+warning about zoom or region was visible on screen and absent from the
+interactive tree.
+
+1. If Traffic stays unchecked, stop tapping. Close the menu and center the
+   requested area at city scale. For example, for central San Francisco,
+   open `geo:37.7749,-122.4194?z=14`. Reopen Layers and check the state
+   before retrying once. If Traffic is still unavailable, report that.
+2. For a cycling view with Terrain as the base and Bicycling as the
+   only travel overlay, check Traffic too. Switching from Satellite to
+   Terrain left Traffic on, and selecting Bicycling did not clear it.
+   Clear only the checked overlays the user wants removed.
+3. When switching from cycling to transit, check Bicycling again after
+   choosing Default and Public transit. Both travel overlays can stay on.
+   If the tree is empty, take another snapshot before acting. A second
+   tap could undo a change that already worked.
+4. Close and reopen Layers to verify the requested combination. Report
+   which controls are checked. A checked box alone cannot confirm live
+   road conditions.

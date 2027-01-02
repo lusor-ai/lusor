@@ -1696,8 +1696,8 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
     if (extracted.kind === "none") return { ok: false, verb: "longTap", error: "longTap requires coordinates, a ref, an element, a selector, or words" };
     if (extracted.kind === "error") return { ok: false, verb: "longTap", error: extracted.error };
     const durationMs = input.durationMs ?? DEFAULT_LONG_TAP_MS;
-    if (!Number.isFinite(durationMs) || durationMs <= 0) {
-      return { ok: false, verb: "longTap", error: "longTap durationMs must be a positive number" };
+    if (!Number.isFinite(durationMs) || durationMs < 1) {
+      return { ok: false, verb: "longTap", error: "longTap durationMs must be a finite number of at least 1" };
     }
     const raw = input.raw === true;
     const resolved = await this.locate(extracted.target, { raw, purpose: input.purpose ?? "longTap", verb: "longTap", signal: sig });

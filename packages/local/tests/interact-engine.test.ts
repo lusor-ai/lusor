@@ -190,3 +190,31 @@ describe("InteractEngine.fill Android permission-prompt guard", () => {
     });
   });
 });
+
+describe("InteractEngine.longTap duration validation", () => {
+  test("rejects sub-millisecond durationMs before dispatching hold_ms: 0", async () => {
+    const h = createHarness();
+    h.engine.adoptRead(makeScreen("screen-initial"), { settled: true });
+
+    for (const durationMs of [0.4, 0.9, 0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const res = await h.engine.longTap({ x: 200, y: 450, durationMs });
+      expect(res.ok).toBe(false);
+      expect(res.error).toMatch(/at least 1/i);
+    }
+    expect(h.dispatched).toEqual([]);
+  });
+
+  test("dispatches positive integer hold_ms for durationMs >= 1", async () => {
+    const h = createHarness();
+    h.engine.adoptRead(makeScreen("screen-initial"), { settled: true });
+
+    const one = await h.engine.longTap({ x: 200, y: 450, durationMs: 1.4 });
+    expect(one.ok).toBe(true);
+    const hold = await h.engine.longTap({ x: 200, y: 450, durationMs: 600 });
+    expect(hold.ok).toBe(true);
+    expect(h.dispatched.map((d) => ({ verb: d.verb, params: d.params }))).toEqual([
+      { verb: "tap", params: { x: 200, y: 450, hold_ms: 1 } },
+      { verb: "tap", params: { x: 200, y: 450, hold_ms: 600 } },
+    ]);
+  });
+});

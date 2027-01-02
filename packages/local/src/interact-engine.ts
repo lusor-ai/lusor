@@ -514,7 +514,11 @@ const SWIPE_CONTROL_KEYS: ReadonlySet<string> = new Set([
 const PLANNED_SWIPE_KEYS = ["hold_ms", "hold_end_ms", "catch_after_ms", "catch_hold_ms", "catch_back_px", "measured"] as const;
 
 const finiteNumber = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const norm = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
+// The same folding as `normalize_words` in crates/lusor-drivers, so both drivers match the same labels.
+// Apps put invisible characters in labels, and `sanitizeForPrompt` adds U+200B to some of the labels it shows.
+const INVISIBLE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+const HYPHENS = /[\u2010-\u2012\u2212]/g;
+const norm = (s: string): string => s.replace(INVISIBLE, "").replace(HYPHENS, "-").replace(/\s+/g, " ").trim().toLowerCase();
 const locatedBy = (by: Located["by"]): InteractLocatedBy => (by === "tree" ? "tree" : "checker");
 const toLocateRecord = (l: Located): InteractLocateRecord => ({
   verdict: l.verdict,

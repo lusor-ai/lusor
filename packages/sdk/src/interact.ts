@@ -95,6 +95,7 @@ export async function runInteractScrape(
     request: Omit<Lusor.InteractStartInput, "url">,
     options: ScrapeWaitOptions = {},
 ): Promise<ScrapeDocument> {
-    const started = await turns.createFromAddress({ ...request, url }, options);
-    return waitForScrape(scrape, started.id, options);
+    const input = { ...request, url };
+    const started = await turns.createFromAddress(input, options);
+    return waitForScrape(scrape, { id: started.id, workspaceId: input.workspaceId }, options);
 }

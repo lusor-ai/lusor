@@ -19,9 +19,10 @@ export interface CrawlWaitOptions extends BaseRequestOptions {
  */
 export async function waitForCrawl(
     crawl: CrawlTasksClient,
-    id: string,
+    task: Lusor.GetCrawlTasksRequest,
     options: CrawlWaitOptions = {},
 ): Promise<Lusor.CrawlTaskStatus> {
+    const { id } = task;
     const { pollIntervalSeconds = 5, timeoutSeconds = 3600, ...requestOptions } = options;
     const intervalMs = Math.max(pollIntervalSeconds, 1) * 1000;
     const deadlineMs = timeoutSeconds > 0 ? Date.now() + timeoutSeconds * 1000 : null;
@@ -34,11 +35,11 @@ export async function waitForCrawl(
     for (;;) {
         const status =
             deadlineMs === null
-                ? await crawl.get({ id }, requestOptions)
+                ? await crawl.get(task, requestOptions)
                 : await readBefore(
                       deadlineMs,
                       timedOut,
-                      (abortSignal) => crawl.get({ id }, { ...requestOptions, abortSignal }),
+                      (abortSignal) => crawl.get(task, { ...requestOptions, abortSignal }),
                       requestOptions.abortSignal,
                   );
         if (FINISHED.has(status.status)) return status;
@@ -55,6 +56,7 @@ export async function runCrawl(
     request: Omit<Lusor.CrawlTaskInput, "url"> = {},
     options: CrawlWaitOptions = {},
 ): Promise<Lusor.CrawlTaskStatus> {
-    const started = await crawl.create({ ...request, url }, options);
-    return waitForCrawl(crawl, started.id, options);
+    const input = { ...request, url };
+    const started = await crawl.create(input, options);
+    return waitForCrawl(crawl, { id: started.id, workspaceId: input.workspaceId }, options);
 }

@@ -166,3 +166,25 @@ Report each message with the chat or channel it came from and the time as the sc
 - In the Data and Storage evaluation, navigation succeeded but the visible options were not successfully extracted. Report navigation and content extraction separately.
 - For public channel profiles, report only the visible channel name, description, and subscriber count. Never join or subscribe.
 - For in-channel searches, verify the channel before searching and report only results actually visible on screen. If navigation is interrupted, report the task as incomplete.
+
+## Verified findings: Samsung SM-S721B (Android 17), Telegram 12.1.1, phone-cli 0.7.10
+
+### Open a public channel by link
+- `phone-cli open "https://t.me/telegram"` opened the channel inside Telegram without joining it.
+
+### Search and Jump to Date on a channel that is not joined
+- On @telegram the bottom bar showed JOIN and Send Gift, with no Search. Search was under More options. Never tap Report in that menu.
+- Inside search, tap the image labeled Jump to Date.
+- The Choose date sheet has three sliders: day, month and year. Tapping the row above the selected value moves that wheel back one. Confirm the slider value in a new snapshot, then tap the Jump to Date button.
+- Telegram landed on the next date with posts: choosing 2 January 2025 showed the header January 3, 2025. Report the header date, not the chosen date.
+- The result counter stayed at 1 of 430 after the jump, so it does not show the position.
+
+### Reading posts, views and reactions
+- Posts in the snapshot were listed from the bottom of the screen to the top, and one that was barely visible was included. Check date headers before reporting a post.
+- A post label can end with exact reaction counts and "Viewed N times". It does not name the emoji. The order matched the screen from left to right on one @durov post. Take a screenshot to match emoji to counts, and never tap a reaction.
+
+### Refs
+- Refs changed after a phone call interrupted. Take a new snapshot before tapping.
+
+### End of a channel
+- Swiping up past the newest post can pull you into a different channel. Do not swipe again to confirm you are at the latest post. If it happens, press back and join nothing.

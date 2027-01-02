@@ -27,10 +27,11 @@ bundle_id: com.apple.Preferences
 - Some pages open a confirm dialog (Forget network, Reset, Clear storage). Treat them as changes. Only confirm when the task asks for exactly that change.
 
 ## iPhone
+- See [Read and change iPhone Settings reliably](references/ios-settings.md) before reading a value off a page, opening a row below the main list, or toggling a switch.
 - The main list comes in groups, top to bottom: the Apple Account card; Wi-Fi, Bluetooth, Cellular and Battery; General, Accessibility, Camera, Appearance or Display & Brightness (whichever the screen shows), and the other device pages; Notifications, Sounds & Haptics, Focus and Screen Time; Face ID & Passcode and Privacy & Security; then Apple services such as Wallet & Apple Pay.
 - To switch between Dark and Light appearance, tap the Dark or Light row, whose label includes the time such as `"09:41, Dark"`. Do not toggle Automatic, and read the checkmark back to confirm the change.
 - On iOS 18 and later, each installed app's settings are under Apps, the last row of the main list. Older versions list the apps themselves at the bottom of the main list.
-- The search field is at the top of the main list. If it is hidden, scroll the list down from the top until it shows.
+- Where the search field sits depends on the version. On iOS 26 it is a floating bar pinned to the bottom of the screen, in the tree at every scroll position and overlapping the last rows of the list, so there is nothing to scroll into view. On older builds it is at the top of the main list and may need a scroll down from the top. Read the screen instead of assuming either.
 - General > About shows the model, iOS version, serial number and storage totals. General > Software Update shows the update status. General > iPhone Storage lists apps by size.
 - General > Transfer or Reset iPhone erases or resets the phone. Never open Reset or Erase All Content and Settings unless the task asks for that exact action, and stop to ask the person before confirming.
 - Battery shows the percentage, Low Power Mode and Battery Health & Charging.

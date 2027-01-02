@@ -141,6 +141,54 @@ describe("swipeOffKeyboard on iPhone geometry", () => {
     expect(adjusted.startY).toBeLessThanOrEqual(524);
     expect(adjusted.endY).toBeLessThan(adjusted.startY);
   });
+
+  // Floating / split keyboards are narrower than the screen. A swipe that starts beside them but ends on a key must
+  // still be moved above the keyboard, matching the start-on-keyboard path.
+  const FLOATING_KEYBOARD: KeyboardGuard = {
+    rect: { left: 96, top: 540, right: 306, bottom: 780 },
+    focusedBottom: 471,
+  };
+
+  test("adjusts a swipe that starts beside a partial-width keyboard and ends on it", () => {
+    const swipe = { startX: 40, startY: 700, endX: 200, endY: 620, durationMs: 170 };
+    const adjusted = swipeOffKeyboard(swipe, IPHONE_16_PRO, FLOATING_KEYBOARD);
+    expect(adjusted).not.toEqual(swipe);
+    expect(adjusted.startY).toBeLessThanOrEqual(FLOATING_KEYBOARD.rect.top - 16);
+    expect(adjusted.endY).toBeLessThan(adjusted.startY);
+  });
+
+  test("adjusts a swipe that starts on a partial-width keyboard the same way as a full-width start", () => {
+    const onKeyboard = { startX: 200, startY: 700, endX: 200, endY: 500, durationMs: 170 };
+    const adjusted = swipeOffKeyboard(onKeyboard, IPHONE_16_PRO, FLOATING_KEYBOARD);
+    expect(adjusted.startY).toBe(524);
+    expect(adjusted.endY).toBe(324);
+  });
+
+  test("adjusts a swipe whose path crosses a partial-width keyboard even when both ends are outside", () => {
+    const crossing = { startX: 40, startY: 700, endX: 360, endY: 620, durationMs: 170 };
+    const adjusted = swipeOffKeyboard(crossing, IPHONE_16_PRO, FLOATING_KEYBOARD);
+    expect(adjusted).not.toEqual(crossing);
+    expect(adjusted.startY).toBeLessThanOrEqual(FLOATING_KEYBOARD.rect.top - 16);
+  });
+
+  test("leaves swipes that never touch a partial-width keyboard unchanged", () => {
+    const beside = { startX: 40, startY: 700, endX: 40, endY: 500, durationMs: 170 };
+    expect(swipeOffKeyboard(beside, IPHONE_16_PRO, FLOATING_KEYBOARD)).toEqual(beside);
+
+    const above = { startX: 200, startY: 400, endX: 200, endY: 300, durationMs: 170 };
+    expect(swipeOffKeyboard(above, IPHONE_16_PRO, FLOATING_KEYBOARD)).toEqual(above);
+  });
+
+  test("keeps full-width keyboard behavior for on-keyboard and above-keyboard swipes", () => {
+    const full: KeyboardGuard = { rect: { left: 0, top: 540, right: 402, bottom: 874 }, focusedBottom: 471 };
+    const onKeyboard = { startX: 201, startY: 741, endX: 201, endY: 511, durationMs: 170 };
+    const adjusted = swipeOffKeyboard(onKeyboard, IPHONE_16_PRO, full);
+    expect(adjusted.startY).toBe(524);
+    expect(adjusted.endY).toBe(294);
+
+    const clear = { startX: 201, startY: 400, endX: 201, endY: 300, durationMs: 170 };
+    expect(swipeOffKeyboard(clear, IPHONE_16_PRO, full)).toEqual(clear);
+  });
 });
 
 describe("InteractEngine iOS scroll keyboard guard", () => {

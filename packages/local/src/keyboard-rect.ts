@@ -178,12 +178,16 @@ export function iosKeyboardGuard(
   };
 }
 
-/** `swipe` moved above the keyboard: a vertical swipe touching it keeps the most travel that fits between the top of the
- *  screen's content (below a focused field) and the keyboard, with a shorter swipe's duration and catch-back scaled to it. */
+/** `swipe` moved above the keyboard: a vertical swipe whose path or endpoint overlaps the keyboard keeps the most travel
+ *  that fits between the top of the screen's content (below a focused field) and the keyboard, with a shorter swipe's
+ *  duration and catch-back scaled to it. Partial-width keyboards (floating or split) use the same rule: start, end, or a
+ *  crossing path that overlaps the keyboard rect is adjusted; a swipe that stays entirely beside it is left alone. */
 export function swipeOffKeyboard<S extends SwipeLine>(swipe: S, size: ScreenSize | undefined, guard: KeyboardGuard | undefined): S {
   if (!guard || !size) return swipe;
   const { rect: kb, focusedBottom } = guard;
-  if (swipe.startX < kb.left || swipe.startX > kb.right) return swipe;
+  const xMin = Math.min(swipe.startX, swipe.endX);
+  const xMax = Math.max(swipe.startX, swipe.endX);
+  if (xMax < kb.left || xMin > kb.right) return swipe;
   const safeBottom = kb.top - KEYBOARD_MARGIN;
   const dy = swipe.endY - swipe.startY;
   if (Math.abs(swipe.endX - swipe.startX) > Math.abs(dy)) {

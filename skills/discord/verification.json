@@ -8,6 +8,54 @@
       "device": "Samsung SM-S9310",
       "os_version": "Android 15",
       "app_version": "357.14 - Beta"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Cold-launch Discord signed in, leave the restored last-open channel using Back by accessibility description, and confirm the server name and channel list",
+      "platform": "android",
+      "device": "Motorola Edge 30 Fusion",
+      "os_version": "Android 14",
+      "app_version": "359.24 - Stable"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open a text channel using its explicit (text channel) description without tapping a same-named voice channel, inspect the Member List sheet tabs, and return to the channel list",
+      "platform": "android",
+      "device": "Motorola Edge 30 Fusion",
+      "os_version": "Android 14",
+      "app_version": "359.24 - Stable",
+      "evidence_url": "https://github.com/user-attachments/assets/05b5d57c-8ed7-492c-af18-014030847f6c"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open server Search, inspect the Search Filters popup, dismiss it cleanly with back, submit a query, and verify the matched message text using a full snapshot",
+      "platform": "android",
+      "device": "Motorola Edge 30 Fusion",
+      "os_version": "Android 14",
+      "app_version": "359.24 - Stable",
+      "evidence_url": "https://github.com/user-attachments/assets/05b5d57c-8ed7-492c-af18-014030847f6c"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Focus the channel composer by resource ID, type a benign draft, confirm the Send button replaces Record Voice Message without tapping Send, and clear the draft",
+      "platform": "android",
+      "device": "Motorola Edge 30 Fusion",
+      "os_version": "Android 14",
+      "app_version": "359.24 - Stable",
+      "evidence_url": "https://github.com/user-attachments/assets/05b5d57c-8ed7-492c-af18-014030847f6c"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open Notifications from the floating bottom pill, return with back, open Direct Messages from the server rail, and return to the server channel list",
+      "platform": "android",
+      "device": "Motorola Edge 30 Fusion",
+      "os_version": "Android 14",
+      "app_version": "359.24 - Stable"
     }
   ]
 }

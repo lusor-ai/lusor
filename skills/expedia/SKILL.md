@@ -12,7 +12,8 @@ bundle_id: com.expedia.bookings
 ## Opening and moving around
 - Open it with `phone_open({app: "com.expedia.bookings"})`. The id is the same on Android and iPhone.
 - Searching works without signing in.
-- The bottom bar holds Home, Search, Trips, Inbox and Account. Home has the categories Stays, Flights, Cars and Packages at the top. Pick them by label, not position.
+- The bottom bar holds Home, Search, Trips, Inbox and Account. Home has the categories Stays, Flights, Cars, Packages and Things to do at the top. Pick them by label, not position.
+- On Android, read [references/android-stays-and-flights-guide.md](references/android-stays-and-flights-guide.md) before filling Stays dates, child ages, Sort and Filter price fields, switching Map and List views, or searching Flights.
 
 ## Searching stays
 1. On Home, select Stays and tap the "Where to" field.
@@ -21,8 +22,8 @@ bundle_id: com.expedia.bookings
 - Check the results header (place and count, for example 300+ properties) before reading any result.
 
 ## Sort and filter
-- Any, Hotels and Homes sit above a row of filter chips: AI filters, the All filters button (an icon with no text), Price, Popular and Property cancellation options. The row scrolls sideways, so swipe it to reach the last chip.
-- There is no sort button on the results page. Open All filters: the "Sort & Filter" sheet has a "Sort by" dropdown, default Recommended for you, with Price: low to high, Price: high to low, Distance from downtown, Guest rating and Star rating.
+- Any, Hotels and Homes sit above a row of filter chips: AI filters, the All filters button (labelled `"All filters, N filters applied."` in the accessibility tree), Price, Popular or Family and Property cancellation options. The row scrolls sideways, so swipe it to reach later chips.
+- There is no sort button on the Stays results page. Open All filters: the "Sort & Filter" sheet has a "Sort by" dropdown, default Recommended for you, with Price: low to high, Price: high to low, Distance from downtown, Guest rating and Star rating. Flights results have a dedicated Sort button alongside Stops and Airlines.
 - The Popular chip opens "Popular filters", not a sort menu.
 - After applying, check the chip shows the filter count and the results changed.
 
@@ -32,8 +33,8 @@ bundle_id: com.expedia.bookings
 - Tap a card to open the property and its rooms.
 
 ## Do not book unless explicitly asked
-- When the task asks you to book a stay for given dates, book it: tap Reserve or Book and complete the payment confirmation.
-- Otherwise never tap Reserve, Book or a payment button, and never start a booking.
+- When the task asks you to book a stay or flight for given dates, complete the selection and payment confirmation only as requested.
+- Otherwise never tap Reserve, Book, Select (on a flight fare sheet) or a payment button, never toggle paid add-ons such as Price Drop Protection, and never start a booking.
 - A booking prompt the task did not ask for stops the run, and you ask the person.
 
 ## Interruptions

@@ -221,17 +221,20 @@ impl ElementRect {
     }
 }
 
-/// Returns `true` when `class` names a native text field.
-fn is_editable_class(class: &str) -> bool {
-    [
-        "EditText",
-        "TextField",
-        "SearchField",
-        "AutoCompleteTextView",
-        "TextInput",
-    ]
-    .iter()
-    .any(|name| class.contains(name))
+/// Returns `true` when `class` names a native text field (matching the simple class name after
+/// the last `.` or `$` so wrapper containers like `TextInputLayout` are not mistaken for inputs,
+/// while subclasses such as `SearchView$SearchAutoComplete` and `TextInputEditText` match).
+fn is_editable_class(platform: Platform, class: &str) -> bool {
+    let simple = class.rsplit(['.', '$']).next().unwrap_or(class);
+    simple.ends_with("EditText")
+        || simple.ends_with("AutoCompleteTextView")
+        || simple.ends_with("SearchAutoComplete")
+        || simple.ends_with("TextField")
+        || simple.ends_with("SearchField")
+        || simple.ends_with("TextInput")
+        || simple == "XCUIElementTypeTextView"
+        || simple == "UITextView"
+        || (platform == Platform::Ios && simple == "TextView")
 }
 
 /// What the caller will do with a selector match, used to break a tie between matches.
@@ -243,6 +246,7 @@ enum SelectorIntent {
 }
 
 fn pick_match_for_intent<'a>(
+    platform: Platform,
     matches: &[&'a InteractElement],
     intent: SelectorIntent,
 ) -> Option<&'a InteractElement> {
@@ -253,7 +257,7 @@ fn pick_match_for_intent<'a>(
     };
     let mut fitting = matches
         .iter()
-        .filter(|el| is_editable_class(&el.class) == wants_field);
+        .filter(|el| is_editable_class(platform, &el.class) == wants_field);
     let first = fitting.next()?;
     fitting.next().is_none().then_some(*first)
 }
@@ -2788,7 +2792,9 @@ impl<B: InteractBackend> InteractEngine<B> {
                 0 => return Err(selector_not_found_error(selector, 0, &screen.elements)),
                 1 => matches[0],
                 count => {
-                    if let Some(picked) = pick_match_for_intent(&matches, intent) {
+                    if let Some(picked) =
+                        pick_match_for_intent(self.backend.platform(), &matches, intent)
+                    {
                         picked
                     } else {
                         return Err(InteractError::AmbiguousMatch {
@@ -2885,7 +2891,7 @@ impl<B: InteractBackend> InteractEngine<B> {
         if el.focused == Some(true) {
             return false;
         }
-        !is_editable_class(&el.class)
+        !is_editable_class(self.backend.platform(), &el.class)
             || snapshot
                 .elements
                 .iter()
@@ -4237,6 +4243,161 @@ mod tests {
             panic!("expected TapAndType, got {dispatch:?}");
         };
         assert_eq!(resolved.element.expect("element").class, "SearchField");
+    }
+
+    #[test]
+    fn is_editable_class_matches_real_inputs_and_excludes_wrappers() {
+        // Android inputs and subclasses
+        for cls in [
+            "android.widget.EditText",
+            "androidx.appcompat.widget.AppCompatEditText",
+            "com.google.android.material.textfield.TextInputEditText",
+            "android.widget.AutoCompleteTextView",
+            "androidx.appcompat.widget.AppCompatAutoCompleteTextView",
+            "android.widget.MultiAutoCompleteTextView",
+            "androidx.appcompat.widget.SearchView$SearchAutoComplete",
+            "com.facebook.react.views.textinput.ReactTextInput",
+            "TextInput",
+        ] {
+            assert!(
+                is_editable_class(Platform::Android, cls),
+                "expected {cls} to be editable on Android"
+            );
+        }
+
+        // Android wrappers and static labels
+        for cls in [
+            "com.google.android.material.textfield.TextInputLayout",
+            "com.google.android.material.textfield.TextInputLayout$AccessibilityDelegate",
+            "com.example.TextInputContainer",
+            "com.example.EditTextWrapper",
+            "androidx.appcompat.widget.SearchView",
+            "android.widget.TextView",
+            "TextView",
+            "",
+        ] {
+            assert!(
+                !is_editable_class(Platform::Android, cls),
+                "expected {cls} not to be editable on Android"
+            );
+        }
+
+        // iOS text inputs (including multi-line TextView)
+        for cls in [
+            "XCUIElementTypeTextField",
+            "XCUIElementTypeSecureTextField",
+            "XCUIElementTypeSearchField",
+            "XCUIElementTypeTextView",
+            "UITextView",
+            "TextView",
+        ] {
+            assert!(
+                is_editable_class(Platform::Ios, cls),
+                "expected {cls} to be editable on iOS"
+            );
+        }
+        assert!(!is_editable_class(Platform::Ios, "StaticText"));
+    }
+
+    #[test]
+    fn fill_disambiguates_text_input_layout_search_autocomplete_and_ios_text_view() {
+        // Material TextInputLayout wrapper sharing a label with its inner TextInputEditText.
+        let form = vec![
+            sample_el(
+                "Email",
+                None,
+                None,
+                "com.google.android.material.textfield.TextInputLayout",
+                [32, 200, 1016, 160],
+            ),
+            sample_el(
+                "Email",
+                None,
+                None,
+                "com.google.android.material.textfield.TextInputEditText",
+                [32, 220, 1016, 120],
+            ),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, form));
+        let dispatch = engine
+            .fill(
+                &Target::Selector(Selector::text("Email")),
+                "a@example.com",
+                true,
+            )
+            .expect("fill picks TextInputEditText over TextInputLayout");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(
+            resolved.element.expect("element").class,
+            "com.google.android.material.textfield.TextInputEditText"
+        );
+
+        // AppCompat SearchView$SearchAutoComplete holding the query alongside a TextView result.
+        let search = vec![
+            sample_el(
+                "query",
+                None,
+                None,
+                "androidx.appcompat.widget.SearchView$SearchAutoComplete",
+                [120, 100, 800, 96],
+            ),
+            sample_el(
+                "Query",
+                None,
+                None,
+                "android.widget.TextView",
+                [48, 320, 400, 80],
+            ),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, search.clone()));
+        let tapped = engine
+            .tap(&Target::Selector(Selector::text("Query")))
+            .expect("tap picks TextView result");
+        assert_eq!(
+            tapped.element.expect("element").class,
+            "android.widget.TextView"
+        );
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, search));
+        let dispatch = engine
+            .fill(&Target::Selector(Selector::text("Query")), "next", true)
+            .expect("fill picks SearchAutoComplete");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(
+            resolved.element.expect("element").class,
+            "androidx.appcompat.widget.SearchView$SearchAutoComplete"
+        );
+
+        // iOS multi-line XCUIElementTypeTextView alongside a StaticText label.
+        let ios_notes = vec![
+            sample_el("Notes", None, None, "StaticText", [16, 120, 120, 28]),
+            sample_el(
+                "Notes",
+                None,
+                None,
+                "XCUIElementTypeTextView",
+                [16, 156, 360, 120],
+            ),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Ios, ios_notes.clone()));
+        let tapped = engine
+            .tap(&Target::Selector(Selector::text("Notes")))
+            .expect("tap picks StaticText label");
+        assert_eq!(tapped.element.expect("element").class, "StaticText");
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Ios, ios_notes));
+        let dispatch = engine
+            .fill(&Target::Selector(Selector::text("Notes")), "hello", true)
+            .expect("fill picks XCUIElementTypeTextView");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(
+            resolved.element.expect("element").class,
+            "XCUIElementTypeTextView"
+        );
     }
 
     #[test]

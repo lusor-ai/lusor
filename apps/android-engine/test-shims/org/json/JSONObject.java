@@ -83,4 +83,22 @@ public class JSONObject {
         if (v instanceof JSONArray) return (JSONArray) v;
         throw new JSONException("No JSONArray for " + name);
     }
+
+    public JSONObject getJSONObject(String name) throws JSONException {
+        Object v = values.get(name);
+        if (v instanceof JSONObject) return (JSONObject) v;
+        throw new JSONException("No JSONObject for " + name);
+    }
+
+    public int getInt(String name) throws JSONException {
+        Object v = values.get(name);
+        if (v instanceof Number) return ((Number) v).intValue();
+        throw new JSONException("No int for " + name);
+    }
+
+    public boolean getBoolean(String name) throws JSONException {
+        Object v = values.get(name);
+        if (v instanceof Boolean) return (Boolean) v;
+        throw new JSONException("No boolean for " + name);
+    }
 }

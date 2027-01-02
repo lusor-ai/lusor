@@ -65,6 +65,9 @@ echo "Running UiCaptureScreenSizeTest..."
 echo "Running UiCaptureWalkerTest..."
 "$JAVA_BIN" -cp "$WORK/test-classes:$WORK/classes:$WORK/shim-classes:$ANDROID_JAR" com.lusor.agent.UiCaptureWalkerTest
 
+echo "Running ClickableSpansTest..."
+"$JAVA_BIN" -cp "$WORK/test-classes:$WORK/classes:$WORK/shim-classes:$ANDROID_JAR" com.lusor.agent.ClickableSpansTest
+
 echo "Running LocalMain --serve --stdio subprocess smoke..."
 python3 - "$JAVA_BIN" "$WORK/classes:$ANDROID_JAR" <<'PY'
 import json

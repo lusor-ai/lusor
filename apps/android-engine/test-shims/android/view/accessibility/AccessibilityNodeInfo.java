@@ -8,6 +8,13 @@ import java.util.List;
 
 public class AccessibilityNodeInfo {
 
+    public static final String EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY =
+            "android.view.accessibility.extra.DATA_TEXT_CHARACTER_LOCATION_KEY";
+    public static final String EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX =
+            "android.view.accessibility.extra.DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX";
+    public static final String EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH =
+            "android.view.accessibility.extra.DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH";
+
     public AccessibilityNodeInfo() {}
 
     public CharSequence getPackageName() { return null; }
@@ -27,6 +34,10 @@ public class AccessibilityNodeInfo {
     public CharSequence getHintText() { return null; }
 
     public boolean isPassword() { return false; }
+
+    public boolean isEditable() { return false; }
+
+    public boolean refreshWithExtraData(String key, Bundle args) { return false; }
 
     public int getInputType() { return 0; }
 

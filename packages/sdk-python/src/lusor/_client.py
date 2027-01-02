@@ -54,6 +54,7 @@ from .rest.models import (
     ScrapeTaskInput,
     ScrapeTaskStarted,
     ScrapeTaskStatus,
+    SkillLanguage,
     ValidationErrorResponse,
 )
 from .rest.types import UNSET, Response, Unset
@@ -88,6 +89,7 @@ class _InteractOptions(TypedDict, total=False):
     halt_on_interruption: bool | None
     fresh_launch: bool | None
     read: Literal["screen", "tree", "hybrid"] | None
+    skill_language: Literal["en", "ko"] | None
     app: str | None
     max_screens: int | None
     device: str | None
@@ -160,6 +162,7 @@ class Lusor(_Resources):
         device: str | None = None,
         max_credits: int | None = None,
         read: Literal["screen", "tree", "hybrid"] | None = None,
+        skill_language: Literal["en", "ko"] | None = None,
         workspace_id: str | UUID | None = None,
         expires_in: int | None = None,
         callback_url: str | None = None,
@@ -172,6 +175,9 @@ class Lusor(_Resources):
             device=_unset(device),
             max_credits=_unset(max_credits),
             read=UNSET if read is None else ReadMode(read),
+            skill_language=UNSET
+            if skill_language is None
+            else SkillLanguage(skill_language),
             workspace_id=_uuid(workspace_id),
             expires_in=_unset(expires_in),
             callback_url=_unset(callback_url),
@@ -200,6 +206,7 @@ class Lusor(_Resources):
         device: str | None = None,
         max_credits: int | None = None,
         read: Literal["screen", "tree", "hybrid"] | None = None,
+        skill_language: Literal["en", "ko"] | None = None,
         workspace_id: str | UUID | None = None,
         expires_in: int | None = None,
         callback_url: str | None = None,
@@ -218,6 +225,7 @@ class Lusor(_Resources):
             device=device,
             max_credits=max_credits,
             read=read,
+            skill_language=skill_language,
             workspace_id=workspace_id,
             expires_in=expires_in,
             callback_url=callback_url,
@@ -503,6 +511,7 @@ class Lusor(_Resources):
         halt_on_interruption: bool | None = None,
         fresh_launch: bool | None = None,
         read: Literal["screen", "tree", "hybrid"] | None = None,
+        skill_language: Literal["en", "ko"] | None = None,
         app: str | None = None,
         max_screens: int | None = None,
         device: str | None = None,
@@ -536,6 +545,7 @@ class Lusor(_Resources):
             "formats": formats,
             "haltOnInterruption": halt_on_interruption,
             "freshLaunch": fresh_launch,
+            "skillLanguage": skill_language,
         }
         wire = {key: value for key, value in fields.items() if value is not None}
         if target is None or address:
@@ -646,6 +656,7 @@ class Lusor(_Resources):
         halt_on_interruption: bool | None = None,
         fresh_launch: bool | None = None,
         read: Literal["screen", "tree", "hybrid"] | None = None,
+        skill_language: Literal["en", "ko"] | None = None,
         app: str | None = None,
         max_screens: int | None = None,
         device: str | None = None,
@@ -674,6 +685,7 @@ class Lusor(_Resources):
             halt_on_interruption=halt_on_interruption,
             fresh_launch=fresh_launch,
             read=read,
+            skill_language=skill_language,
             app=app,
             max_screens=max_screens,
             device=device,

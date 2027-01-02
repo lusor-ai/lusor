@@ -61,6 +61,8 @@ print([app.package for app in phone.list_apps().apps])
 
 Options use snake case: `max_screens`, `max_credits`, `workspace_id`, `expires_in`. On `agent()`, `start_agent()`, `scrape()` and `start_scrape()`, `read` (`"hybrid"`, `"tree"` or `"screen"`, which is in beta) sets how the run reads the phone's screen; without it the run reads `"hybrid"`, the default. A scrape reads each page from the screen picture, so it takes `"hybrid"` or `"screen"`; the API answers `read="tree"` with a 400. The SDK sends them as the API's camel-case fields. `idempotency_key` is sent as the `Idempotency-Key` header. Results are the models in `lusor.rest.models`, with snake-case attributes. A field the API adds later is kept in a model's `additional_properties`.
 
+On `agent()`, `start_agent()`, `interact()` and `start_interact()`, pass `skill_language="ko"` for Korean built-in app skills or `skill_language="en"` for English. Omit it to use English on a new run or keep the session's language on a later turn.
+
 `formats` takes the API's own values: `"markdown"`, `"screenshot"`, `{"type": "screenshot", "fullPage": True}`, and `{"type": "json", "schema": {...}}`. Read a `json` field with `doc.json["version"]`.
 
 ## Phones, runs and records

@@ -47,6 +47,7 @@ Before scrolling up, check whether the page is already at the top, such as a vis
 - [references/android-chrome.md](references/android-chrome.md): read this on Android before you use Incognito, close tabs, check Desktop site or use Find in page in Chrome, or when a page looks empty in the snapshot.
 - [references/android-saved-pages-and-downloads.md](references/android-saved-pages-and-downloads.md): read this on Android before you save, find or delete a bookmark, Reading list page, history entry or download in Chrome, or return to an earlier tab.
 - [references/ios-safari.md](references/ios-safari.md): read this on iPhone before you use Private Browsing, close tabs, find text on a page, or save or find a bookmark, Reading List item or history entry in Safari.
+- [references/ios-safari-tabs-and-reopening.md](references/ios-safari-tabs-and-reopening.md): read this on iPhone before you open an address, return to a page you had open earlier, reopen a closed tab, or look for a download in Safari.
 
 ## Before reporting
 Wait for the page to load, check the address bar shows the requested site, then read the page and report what it shows.

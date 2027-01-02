@@ -68,21 +68,22 @@ export async function makePassthroughRequest(
     let effectiveInit: RequestInit | undefined = init;
     if (input instanceof Request) {
         url = input.url;
-        // If no explicit init provided, extract properties from the Request object
-        if (init == null) {
-            effectiveInit = {
-                method: input.method,
-                headers: Object.fromEntries(input.headers.entries()),
-                body: input.body,
-                signal: input.signal,
-                credentials: input.credentials,
-                cache: input.cache as RequestCache,
-                redirect: input.redirect,
-                referrer: input.referrer,
-                integrity: input.integrity,
-                mode: input.mode,
-            };
-        }
+        // Modified by Lusor: as in fetch(), init overrides the Request one property at a time.
+        // An undefined property counts as absent, and init.headers replaces the Request's headers.
+        const overrides = Object.fromEntries(Object.entries(init ?? {}).filter(([, value]) => value !== undefined));
+        effectiveInit = {
+            method: input.method,
+            headers: Object.fromEntries(input.headers.entries()),
+            signal: input.signal,
+            credentials: input.credentials,
+            cache: input.cache as RequestCache,
+            redirect: input.redirect,
+            referrer: input.referrer,
+            integrity: input.integrity,
+            mode: input.mode,
+            ...overrides,
+            body: init?.body ?? (await readRequestBody(input)),
+        };
     } else {
         url = input instanceof URL ? input.toString() : input;
     }
@@ -225,6 +226,18 @@ export async function makePassthroughRequest(
     }
 
     return response;
+}
+
+/**
+ * Reads a Request's body into memory. Node rejects a streamed body without the duplex option,
+ * and a stream cannot be sent again on a retry or a redirect.
+ */
+async function readRequestBody(request: Request): Promise<ArrayBuffer | undefined> {
+    if (request.method === "GET" || request.method === "HEAD") {
+        return undefined;
+    }
+    const body = await request.arrayBuffer();
+    return body.byteLength > 0 ? body : undefined;
 }
 
 /**

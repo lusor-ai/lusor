@@ -36,6 +36,7 @@ When no one is signed in, Spotify opens on a start screen on both Android and iP
 
 ## Reference guides
 - [references/sign-in-and-guest-gates.md](references/sign-in-and-guest-gates.md): the signed-out start screen on Android and iPhone, the explicit Android free sign-up flow, password handling, date-of-birth defaults and picker operation, and onboarding completion rules.
+- [references/android-library-queue-and-player.md](references/android-library-queue-and-player.md): read this on Android before you sort the library, use the queue, set podcast speed or a sleep timer, change a playlist or read song credits. It covers what the screen tree leaves out and which queue gestures to avoid.
 
 ## Before reporting
 Report the exact title and artist as the screen shows them, and say whether playback is playing or paused.

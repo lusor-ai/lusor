@@ -75,7 +75,7 @@ const isSendControlWord = (t: string) => SEND_CONTROL_LATIN.test(t) || isCjkSend
 const isSendText = (t: string) => isSendWord(t) || SMS_SEND_LABEL.test(t);
 const SEND_ID = /send/i;
 const DONE_LABEL = /^\s*(?:done|완료|完了|完成|listo|terminé|fertig|concluído|pronto)\s*$/iu;
-const EDITABLE = /edittext|textfield|textview\b.*editable|searchfield|securetextfield|textarea/i;
+const EDITABLE = /edittext|autocompletetextview|textfield|textview\b.*editable|searchfield|securetextfield|textarea/i;
 const ENTER_KEYCODES = new Set([66, 160]);
 const ENTER_KEYS = new Set(["enter", "return"]);
 const ICON = /^\s*(?:\[\d+\]\s*)?(?:<[\w.$]*(?:Image|Button|Icon)[\w.$]*[\s/>]|(?:Button|Image|Icon)\b)/;
@@ -254,7 +254,7 @@ function unlabelledIcon(params: Record<string, unknown>, tree: string, treeIndex
   return l;
 }
 
-const editableNode = (l: Line) => EDITABLE.test(l.raw) || /AutoCompleteTextView/i.test(role(l));
+const editableNode = (l: Line) => EDITABLE.test(l.raw);
 const isControl = (l: Line) => clickable(l) && !CONTAINER_ROLE.test(role(l)) && !editableNode(l) && !NOT_ACTION.test(l.raw);
 const isOverlayRole = (l: Line) => !CONTAINER_ROLE.test(role(l)) && !TEXT_ROLE.test(role(l)) && !IMAGE_ROLE.test(role(l));
 const hasMeaningfulText = (l: Line) =>

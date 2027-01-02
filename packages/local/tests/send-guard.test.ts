@@ -1262,3 +1262,38 @@ describe("compareDestination phone numbers", () => {
     }
   });
 });
+
+describe("send-guard AutoCompleteTextView support", () => {
+  test("allows Enter in an AutoCompleteTextView search bar even when a Send result is visible", () => {
+    const tree = [
+      '<ViewGroup id="search_toolbar" />  [0,78][1080,303]',
+      '    [1]<ImageView id="search_back_btn" /> "Navigate up"  [45,151][113,275]',
+      '    [2]<AutoCompleteTextView id="search_src_text" /> "Search"  [147,173][793,252]',
+      '    [3]<TextView id="title" /> "Send"  [100,600][300,660]',
+    ].join("\n");
+    expect(sendLikeCall("key", { key: "enter" }, tree)).toBeNull();
+  });
+
+  test("blocks Enter in an AutoCompleteTextView message composer", () => {
+    const tree = [
+      '<LinearLayout />  [0,1800][1080,2200]',
+      '    [1]<AutoCompleteTextView id="message_input" /> "Write a message"  [40,1900][900,2020]',
+    ].join("\n");
+    expect(sendLikeCall("key", { key: "enter" }, tree)).toBe("Enter");
+  });
+
+  test("does not treat a top-bar AutoCompleteTextView search query as a destination header", () => {
+    const makeTree = (query: string) => [
+      '<Toolbar id="toolbar" />  [0,40][1080,120]',
+      '    <TextView id="toolbar_title" /> "Alex"  [140,50][400,110]',
+      `[1]<AutoCompleteTextView id="search_src_text" /> "${query}"  [147,140][793,210]`,
+      '<TextView /> "Line one"  [40,400][800,460]',
+      '<TextView /> "Line two"  [40,520][800,580]',
+      '<TextView /> "Line three"  [40,640][800,700]',
+      '<TextView /> "Line four"  [40,760][800,820]',
+      '<TextView /> "Line five"  [40,900][800,960]',
+      '<TextView /> "Line six"  [40,1100][800,1200]',
+    ].join("\n");
+    expect(sameSendScreen(makeTree("Search"), makeTree("Wi-Fi"))).toBe(true);
+  });
+});

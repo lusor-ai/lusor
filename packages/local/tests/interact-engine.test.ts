@@ -190,3 +190,45 @@ describe("InteractEngine.fill Android permission-prompt guard", () => {
     });
   });
 });
+
+describe("InteractEngine.fill pre-tap text validation", () => {
+  test("rejects NUL bytes, empty text without clear, and Android tabs before tap or foregroundApp", async () => {
+    const h = createHarness({
+      foregroundApp: async () => ({ bundleId: "com.example.app", name: "" }),
+    });
+    const adopted = h.engine.adoptRead(makeScreen("screen-initial"), { settled: true });
+
+    const nulTargeted = await h.engine.fill({ ref: "e0", seq: adopted.seq, text: "bad\0text" });
+    expect(nulTargeted).toEqual({ ok: false, verb: "fill", error: "fill text must not contain NUL bytes" });
+
+    const emptyNoClear = await h.engine.fill({ ref: "e0", seq: adopted.seq, text: "", clear: false });
+    expect(emptyNoClear).toEqual({ ok: false, verb: "fill", error: "fill text must not be empty" });
+
+    const tabTargeted = await h.engine.fill({ ref: "e0", seq: adopted.seq, text: "a\tb" });
+    expect(tabTargeted.ok).toBe(false);
+    expect(tabTargeted.error).toContain("tab characters");
+
+    const nulUntargeted = await h.engine.fill({ text: "bad\0text" });
+    expect(nulUntargeted).toEqual({ ok: false, verb: "fill", error: "fill text must not contain NUL bytes" });
+
+    expect(h.counts().foregroundCalls).toBe(0);
+    expect(h.dispatched).toEqual([]);
+
+    // Active snapshot ref must remain intact after pre-tap refusals.
+    const valid = await h.engine.fill({ ref: "e0", seq: adopted.seq, text: "hello" });
+    expect(valid.ok).toBe(true);
+    expect(h.dispatched.map((d) => d.verb)).toEqual(["tap", "type"]);
+  });
+
+  test("still allows empty text when clear is true and allows tabs on iOS", async () => {
+    const android = createHarness({ platform: "android" });
+    const snapA = android.engine.adoptRead(makeScreen("screen-android"), { settled: true });
+    const cleared = await android.engine.fill({ ref: "e0", seq: snapA.seq, text: "", clear: true });
+    expect(cleared.ok).toBe(true);
+
+    const ios = createHarness({ platform: "ios" });
+    const snapI = ios.engine.adoptRead(makeScreen("screen-ios"), { settled: true });
+    const tabIos = await ios.engine.fill({ ref: "e0", seq: snapI.seq, text: "a\tb" });
+    expect(tabIos.ok).toBe(true);
+  });
+});

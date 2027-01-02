@@ -1728,6 +1728,23 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
     const extracted = extractTarget(input);
     if (extracted.kind === "error") return { ok: false, verb: "fill", error: extracted.error };
     const target = extracted.kind === "target" ? extracted.target : null;
+    const clear = input.clear ?? Boolean(target);
+    if (typeof input.text !== "string") {
+      return { ok: false, verb: "fill", error: "fill text must be a string" };
+    }
+    if (input.text === "" && !clear) {
+      return { ok: false, verb: "fill", error: "fill text must not be empty" };
+    }
+    if (input.text.includes("\0")) {
+      return { ok: false, verb: "fill", error: "fill text must not contain NUL bytes" };
+    }
+    if (this.platform === "android" && input.text.includes("\t")) {
+      return {
+        ok: false,
+        verb: "fill",
+        error: "fill: text may not contain tab characters (\\t) because Tab moves focus out of the field; use key/press \"tab\" instead",
+      };
+    }
     if (target === null && this.platform === "android" && this.transport.foregroundApp) {
       let front: ForegroundApp | ForegroundAppUnsupported | null = null;
       try {
@@ -1756,7 +1773,6 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
       });
     }
 
-    const clear = input.clear ?? Boolean(target);
     const params: Record<string, unknown> = {
       text: input.text,
       clear,

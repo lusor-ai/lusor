@@ -1,3 +1,4 @@
+import math
 import re
 import time
 from collections.abc import Callable, Mapping
@@ -106,6 +107,14 @@ def _uuid(value: str | UUID | None) -> UUID | Unset:
     return UNSET if value is None else UUID(str(value))
 
 
+def _validate_wait_options(poll_interval: float, timeout: float) -> None:
+    """Reject invalid waits before sending a request that starts a task."""
+    if not math.isfinite(timeout) or timeout < 0:
+        raise LusorError("timeout must be a finite, non-negative number of seconds.")
+    if not math.isfinite(poll_interval):
+        raise LusorError("poll_interval must be a finite number of seconds.")
+
+
 class Lusor(_Resources):
     """The Lusor API.
 
@@ -212,6 +221,7 @@ class Lusor(_Resources):
         Returns the task's status whichever way it ended; check `status` and `error`. Raises `LusorTimeoutError` when
         `timeout` seconds pass first (0 waits for as long as the task runs); the task keeps running on the phone.
         """
+        _validate_wait_options(poll_interval, timeout)
         started = self.start_agent(
             prompt,
             schema=schema,
@@ -302,6 +312,7 @@ class Lusor(_Resources):
         Raises `LusorError` with the task's own reason when it failed or was cancelled (for a path the screen does not
         match, the step it stopped at), and `LusorTimeoutError` when `timeout` seconds pass first.
         """
+        _validate_wait_options(poll_interval, timeout)
         started = self.start_scrape(
             url,
             formats=formats,
@@ -463,6 +474,7 @@ class Lusor(_Resources):
 
         Raises `LusorTimeoutError` when `timeout` seconds pass first (0 waits for as long as the crawl runs).
         """
+        _validate_wait_options(poll_interval, timeout)
         started = self.start_crawl(
             url,
             limit=limit,
@@ -665,6 +677,7 @@ class Lusor(_Resources):
         An address with none of `prompt`, `code` and `direct` is a scrape: it returns the scrape's document, as
         `scrape` does.
         """
+        _validate_wait_options(poll_interval, timeout)
         started = self.start_interact(
             target,
             prompt=prompt,

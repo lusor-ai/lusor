@@ -140,6 +140,7 @@ print(restart.state)  # "back", or "needs_unlock" when the phone came back locke
 - `scrape()` returns the document when the status is `completed`. It raises `LusorError` with the task's reason when the task failed or was cancelled, for example a path step that the screen does not show.
 - `interact()` returns as `agent()` does, and `crawl()` when the crawl is `completed`, `failed` or `cancelled`. `interact(url)` with neither `prompt` nor `code` returns as `scrape()` does.
 - Each stops after `timeout` seconds (default 900, 3600 for `crawl()`) and raise `LusorTimeoutError` with the task id. The task keeps running on the phone. Read it later with `get_agent_status(id)` or `get_scrape_status(id)`. Pass `timeout=0` to wait for as long as the task runs.
+- Both timing options must be finite, and `timeout` must not be negative. Invalid options raise `LusorError` before a task starts.
 
 A task's status reads keep the `workspace_id` you started it with.
 

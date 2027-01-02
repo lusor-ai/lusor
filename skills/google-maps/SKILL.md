@@ -61,5 +61,7 @@ bundle_id: com.google.Maps
 - [references/android-directions.md](references/android-directions.md): directions on Android, with route links, saved route options, transit times and stops.
 - [references/android-transit-timing-and-options.md](references/android-transit-timing-and-options.md): on Android, change transit route preference, preferred modes, and depart, arrive or last available time, with picker controls and readback checks.
 
+- [references/ios-search-filters-stops.md](references/ios-search-filters-stops.md): on iPhone, read before a place lookup, a filtered search, comparing travel times or adding a stop.
+
 ## Before reporting
 Report the place name with each value you read: rating, review count, category, status and hours as the screen shows them.

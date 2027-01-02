@@ -72,6 +72,7 @@ const TRANSIENT_RID_RE =
 const TRANSIENT_CLS_RE = /ProgressBar|ProgressIndicator|ActivityIndicator/i;
 
 const HEADER_BAR_CLS_RE = /Toolbar|NavigationBar/i;
+const HEADER_BAR_RID_RE = /(?:^|_)(?:toolbar|action_?bar|app_?bar)$/i;
 const BOTTOM_NAV_EXCL_RE = /NavigationBarView|BottomNavigation/i;
 const EXPLICIT_HEADER_CLS_RE = /Toolbar|NavigationBar|Heading/i;
 const EXPLICIT_TITLE_RID_RE =
@@ -262,7 +263,14 @@ function isNavTabBarElement(el: GeomElement): boolean {
 }
 
 function isHeaderBarElement(el: GeomElement): boolean {
-  return HEADER_BAR_CLS_RE.test(el.cls) && !BOTTOM_NAV_EXCL_RE.test(el.cls);
+  if (BOTTOM_NAV_EXCL_RE.test(el.cls)) return false;
+  if (HEADER_BAR_CLS_RE.test(el.cls)) return true;
+  return (
+    HEADER_BAR_RID_RE.test(el.rawTail)
+    && el.el.interactive !== true
+    && !HEADER_CONTROL_CLS_RE.test(el.cls)
+    && !STATIC_TEXT_CLS_RE.test(el.cls)
+  );
 }
 
 function isExcluded(el: GeomElement, screenHeight: number): boolean {
@@ -443,16 +451,33 @@ export function stableChromeFingerprint(input: FingerprintInput): StableChromeFi
   );
   const scrollContainerSet = new Set(scrollContainers);
 
+  const isRootLikeScroll = (sc: GeomElement): boolean =>
+    sc.y <= 0.05 * screenHeight && sc.h >= 0.75 * screenHeight;
+
+  const isOnlyInRootLikeScrolls = (bar: GeomElement): boolean => {
+    for (const sc of scrollContainers) {
+      if (sc !== bar && bar.area < sc.area && centerWithin(bar, sc) && !isRootLikeScroll(sc)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const headerBarCandidates = valid.filter(
+    (g) => isHeaderBarElement(g) && g.y <= 0.35 * screenHeight && g.h <= 0.25 * screenHeight,
+  );
+  const exemptChromeBars = [...headerBarCandidates, ...bottomBarContainers].filter(isOnlyInRootLikeScrolls);
+
   const inScroll = new Set<GeomElement>();
   const inBottomBar = new Set<GeomElement>();
   for (const g of valid) {
-    if (isInsideAny(g, scrollContainers)) inScroll.add(g);
+    const insideExemptChrome =
+      exemptChromeBars.includes(g) || isInsideAny(g, exemptChromeBars);
+    if (!insideExemptChrome && isInsideAny(g, scrollContainers)) inScroll.add(g);
     if (isInsideAny(g, bottomBarContainers)) inBottomBar.add(g);
   }
 
-  const headerBars = valid.filter(
-    (g) => isHeaderBarElement(g) && g.y <= 0.35 * screenHeight && !inScroll.has(g),
-  );
+  const headerBars = headerBarCandidates.filter((g) => !inScroll.has(g));
 
   const tier1: Array<{ g: GeomElement; title: string }> = [];
   const tier2: Array<{ g: GeomElement; title: string }> = [];

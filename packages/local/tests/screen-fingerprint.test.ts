@@ -197,4 +197,105 @@ describe("AppMapRecorder, resolveMapRoute, and element-ids integration", () => {
     });
     expect(route).toEqual(["Get started", "Allow"]);
   });
+
+  test("does not swallow app bar chrome inside a root CoordinatorLayout reporting ScrollView", () => {
+    const home = stableChromeFingerprint({
+      app: "io.material.catalog",
+      size: { width: 1080, height: 2400 },
+      elements: [
+        { cls: "android.widget.ScrollView", id: "io.material.catalog:id/cat_toc_coordinator_layout", frame: [0, 0, 1080, 2187], scrollable: true },
+        { cls: "android.view.ViewGroup", id: "io.material.catalog:id/toolbar", frame: [0, 78, 1080, 180] },
+        { cls: "android.widget.TextView", id: "io.material.catalog:id/header_logo", text: "Material 3", frame: [329, 168, 422, 135] },
+        { cls: "android.widget.ImageButton", id: "io.material.catalog:id/cat_toc_search_button", desc: "Open the search bar", frame: [810, 168, 135, 135], interactive: true },
+        { cls: "android.widget.ImageButton", id: "io.material.catalog:id/cat_toc_preferences_button", desc: "Open preferences dialog", frame: [945, 168, 135, 135], interactive: true },
+        { cls: "androidx.recyclerview.widget.RecyclerView", frame: [0, 393, 1080, 1794], scrollable: true },
+        { cls: "android.widget.TextView", text: "Buttons", frame: [48, 520, 220, 60] },
+      ],
+    });
+    expect(home.title).toBe("Material 3");
+    expect(home.layout).toBe("chrome:v1|h=cat_toc_preferences_button,search");
+
+    const demo = stableChromeFingerprint({
+      app: "io.material.catalog",
+      size: { width: 1080, height: 2400 },
+      elements: [
+        { cls: "android.widget.ScrollView", id: "io.material.catalog:id/cat_demo_fragment_container", frame: [0, 0, 1080, 2187], scrollable: false },
+        { cls: "android.view.ViewGroup", id: "io.material.catalog:id/toolbar", frame: [0, 78, 1069, 180] },
+        { cls: "android.widget.ImageButton", desc: "Close demo", frame: [0, 89, 158, 158], interactive: true },
+        { cls: "android.widget.TextView", text: "Text Field", frame: [169, 126, 266, 83] },
+        { cls: "android.widget.Button", id: "io.material.catalog:id/preferences", desc: "Preferences", frame: [933, 100, 136, 135], interactive: true },
+        { cls: "android.widget.ScrollView", frame: [0, 258, 1080, 1929], scrollable: true },
+        { cls: "android.widget.EditText", text: "Label, Filled text field", frame: [195, 314, 689, 157], interactive: true },
+      ],
+    });
+    expect(demo.title).toBe("Text Field");
+    expect(demo.layout).toBe("chrome:v1|h=preferences");
+    expect(demo.key).not.toBe(home.key);
+  });
+
+  test("ignores action_bar_root wrappers when detecting toolbar chrome", () => {
+    const fp = stableChromeFingerprint({
+      app: "com.example.app",
+      size: { width: 1080, height: 2400 },
+      elements: [
+        { cls: "android.widget.FrameLayout", id: "com.example.app:id/action_bar_root", frame: [0, 0, 1080, 2400] },
+        { cls: "android.widget.ScrollView", frame: [0, 200, 1080, 2000], scrollable: true },
+        { cls: "android.widget.TextView", text: "Scrollable item", frame: [48, 300, 400, 60] },
+      ],
+    });
+    expect(fp.title).toBe("");
+    expect(fp.layout).toBe("chrome:v1|empty");
+  });
+
+  test("keeps direct scrollable body rows masked inside a single root ScrollView with a top toolbar", () => {
+    const fp = stableChromeFingerprint({
+      app: "com.example.app",
+      size: { width: 1080, height: 2400 },
+      elements: [
+        { cls: "android.widget.ScrollView", frame: [0, 0, 1080, 2400], scrollable: true },
+        { cls: "android.view.ViewGroup", id: "com.example.app:id/toolbar", frame: [0, 78, 1080, 180] },
+        { cls: "android.widget.TextView", text: "Profile", frame: [160, 130, 240, 72] },
+        { cls: "android.widget.ImageButton", desc: "Back", frame: [0, 96, 120, 120], interactive: true },
+        { cls: "android.widget.TextView", text: "Scrollable Heading", frame: [48, 320, 500, 60] },
+        { cls: "android.widget.Button", text: "Buy now", frame: [48, 900, 400, 120], interactive: true },
+      ],
+    });
+    expect(fp.title).toBe("Profile");
+    expect(fp.layout).toBe("chrome:v1|h=back");
+  });
+
+  test("keeps an inline id/toolbar card masked inside a non-root scrollable list", () => {
+    const fp = stableChromeFingerprint({
+      app: "com.example.app",
+      size: { width: 1080, height: 2400 },
+      elements: [
+        { cls: "androidx.recyclerview.widget.RecyclerView", frame: [0, 260, 1080, 2000], scrollable: true },
+        { cls: "android.view.ViewGroup", id: "com.example.app:id/toolbar", frame: [24, 300, 1032, 160] },
+        { cls: "android.widget.TextView", text: "Inline Card Title", frame: [48, 340, 420, 64] },
+        { cls: "android.widget.Button", text: "Inline Action", frame: [48, 960, 360, 100], interactive: true },
+      ],
+    });
+    expect(fp.title).toBe("");
+    expect(fp.layout).toBe("chrome:v1|empty");
+  });
+
+  test("keeps interactive SearchView and EditText with id/app_bar in header tokens", () => {
+    const searchFp = stableChromeFingerprint({
+      app: "com.example.app",
+      size: { width: 1080, height: 2400 },
+      elements: [
+        { cls: "androidx.appcompat.widget.SearchView", id: "com.example.app:id/app_bar", desc: "Search", frame: [48, 120, 984, 120], interactive: true },
+      ],
+    });
+    expect(searchFp.layout).toBe("chrome:v1|h=search");
+
+    const editFp = stableChromeFingerprint({
+      app: "com.example.app",
+      size: { width: 1080, height: 2400 },
+      elements: [
+        { cls: "android.widget.EditText", id: "com.example.app:id/search_toolbar", text: "Query", frame: [48, 120, 984, 120], interactive: true },
+      ],
+    });
+    expect(editFp.layout).toBe("chrome:v1|h=search");
+  });
 });

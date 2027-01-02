@@ -1,7 +1,7 @@
 ---
 name: google-calendar
-description: Navigate months, search entries, preview a blank event or check next-week meeting availability in Google Calendar for Android.
-keywords: [calendar, availability, meeting, scheduling, search, month, preview]
+description: Navigate months, search entries, preview a blank event, check next-week meeting availability, or create, edit and delete recurring events in Google Calendar for Android.
+keywords: [calendar, availability, meeting, scheduling, search, month, preview, recurring, repeat, series]
 platform: android
 app_package: com.google.android.calendar
 author: towtu
@@ -78,15 +78,6 @@ Observed on `sdk_gphone64_x86_64` with Google Calendar `2024.13.0-620698557-rele
 - Use `Show Calendar List and Settings drawer` to select Schedule, Day, or Week. In Week view, a week spanning two months may show the preceding month in the collapsed header. For a nearby future date, swipe left one week at a time, verify the visible date headers, then tap the desired day header. This reached a future date when a screenshot of the expanded header picker was black. The header picker's day numbers were also absent from both `snapshot` and a raw Android UI dump in another run. If a usable screenshot is available, visual selection is another option; verify the resulting date in a fresh snapshot. Use `Jump to Today` to return.
 - After a screen transition, take a fresh snapshot before tapping an element ref. Two baseline attempts returned `stale_ref` after the screen changed. For safe navigation, refresh the snapshot and select the intended control again. In the drawer, the Week ref shifted repeatedly even after refresh; tapping its uniquely visible text label succeeded. Use a unique label when refs keep changing. Do not retry a save automatically.
 
-## Android 17 emulator checks for search and unsaved drafts
-
-Observed in English with Calendar `2026.03.0-857911644-release` and `phone-cli` `0.7.6` on an Android 17 emulator. These checks cover draft fields only. Stop before saving or inviting anyone.
-
-- Search results can repeat the same title across years. Match the requested day, month and year to the date heading, then inspect the entries below it up to the next date heading. Distinguish the exact title from holiday substitutes. Open the match and verify the title and date together. Close returns to results. Back exits Search.
-- To enter a room name, tap `Add location`. If Calendar asks for approximate location, manual entry worked after declining. Do not grant location access just to enter text. When suggestions are unrelated, press Enter with the exact room name in the field. Verify the room in the event editor.
-- If the keyboard covers the description, dismiss it with Back only while it is visible. Verify the editor remains open. Swipe up within the form to expose the description input, then enter and verify the text. Recheck the title after scrolling. In one run a scroll with the title focused left extra text in that field.
-- For a weekly reminder, verify the start weekday and `Every week` together. If tapping an existing reminder leaves the editor unchanged, use `Add notification` to add the requested offset. Verify both offsets before removing anything. Each row has an identically labeled `Remove notification` button. Use the current ref and sequence for the button in the old offset's row. Stop if the pairing is unclear. Verify the requested offset appears once and unrelated reminders remain unchanged.
-
 ## RMX3868 real-phone evaluation (phone-cli 0.7.7)
 
 Tested on a real RMX3868 running Android 16 over USB ADB.
@@ -153,28 +144,58 @@ Do not save, invite guests or add conferencing without explicit user approval. S
 
 Do not infer that other recurrence patterns work identically without inspecting their controls.
 
-### Check an event across midnight and configure reminders
-
-Tested on an Infinix HOT 60 Pro+ with Android 16 and Calendar 2026.48.0. Use this flow for unsaved timed drafts.
-
-1. Set the start date and time first. Read both date rows again. In the test, setting December 31 to 11:30 PM moved the end to January 1 at 1:00 AM.
-2. Open the end time and switch to text input if needed. Enter the minute value and verify the hour and checked AM or PM option. Confirm the picker, then read the end date and time. For 1:15 AM on January 1, the tested duration was 105 minutes.
-3. If the end date is wrong, open its date picker and select the requested date. Verify both rows again. Stop if the date or time zone is ambiguous.
-4. Reveal the notification rows by swiping up within the editor. Tap Add notification and select the requested interval. Repeat for each additional interval. In the test, 1 hour before and 15 minutes before were available.
-5. To remove an unwanted default in your own draft, match its label to the Remove notification button on the same row. Check the remaining labels after removal. Do not remove reminders from an existing event without authorization.
-6. After a picker closes, read the editor again before targeting another field. If a reference is stale, resolve the control from a fresh snapshot. If the title is offscreen, scroll toward the top of the editor. Press Back to dismiss the keyboard only after confirming it is visible.
-7. Verify the title, both dates and times, recurrence and reminder labels. Leave the draft unsaved unless the user explicitly authorizes saving.
-
 ### Safe draft cleanup
 
 For a test draft created by the current task, select Cancel and inspect the confirmation dialog. Select Discard only after confirming that it refers to the test draft. Verify that Calendar returns to its normal view.
 
 Never discard an unrelated existing draft or delete an existing event without explicit authorization.
-## SM-S711B real-phone notes (Samsung Galaxy S23 FE, phone-cli)
-- Device: Samsung Galaxy S23 FE (`SM-S711B`) over USB ADB (`com.google.android.calendar`).
-- First-launch package check: On Samsung devices, `com.google.android.calendar` may not be preinstalled (only `com.samsung.android.calendar` and `com.google.android.syncadapters.calendar` are present by default), causing `phone-cli open com.google.android.calendar` to fail with `android-dex remote error (open): failed to launch package`. Additionally, `adb shell pm list packages` can print a `SecurityException` for secondary profiles (for example, Secure Folder / `user 152`). Install Google Calendar in the main profile (`user 0`) before evaluating.
-- Occlusion in Month view: The floating `Creation menu` button overlaps the bottom-right day cell (for example, `Saturday 06 February: 0 items [occluded by e92]`). Avoid tapping occluded day cells directly.
-- Shifting element refs: Expanding `Creation menu` shifts its own ref (for example, `e92` to `e100`) and exposes `Birthday`, `Task`, and `Event` as `text` elements paired with unlabeled `view` containers. Always run a fresh `snapshot` after expanding the menu.
-- Unlabeled wrapper controls on the New Event sheet: The `All-day` toggle is an unlabeled `switch` paired with a sibling `text` label (`All-day`) inside `all_day_tile`, and rows such as `Does not repeat`, `Add video conferencing`, `Add location`, and `Add notification` pair unlabeled `button` parents with sibling `text` labels. Date and time pickers expose `desc=` attributes (`Start date:`, `Start time:`, `End date:`, `End time:`). Match by visible text, `desc=`, or resource ID rather than expecting a label on the button/switch itself.
-- CLI text input syntax: Passing the target ref as a positional argument fails with `error [bad_request]: type requires a single <text> argument`. Pass the ref option explicitly when typing text, or focus the field with `tap` first and then call `type "text"`.
-- Privacy: The New Event sheet displays the signed-in account email address in a `text` node above the calendar selector; redact emails and personal event titles before committing logs or screenshots.
+
+## Recurring events on Android (create, edit, delete)
+
+Tested on an `sdk_gphone64_x86_64` emulator (720x1280, India Standard Time, English) with `phone-cli` `0.7.8`. Android version: 17. Calendar version: 2026.03.0-857911644-release.
+
+Ask for explicit approval before every Save or Delete. The approval must name every title and date that the action can change. Do not add guests.
+
+### Create a series on chosen weekdays
+
+1. Create an event draft and set the title, start date, start time and end time. The start date sets the preselected weekday and may default to the date last selected in Month view. A new event lasts one hour, so set the end time separately for other durations. After typing, take a new snapshot because refs go stale.
+2. If you type a date into the picker, use digits only, for example `01042027` for 4 January 2027 in month-day-year format. Typed slashes are added twice and disable OK.
+3. In the clock picker, tap by description (`3 o'clock`, `45 minutes`), tap `AM` or `PM` if needed, then `OK`.
+4. Tap `--text "Does not repeat"`, then `--text "Custom…"`.
+5. Add each extra weekday with `tap --desc`, for example `Thursday`. Take a new snapshot afterwards, because earlier refs go stale.
+6. To end after N occurrences, select the "ends after" radio button by its ref. Two elements share the description `Ends after one occurrence`, so `--desc` returns `ambiguous_match`.
+7. Enter N in the count field with `type N --ref <ref> --clear`, then tap `Done`.
+8. Confirm that the editor shows the weekdays and the count before asking to save.
+
+### Verify a series
+
+After a Save or Delete, run `read` first. The app can return to Month view or to search results, and an immediate Search tap can return `not_found`. Confirm that a search field is open before `type`: `type --submit` returned `ok` once with no field open.
+
+Tap `--desc Search`, run `type "<title>" --submit`, then `read`. This lists the date and time of each occurrence. Check the count, and scroll to make sure there are no extra ones. If two titles exist, check both.
+
+### Edit occurrences
+
+1. Open the occurrence from the search results and tap `--desc Edit`.
+2. Make only the approved change. Changing the start time also moves the end time.
+3. Tap `--text Save`. A scope dialog opens with `This event` preselected.
+4. For one occurrence keep `This event`. For this and later ones tap `--text "This and following events"`. Confirm using the ref of the dialog's confirm button.
+5. Verify every occurrence, including the ones that should not have changed.
+
+### Delete occurrences
+
+1. Open the occurrence and tap `--desc "More options"`.
+2. The menu items are missing from the snapshot tree. Use `tap --text Delete`, and take a screenshot if you need to see the menu.
+3. Select the scope. On the first occurrence of a series the dialog offered only `This event` and `All events`. Confirm using the dialog's confirm button.
+4. Verify with Search what was removed and what remains.
+
+### Warning: "All events" after a split series
+
+After `This and following events` renamed the later occurrences, choosing `All events` on the original first occurrence also deleted the renamed ones. This happened in both test runs. The cause was not investigated and the web calendar was not checked.
+
+- Before choosing `All events`, search for both the old and new titles and list every date in the approval request.
+- If the user wants to keep any later occurrence, do not use `All events`. Delete each unwanted occurrence with `This event`.
+- To delete both parts with clear approvals, delete the later part first: open its first occurrence and choose `This and following events`. Then use `All events` on the original series. This worked in one run. The first occurrence of the split-off series offered all three scopes.
+
+### Privacy
+
+Snapshot and read output can include the account email address. Remove it from logs and reports.

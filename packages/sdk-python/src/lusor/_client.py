@@ -1,6 +1,9 @@
+import math
 import re
 import time
 from collections.abc import Callable, Mapping
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from typing import Any, Literal, Protocol, TypedDict, TypeVar, Unpack, cast, overload
 from uuid import UUID
@@ -925,7 +928,15 @@ def _me(rest: AuthenticatedClient, deadline: float | None = None) -> Response[ob
 
 
 def _retry_after(headers: Mapping[str, str]) -> float | None:
+    value = headers.get("retry-after", "")
     try:
-        return min(max(float(headers.get("retry-after", "")), 0.0), 60.0)
+        seconds = float(value)
     except ValueError:
-        return None
+        try:
+            date = parsedate_to_datetime(value)
+            if date.tzinfo is None:
+                date = date.replace(tzinfo=UTC)
+            seconds = date.timestamp() - time.time()
+        except (ValueError, OverflowError, OSError):
+            return None
+    return min(max(seconds, 0.0), 60.0) if math.isfinite(seconds) else None

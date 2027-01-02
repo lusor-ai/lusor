@@ -99,3 +99,11 @@ Tapping the open status line under the name doesn't show the hours.
 After Maps is closed and reopened, Satellite goes back to Default while Traffic
 stays on. To put things back, restore each option you noted and read the sheet
 once more.
+
+## While results are loading
+
+- A tap can return stale_ref while the screen is still changing. The error
+  prints a fresh snapshot. Find the control again by its label there and tap
+  the new ref once.
+- To check the name and rating of a card the tree doesn't describe, you can
+  also open it and read the place page. Skip cards marked Sponsored.

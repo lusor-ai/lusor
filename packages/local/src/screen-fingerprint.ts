@@ -267,7 +267,8 @@ function isHeaderBarElement(el: GeomElement): boolean {
   if (HEADER_BAR_CLS_RE.test(el.cls)) return true;
   return (
     HEADER_BAR_RID_RE.test(el.rawTail)
-    && !BUTTON_CLS_RE.test(el.cls)
+    && el.el.interactive !== true
+    && !HEADER_CONTROL_CLS_RE.test(el.cls)
     && !STATIC_TEXT_CLS_RE.test(el.cls)
   );
 }
@@ -442,26 +443,37 @@ export function stableChromeFingerprint(input: FingerprintInput): StableChromeFi
   );
   const bottomBarSet = new Set(bottomBarContainers);
 
-  const headerBarCandidates = valid.filter(
-    (g) => isHeaderBarElement(g) && g.y <= 0.35 * screenHeight,
-  );
-  const chromeBars = [...headerBarCandidates, ...bottomBarContainers];
-
-  // A CoordinatorLayout often reports class ScrollView while wrapping the entire
-  // screen including its app bar or bottom bar; do not hide screen chrome inside it.
   const scrollContainers = valid.filter(
     (g) =>
       (g.el.scrollable === true || SCROLL_CLS_RE.test(g.cls))
       && g.h >= 0.15 * screenHeight
-      && !isNavTabBarElement(g)
-      && !chromeBars.some((bar) => bar !== g && bar.area < g.area && centerWithin(bar, g)),
+      && !isNavTabBarElement(g),
   );
   const scrollContainerSet = new Set(scrollContainers);
+
+  const isRootLikeScroll = (sc: GeomElement): boolean =>
+    sc.y <= 0.05 * screenHeight && sc.h >= 0.75 * screenHeight;
+
+  const isOnlyInRootLikeScrolls = (bar: GeomElement): boolean => {
+    for (const sc of scrollContainers) {
+      if (sc !== bar && bar.area < sc.area && centerWithin(bar, sc) && !isRootLikeScroll(sc)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const headerBarCandidates = valid.filter(
+    (g) => isHeaderBarElement(g) && g.y <= 0.35 * screenHeight && g.h <= 0.25 * screenHeight,
+  );
+  const exemptChromeBars = [...headerBarCandidates, ...bottomBarContainers].filter(isOnlyInRootLikeScrolls);
 
   const inScroll = new Set<GeomElement>();
   const inBottomBar = new Set<GeomElement>();
   for (const g of valid) {
-    if (isInsideAny(g, scrollContainers)) inScroll.add(g);
+    const insideExemptChrome =
+      exemptChromeBars.includes(g) || isInsideAny(g, exemptChromeBars);
+    if (!insideExemptChrome && isInsideAny(g, scrollContainers)) inScroll.add(g);
     if (isInsideAny(g, bottomBarContainers)) inBottomBar.add(g);
   }
 

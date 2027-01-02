@@ -37,7 +37,11 @@ class EventStream:
         if self._response is None:
             return
         try:
-            yield from _events(_lines(self._response.iter_text()))
+            for event in _events(_lines(self._response.iter_text())):
+                yield event
+                # The caller may have closed the stream while iteration was paused.
+                if self._response is None:
+                    return
         except httpx2.TimeoutException as error:
             failure: LusorError = LusorTimeoutError(
                 f"The event stream timed out: {error}"

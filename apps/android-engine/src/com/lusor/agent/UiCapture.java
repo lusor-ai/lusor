@@ -485,6 +485,7 @@ final class UiCapture {
         private final OffscreenRows rows;
         private final SrText sr;
         private final SrDebug srDebug;
+        private final ClickableSpans.ReadBudget linkReads = new ClickableSpans.ReadBudget();
 
         Walker(Opts opts, int[] displaySize, Set<AccessibilityNodeInfo> toRecycle) {
             this.toRecycle = toRecycle;
@@ -717,7 +718,8 @@ final class UiCapture {
                 boolean enabled = safeFlag(node, "enabled");
                 int windowId = -1;
                 try { windowId = node.getWindowId(); } catch (Throwable ignored) {}
-                for (ClickableSpans.Link link : ClickableSpans.of(node, text, bounds, safeFlag(node, "clickable"))) {
+                boolean clickable = safeFlag(node, "clickable");
+                for (ClickableSpans.Link link : ClickableSpans.of(node, text, bounds, clickable, linkReads)) {
                     Rect r = link.bounds;
                     int visibilityPct = computeVisibilityPct(r, r.width(), r.height());
                     if (visibilityPct == 0 && !opts.includeOffscreen) continue;

@@ -30,9 +30,10 @@ export interface ScrapeDocument {
  */
 export async function waitForScrape(
     scrape: ScrapeTasksClient,
-    id: string,
+    task: Lusor.GetScrapeTasksRequest,
     options: ScrapeWaitOptions = {},
 ): Promise<ScrapeDocument> {
+    const { id } = task;
     const { pollIntervalSeconds = 2, timeoutSeconds = 900, ...requestOptions } = options;
     const intervalMs = Math.max(pollIntervalSeconds, 1) * 1000;
     const deadlineMs = timeoutSeconds > 0 ? Date.now() + timeoutSeconds * 1000 : null;
@@ -45,11 +46,11 @@ export async function waitForScrape(
     for (;;) {
         const status =
             deadlineMs === null
-                ? await scrape.get({ id }, requestOptions)
+                ? await scrape.get(task, requestOptions)
                 : await readBefore(
                       deadlineMs,
                       timedOut,
-                      (abortSignal) => scrape.get({ id }, { ...requestOptions, abortSignal }),
+                      (abortSignal) => scrape.get(task, { ...requestOptions, abortSignal }),
                       requestOptions.abortSignal,
                   );
         if (status.status === "completed") {
@@ -84,6 +85,7 @@ export async function runScrape(
     request: Omit<Lusor.ScrapeTaskInput, "url"> = {},
     options: ScrapeWaitOptions = {},
 ): Promise<ScrapeDocument> {
-    const started = await scrape.create({ ...request, url }, options);
-    return waitForScrape(scrape, started.id, options);
+    const input = { ...request, url };
+    const started = await scrape.create(input, options);
+    return waitForScrape(scrape, { id: started.id, workspaceId: input.workspaceId }, options);
 }

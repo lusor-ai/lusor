@@ -271,7 +271,11 @@ function extraText(lines: string[] | undefined): string | undefined {
 }
 
 function positiveTime(value: string | number | undefined): number | undefined {
-  const n = typeof value === "number" ? value : value === undefined ? NaN : Number(value);
+  // Samsung One UI appends a human-readable date to epoch milliseconds.
+  if (typeof value === "string") {
+    value = value.replace(/^(\d+)\(\d{4}-\d{2}-\d{2} [^()]+\)$/, "$1");
+  }
+  const n = Number(value);
   return Number.isSafeInteger(n) && n > 0 ? n : undefined;
 }
 

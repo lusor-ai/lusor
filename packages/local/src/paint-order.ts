@@ -52,12 +52,26 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
   const hasLabel = (n: StructuredNode) => Boolean(n.text?.trim() || n.content_desc?.trim());
   const drawn = (n: StructuredNode) => Boolean(n.flags?.clickable || n.flags?.long_clickable || n.flags?.scrollable || hasLabel(n));
   const { parent, last } = treeLinks(nodes);
+  const area = (b: Rect) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
+
+  // Recognise containers whose large visible image represents painted content.
+  const hasLargeVisibleImage = (k: number) => {
+    const b = nodes[k]!.bounds;
+    return !empty(b) && nodes.slice(k + 1, last[k]).some((child) => {
+      const image = child.bounds;
+      return child.class_name === "android.widget.ImageView" &&
+        child.flags?.enabled && child.flags.clickable &&
+        child.visibility_pct > 0 && image && !empty(image) &&
+        area(image) >= area(b) * 0.5;
+    });
+  };
+
   const shows = (k: number) => {
     const n = nodes[k]!;
     return Boolean(n.flags?.scrollable || hasLabel(n) ||
+      hasLargeVisibleImage(k) ||
       ((n.flags?.clickable || n.flags?.long_clickable) && nodes.slice(k + 1, last[k]).some(hasLabel)));
   };
-  const area = (b: Rect) => Math.max(0, b.right - b.left) * Math.max(0, b.bottom - b.top);
   // A fully overlaid panel can still have large gaps between its controls.
   // Only match distinct, actionable Android leaf buttons at identical bounds.
   const buttonSlot = (k: number, panel: Rect) => {
@@ -91,6 +105,7 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
       if (empty(rc) || area(rc) < HIDDEN_LAYER * area(clip(nodes[rootOf(c)]!.bounds))) continue;
       if (!nodes.slice(c, last[c]).some(drawn)) continue;
       const covers: Rect[] = [];
+      const imageCovers: Rect[] = [];
       let buttons: Map<string, string | null> | undefined;
       let unnamed: Set<string> | undefined;
       for (const s of kids) {
@@ -100,7 +115,13 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
           const n = nodes[k]!;
           if (!n.bounds || !(n.visibility_pct > 0) || !shows(k)) continue;
           const b = clip(n.bounds);
-          if (!empty(b) && overlaps(b, rc) && !encloses(b, rc)) covers.push(b);
+          if (!empty(b) && overlaps(b, rc) && !encloses(b, rc)) {
+            if (hasLargeVisibleImage(k)) {
+              imageCovers.push(b);
+            } else {
+              covers.push(b);
+            }
+          }
           const slot = overlaid && buttonSlot(k, rc);
           if (slot) {
             buttons ??= new Map();
@@ -124,11 +145,28 @@ export function paintedUnder(nodes: readonly StructuredNode[], size?: { width: n
           if (twin && unnamed.has(twin)) hidden.add(k);
         }
       }
+      // Hide controls fully covered by a meaningful image-backed overlay,
+      // without requiring that overlay to cover most of the underlying panel.
+      if (imageCovers.length) {
+        for (let k = c; k < last[c]!; k++) {
+          const n = nodes[k]!;
+          if (n.class_name === "android.widget.FrameLayout" && !hasLabel(n)) continue;
+          if (!n.flags?.enabled || !n.flags.clickable || !n.bounds || n.visibility_pct <= 0) continue;
+          const b = clip(n.bounds);
+          if (!empty(b) && coveredShare(b, imageCovers) >= HIDDEN_COVER) hidden.add(k);
+        }
+      }
+
       if (!covers.length || coveredShare(rc, covers) < HIDDEN_COVER) continue;
       const gone = new Set<number>();
       for (let k = c; k < last[c]!; k++) {
         const b = nodes[k]!.bounds ? clip(nodes[k]!.bounds) : undefined;
-        if (!b || empty(b) || coveredShare(b, covers) >= HIDDEN_COVER) gone.add(k);
+        const n = nodes[k]!;
+        const unnamedContainer =
+          n.class_name === "android.widget.FrameLayout" &&
+          !hasLabel(n);
+        if (!unnamedContainer && drawn(n) && b && !empty(b) &&
+            coveredShare(b, covers) >= HIDDEN_COVER) gone.add(k);
       }
       const kept = new Set<number>();
       for (let k = c; k < last[c]!; k++) if (!gone.has(k)) for (let a = k; a >= c && !kept.has(a); a = parent[a]!) kept.add(a);

@@ -85,7 +85,7 @@ describe("paintedUnder", () => {
       const xml = readFileSync(new URL("./fixtures/antennapod-player.xml", import.meta.url), "utf8");
       const nodes = parseUiautomatorXml(xml, size);
       const under = paintedUnder(nodes, size);
-      expect([...under].map(k => nodes[k]!.content_desc)).toEqual(["Search", "More options"]);
+      expect([...under].map(k => nodes[k]!.content_desc)).toEqual(["Search", "More options", "Download", "Download"]);
       const shown = nodes.filter((_, k) => !under.has(k)).map(n => n.content_desc);
       expect(shown.filter(d => d === "More options")).toHaveLength(1);
       expect(shown).toContain("Share");

@@ -3,21 +3,23 @@ name: amazon-shopping
 description: Navigate and automate the Amazon Shopping app on Android and iPhone. Use when the task involves searching Amazon, filtering results by price, browsing products, adding to cart, or checking out.
 keywords: [amazon, shopping, buy, purchase, cart, add to cart, product, search amazon, price, price range, filters, deals, checkout, order]
 platform: [android, ios]
-app_package: com.amazon.mShop.android.shopping
+app_package: [com.amazon.mShop.android.shopping, in.amazon.mShop.android.shopping]
 bundle_id: com.amazon.Amazon
 ---
 
 # Amazon Shopping App: Navigation & Automation
 
 ## App Launch
-- Package: `com.amazon.mShop.android.shopping`
-- Launch via verb: `open_app({ app: "com.amazon.mShop.android.shopping", activity: ".HomeActivity" })`
+- Android packages: `com.amazon.mShop.android.shopping` (global) and `in.amazon.mShop.android.shopping` (India). Open the installed marketplace package.
+- Global Android launch example: `open_app({ app: "com.amazon.mShop.android.shopping", activity: ".HomeActivity" })`
   (or omit `activity` to dispatch the LAUNCHER intent).
 - Cold start takes 3-5s; wait before interacting.
 - Tap the bottom-left Home tab to return to Home and refresh the page to the top.
 - On Windows, `phone doctor` without arguments can crash with a stack overflow (phone-cli issue 51). `phone doctor android` works.
 
 ## Detailed Android reference
+
+- For Amazon.in on Android, read [India price filters and variant readback](references/android-india-price-variants.md) before searching, filtering in rupees, selecting a variant or reading offer terms. The Indian app has six bottom tabs (Wallet is slot 3 and Cart is slot 4). Do not apply the global package IDs or tab positions.
 - For a tested step by step walkthrough of delivery location, search, filters, product pages and cart on Android, read `references/android-search-filters-cart.md`.
 - It covers the auto-rotating Home feed that causes stale refs and failed accessibility dumps, price presets that differ by delivery location, the add-on sheet that can appear after Add to cart, and safe swipe positions that avoid the fixed Add to Cart bar.
 
@@ -44,7 +46,7 @@ bundle_id: com.amazon.Amazon
 - Lower sections of the page contain moving carousels that can make accessibility dumps fail. If a snapshot fails with "could not get idle state", wait or use a screenshot, and say when a value came from a screenshot.
 
 ## Cart
-- On Android the cart is the third bottom tab, labelled "Cart N item Tab 3 of 4", with the item count in its description. Older layouts show a cart icon in the top-right corner with resource ID `com.amazon.mShop.android.shopping:id/chrome_action_bar_cart_count`.
+- In the global Android layout, Cart is often the third bottom tab, labelled "Cart N item Tab 3 of 4". Older layouts show a cart icon in the top-right corner with resource ID `com.amazon.mShop.android.shopping:id/chrome_action_bar_cart_count`. On the tested India layout, Cart is slot 4 of 6 and Wallet is slot 3. Match the current Cart label, not a fixed position.
 - On a scrolled product page the bottom tab bar can be replaced by a fixed "Add to Cart" bar; check a screenshot before tapping the cart position.
 - Cart page shows item list with quantities and subtotal, for example "Subtotal (2 items): $39.98".
 - Quantity controls are buttons whose description includes the full product title. Delete removes the whole product line immediately with no confirmation, so only delete when asked.

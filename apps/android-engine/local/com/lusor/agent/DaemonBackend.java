@@ -98,6 +98,9 @@ interface DaemonBackend {
 
     Map<String, Object> tap(float x, float y, Long count, Long intervalMs, Long holdMs, boolean humanize) throws Exception;
 
+    /** The node with input focus, or null when no node has it. */
+    TapFocus.Node inputFocus() throws Exception;
+
     void swipe(float x1, float y1, float x2, float y2, long durationMs, boolean humanize) throws Exception;
 
     SwipeCatchOutcome swipeCatch(float x1, float y1, float x2, float y2, long durationMs,

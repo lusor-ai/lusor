@@ -72,6 +72,7 @@ final class LocalDaemon {
             "swipe_catch",
             "held_drag",
             "humanize",
+            "tap_focus",
             "type",
             "clear",
             "key",
@@ -145,6 +146,15 @@ final class LocalDaemon {
     private final Set<ActiveChannel> activeChannels = Collections.synchronizedSet(new HashSet<>());
     private final List<Thread> workerThreads = Collections.synchronizedList(new ArrayList<>());
     private final long startedAtNanos = System.nanoTime();
+    /** Time source and pause for the input focus check after a tap; tests replace them. */
+    FocusWait.Clock focusClock = () -> System.nanoTime() / 1_000_000L;
+    FocusWait.Sleeper focusSleeper = ms -> {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    };
     private volatile long lastActivityNanos = startedAtNanos;
     private volatile Listener activeListener;
 
@@ -575,7 +585,35 @@ final class LocalDaemon {
                 if (holdMs != null && count != null && count > 1) {
                     throw new IllegalArgumentException("cannot combine hold_ms with count > 1");
                 }
-                Map<String, Object> data = backend.tap(x, y, count, intervalMs, holdMs, humanize);
+                boolean awaitFocus = optStrictBoolean(args, "await_focus", false);
+                if (awaitFocus && ((count != null && count > 1) || holdMs != null)) {
+                    throw new IllegalArgumentException(
+                            "tap: await_focus cannot be combined with count > 1 or hold_ms");
+                }
+                TapFocus.Node focusBefore = null;
+                boolean focusReadable = awaitFocus;
+                if (awaitFocus) {
+                    try {
+                        focusBefore = backend.inputFocus();
+                    } catch (Exception e) {
+                        focusReadable = false;
+                    }
+                }
+                Map<String, Object> data = new LinkedHashMap<>(
+                        backend.tap(x, y, count, intervalMs, holdMs, humanize));
+                if (awaitFocus) {
+                    TapFocus.Result focus = focusReadable
+                            ? TapFocus.await(backend::inputFocus, focusClock, focusSleeper, focusBefore,
+                                    x, y, TapFocus.WAIT_MS, TapFocus.POLL_MS)
+                            : new TapFocus.Result(TapFocus.Outcome.UNKNOWN, null, 0);
+                    data.put("focus", focus.outcome.wire);
+                    data.put("focus_wait_ms", focus.waitedMs);
+                    if (focus.outcome == TapFocus.Outcome.KEPT && focus.focus.bounds != null) {
+                        List<Object> box = new ArrayList<>();
+                        for (int side : focus.focus.bounds) box.add(side);
+                        data.put("focus_bounds", box);
+                    }
+                }
                 long nextSeq = seq.incrementAndGet();
                 return okOutcome(id, "tap", nextSeq, data, false);
             }

@@ -140,6 +140,11 @@ final class AndroidDaemonBackend implements DaemonBackend {
     }
 
     @Override
+    public TapFocus.Node inputFocus() throws Exception {
+        return ui.inputFocus();
+    }
+
+    @Override
     public void swipe(float x1, float y1, float x2, float y2, long durationMs, boolean humanize) {
         if (humanize) {
             HumanizedInput.humanizedSwipe(x1, y1, x2, y2, durationMs);

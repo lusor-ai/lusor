@@ -14,6 +14,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -42,6 +43,8 @@ public final class LocalDaemonTest {
         testClientReadTimeoutDoesNotKillDaemon();
         testIdleShutdownTimer();
         testConcurrentClientsSerializedSeq();
+        testTapFocusRule();
+        testTapReportsWhetherInputFocusFollowed();
         System.out.println("LocalDaemonTest: ALL " + passed + " tests passed");
     }
 
@@ -653,6 +656,150 @@ public final class LocalDaemonTest {
         pass("testConcurrentClientsSerializedSeq");
     }
 
+    private static TapFocus.Node node(long id, int left, int top, int right, int bottom) {
+        return new TapFocus.Node(new int[]{left, top, right, bottom}, id);
+    }
+
+    /** Runs {@link TapFocus#await} on scripted reads of input focus; each pause adds its time. */
+    private static TapFocus.Result awaitFocus(TapFocus.Node before, List<TapFocus.Node> reads, int[] readCount) {
+        long[] now = {0};
+        return TapFocus.await(
+                () -> {
+                    int i = Math.min(readCount[0]++, reads.size() - 1);
+                    return reads.get(i);
+                },
+                () -> now[0],
+                ms -> now[0] += ms,
+                before, 540f, 1200f, TapFocus.WAIT_MS, TapFocus.POLL_MS);
+    }
+
+    private static void testTapFocusRule() {
+        // The field that had input focus, now above the screen, and the field under the tap.
+        TapFocus.Node old = node(7, 400, -310, 680, -190);
+        TapFocus.Node oldMoved = node(7, 400, -312, 680, -192);
+        TapFocus.Node target = node(9, 400, 1140, 680, 1260);
+        TapFocus.Node other = node(11, 0, 200, 1080, 320);
+
+        int[] reads = {0};
+        TapFocus.Result taken = awaitFocus(old, Arrays.asList(target), reads);
+        assertEquals(TapFocus.Outcome.TAKEN, taken.outcome, "focus at the tap point is taken");
+        assertEquals(1, reads[0], "a tap that focused the field costs one read");
+        assertEquals(0L, taken.waitedMs, "and no wait");
+
+        reads[0] = 0;
+        TapFocus.Result alreadyThere = awaitFocus(target, Arrays.asList(target), reads);
+        assertEquals(TapFocus.Outcome.TAKEN, alreadyThere.outcome, "a field that already had focus is taken");
+        assertEquals(1, reads[0], "already focused costs one read");
+
+        reads[0] = 0;
+        TapFocus.Result kept = awaitFocus(old, Arrays.asList(old), reads);
+        assertEquals(TapFocus.Outcome.KEPT, kept.outcome, "focus that stays on the old field is kept");
+        assertTrue(kept.waitedMs >= TapFocus.WAIT_MS, "kept is reported only after the full wait");
+        assertTrue(kept.waitedMs < TapFocus.WAIT_MS + TapFocus.POLL_MS, "and not later than one poll after it");
+        assertEquals(7L, kept.focus.id, "kept names the field that kept focus");
+
+        // The old field still glides after the scroll: its box changes, its focus does not.
+        reads[0] = 0;
+        TapFocus.Result glide = awaitFocus(old, Arrays.asList(oldMoved), reads);
+        assertEquals(TapFocus.Outcome.KEPT, glide.outcome, "a moved box of the same node is still kept");
+
+        reads[0] = 0;
+        TapFocus.Result late = awaitFocus(old, Arrays.asList(old, old, old, target), reads);
+        assertEquals(TapFocus.Outcome.TAKEN, late.outcome, "focus that arrives late is taken");
+        assertEquals(4, reads[0], "late focus stops the wait at once");
+        assertEquals(3 * TapFocus.POLL_MS, late.waitedMs, "late focus waits three polls");
+
+        reads[0] = 0;
+        TapFocus.Result elsewhere = awaitFocus(old, Arrays.asList(other), reads);
+        assertEquals(TapFocus.Outcome.TAKEN, elsewhere.outcome, "focus that moved to a third field left the old one");
+
+        reads[0] = 0;
+        TapFocus.Result none = awaitFocus(old, Arrays.asList((TapFocus.Node) null), reads);
+        assertEquals(TapFocus.Outcome.NONE, none.outcome, "no focused node is none");
+        assertEquals(1, reads[0], "none does not wait");
+
+        reads[0] = 0;
+        TapFocus.Result fresh = awaitFocus(null, Arrays.asList(other), reads);
+        assertEquals(TapFocus.Outcome.TAKEN, fresh.outcome, "focus where there was none before is taken");
+
+        TapFocus.Result unreadable = TapFocus.await(
+                () -> { throw new IllegalStateException("no tree"); },
+                () -> 0L, ms -> {}, old, 540f, 1200f, TapFocus.WAIT_MS, TapFocus.POLL_MS);
+        assertEquals(TapFocus.Outcome.UNKNOWN, unreadable.outcome, "a failed read is unknown");
+        pass("testTapFocusRule");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void testTapReportsWhetherInputFocusFollowed() throws Exception {
+        TapFocus.Node old = node(7, 400, -310, 680, -190);
+        TapFocus.Node target = node(9, 400, 1140, 680, 1260);
+
+        FakeBackend backend = new FakeBackend();
+        FakeBackend daemon = backend;
+
+        // A plain tap reads no focus and reports none.
+        Map<String, Object> plain = tapReply(daemon, "{\"x\":540,\"y\":1200}");
+        assertEquals(Boolean.TRUE, plain.get("ok"), "plain tap ok");
+        assertTrue(!((Map<String, Object>) plain.get("data")).containsKey("focus"), "plain tap has no focus field");
+        assertEquals(0, backend.focusReads.get(), "plain tap reads no input focus");
+
+        // The tap lands: focus is read once before and once after.
+        backend.focusBeforeTap = old;
+        backend.focusAfterTap = target;
+        Map<String, Object> landed = (Map<String, Object>) tapReply(daemon,
+                "{\"x\":540,\"y\":1200,\"await_focus\":true}").get("data");
+        assertEquals("taken", landed.get("focus"), "landed tap reports taken");
+        assertEquals(2, backend.focusReads.get(), "landed tap costs two reads");
+        assertTrue(!landed.containsKey("focus_bounds"), "taken carries no box");
+
+        // The tap is swallowed: the old field keeps focus, and the reply names its box.
+        backend.focusReads.set(0);
+        backend.focusAfterTap = old;
+        Map<String, Object> reply = tapReply(daemon, "{\"x\":540,\"y\":1200,\"await_focus\":true}");
+        assertEquals(Boolean.TRUE, reply.get("ok"), "a swallowed tap is still a sent tap");
+        Map<String, Object> swallowed = (Map<String, Object>) reply.get("data");
+        assertEquals("kept", swallowed.get("focus"), "swallowed tap reports kept");
+        List<Object> box = (List<Object>) swallowed.get("focus_bounds");
+        assertEquals(4, box.size(), "kept carries the box of the field that kept focus");
+        assertEquals("-310", ((DaemonJson.JsonNumber) box.get(1)).raw, "box top");
+        assertTrue(Long.parseLong(((DaemonJson.JsonNumber) swallowed.get("focus_wait_ms")).raw) >= TapFocus.WAIT_MS,
+                "kept waited the full time");
+
+        // Focus cannot be read before the tap: the tap still goes out and reports unknown.
+        backend.focusReads.set(0);
+        backend.focusFails = true;
+        int tapsBefore = backend.events.size();
+        Map<String, Object> blind = (Map<String, Object>) tapReply(daemon,
+                "{\"x\":540,\"y\":1200,\"await_focus\":true}").get("data");
+        assertEquals("unknown", blind.get("focus"), "unreadable focus reports unknown");
+        assertEquals(tapsBefore + 1, backend.events.size(), "the tap was still sent");
+        assertEquals(1, backend.focusReads.get(), "no second read after a failed one");
+        backend.focusFails = false;
+
+        Map<String, Object> combo = tapReply(daemon, "{\"x\":540,\"y\":1200,\"await_focus\":true,\"hold_ms\":600}");
+        assertEquals(Boolean.FALSE, combo.get("ok"), "await_focus with hold_ms is refused");
+
+        Map<String, Object> ver = (Map<String, Object>) reply(backend, "{\"op\":\"version\"}").get("data");
+        assertTrue(((List<Object>) ver.get("capabilities")).contains("tap_focus"), "version advertises tap_focus");
+        pass("testTapReportsWhetherInputFocusFollowed");
+    }
+
+    private static Map<String, Object> tapReply(FakeBackend backend, String args) throws Exception {
+        backend.tapped = false;
+        return reply(backend, "{\"op\":\"tap\",\"args\":" + args + "}");
+    }
+
+    /** Sends one request to a new daemon whose focus check runs on a clock that pauses cost no time. */
+    private static Map<String, Object> reply(FakeBackend backend, String request) throws Exception {
+        LocalDaemon daemon = new LocalDaemon(new LocalDaemon.Config(null, true, 0, 5000), backend);
+        long[] now = {0};
+        daemon.focusClock = () -> now[0];
+        daemon.focusSleeper = ms -> now[0] += ms;
+        StringWriter sw = new StringWriter();
+        daemon.serveStdio(new BufferedReader(new StringReader(request + "\n")), new PrintWriter(sw));
+        return DaemonJson.parseStrictObject(sw.toString().trim());
+    }
+
     private static final class TcpListener implements LocalDaemon.Listener {
         private final ServerSocket server;
 
@@ -696,6 +843,11 @@ public final class LocalDaemonTest {
         final AtomicBoolean warmedUp = new AtomicBoolean(false);
         final List<String> events = Collections.synchronizedList(new ArrayList<>());
         volatile long captureDelayMs = 0;
+        final AtomicInteger focusReads = new AtomicInteger(0);
+        volatile TapFocus.Node focusBeforeTap = null;
+        volatile TapFocus.Node focusAfterTap = null;
+        volatile boolean focusFails = false;
+        volatile boolean tapped = false;
 
         @Override
         public int pid() {
@@ -743,6 +895,7 @@ public final class LocalDaemonTest {
         @Override
         public Map<String, Object> tap(float x, float y, Long count, Long intervalMs, Long holdMs, boolean humanize) {
             events.add("tap:" + x + "," + y + ":" + holdMs + ":h=" + humanize);
+            tapped = true;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("x", x);
             m.put("y", y);
@@ -753,6 +906,14 @@ public final class LocalDaemonTest {
             if (count != null) m.put("count", count);
             if (holdMs != null) m.put("hold_ms", holdMs);
             return m;
+        }
+
+        @Override
+        public TapFocus.Node inputFocus() {
+            focusReads.incrementAndGet();
+            if (focusFails) throw new IllegalStateException("no tree");
+            boolean after = tapped;
+            return after ? focusAfterTap : focusBeforeTap;
         }
 
         @Override

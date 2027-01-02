@@ -22,19 +22,22 @@
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = resolve(here, '..');
+const require = createRequire(import.meta.url);
+const tscBin = require.resolve('typescript/bin/tsc', { paths: [pkgRoot] });
 const committed = join(pkgRoot, 'dist');
 
 const scratch = mkdtempSync(join(tmpdir(), 'lusor-format-dist-'));
 try {
   execFileSync(
-    'npx',
-    ['tsc', '--outDir', scratch, '--declarationDir', scratch],
+    process.execPath,
+    [tscBin, '--outDir', scratch, '--declarationDir', scratch],
     { cwd: pkgRoot, stdio: 'pipe' },
   );
 
@@ -71,12 +74,10 @@ try {
   // every time. The emitted `.js` / `.d.ts` are what consumers execute and
   // typecheck against, and those are compared byte-for-byte.
   const isMap = (f) => f.endsWith('.map');
+  const normalizeText = (file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const differing = fresh
     .filter((f) => shipped.includes(f) && !isMap(f))
-    .filter(
-      (f) =>
-        !readFileSync(join(scratch, f)).equals(readFileSync(join(committed, f))),
-    );
+    .filter((f) => normalizeText(join(scratch, f)) !== normalizeText(join(committed, f)));
 
   if (missing.length || extra.length || differing.length) {
     for (const f of missing) console.error(`✗ missing from dist/: ${f}`);

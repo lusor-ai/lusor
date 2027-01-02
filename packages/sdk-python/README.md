@@ -153,7 +153,7 @@ Every failure is a `LusorError`:
 
 The SDK sends each start and map request once and never repeats it on its own, because a repeated start can start a second task.
 
-A start that raised `LusorTimeoutError`, or `LusorError` for a connection failure, may have started its task anyway. If you have the task's id, read the task with `get_agent_status(id)` or `get_scrape_status(id)` instead of starting it again. A wait that ran out names its task's id in the error. If you have no id and repeat the start yourself, pass the same `idempotency_key` both times so the API can recognize the repeat. A late repeat can still run the task a second time.
+A start that raised `LusorTimeoutError`, or `LusorError` for a connection failure, may have started its task anyway. If you have the task's id, read the task with `get_agent_status(id)` or `get_scrape_status(id)` instead of starting it again. A wait that ran out, or that stopped because a status read failed, names its task's id in the error. If you have no id and repeat the start yourself, pass the same `idempotency_key` both times so the API can recognize the repeat. A late repeat can still run the task a second time.
 
 A `map()` repeated with the same `idempotency_key` and the same arguments within 24 hours returns the first answer and is not charged again. A map that was refused or failed does not use up its key.
 

@@ -283,14 +283,37 @@ function firstLine(r: AdbResult): string {
   return `${r.stdout.toString("utf8")}\n${r.stderr}`.split("\n").find((l) => l.trim() !== "")?.trim() || `exit ${r.code}`;
 }
 
-/** The first line, plus the next one when the first is only the header Android prints above an exception. */
+/** The diagnostic line of a failed shell command, preserving exception headers and skipping am/monkey echo preambles. */
 function shellFailure(printed: string): string {
-  const [first = "", reason] = printed.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (!reason || !/^Exception occurred while executing '.*':$/.test(first)) return first;
-  const hint = reason.includes("INJECT_EVENTS")
-    ? " The phone is blocking simulated input from adb. On Xiaomi phones, check that \"USB debugging (Security settings)\" is on in Developer options."
-    : "";
-  return `${first} ${reason}${hint}`;
+  const lines = printed.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return "";
+  const exIdx = lines.findIndex((l) => /^Exception occurred while executing '.*':$/.test(l));
+  if (exIdx >= 0) {
+    const header = lines[exIdx]!;
+    const reason = lines[exIdx + 1];
+    if (!reason) return header;
+    const hint = reason.includes("INJECT_EVENTS")
+      ? " The phone is blocking simulated input from adb. On Xiaomi phones, check that \"USB debugging (Security settings)\" is on in Developer options."
+      : "";
+    return `${header} ${reason}${hint}`;
+  }
+  const first = lines[0]!;
+  const isEcho = (l: string) =>
+    l.startsWith("Starting: Intent {")
+    || l.startsWith("bash arg:")
+    || l.startsWith("args:")
+    || l.startsWith("arg:")
+    || l.startsWith("data=");
+  if (isEcho(first)) {
+    const diagnostic = lines.find((l) =>
+      !isEcho(l) && (
+        l.startsWith("** ")
+        || /monkey aborted/i.test(l)
+        || (/\b(?:ERROR|Error|Exception)\b/.test(l) && !/^Error type \d+$/.test(l))
+      ));
+    if (diagnostic) return diagnostic;
+  }
+  return first;
 }
 
 function clipboardUnsupported(r: AdbResult): string | undefined {

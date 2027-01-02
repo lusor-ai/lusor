@@ -24,7 +24,7 @@ Never type a different domain into a tab that is already open, including the one
 ## iPhone
 A web address can't be opened in one call on an iPhone. Unless the task names another browser, use Safari.
 1. Open the browser: `phone_open({app: "com.apple.mobilesafari"})` for Safari, or `phone_open({app: "com.google.chrome.ios"})` for Chrome.
-2. Open a new tab. In Safari, tap the tab switcher (two overlapping squares, bottom right), then "+". In Chrome, tap the tab switcher (the square with the tab count) and then "+" or New Tab.
+2. Open a new tab. In Safari, the controls for this sit behind the bar's "More" button on some layouts, and behind a tab switcher (two overlapping squares, bottom right) then "+" on others. Read the bar and use whichever it shows. In Chrome, tap the tab switcher (the square with the tab count) and then "+" or New Tab.
 3. Tap the address bar, type the address, and submit it with `phone_press({key: "Enter"})`.
 
 - Safari's address bar is at the bottom of the screen by default. Some phones move it to the top, so find it by its label (Address, or "Search or enter website name"). Chrome's address bar is at the top.
@@ -46,6 +46,7 @@ Before scrolling up, check whether the page is already at the top, such as a vis
 ## Reference guides
 - [references/android-chrome.md](references/android-chrome.md): read this on Android before you use Incognito, close tabs, check Desktop site or use Find in page in Chrome, or when a page looks empty in the snapshot.
 - [references/android-saved-pages-and-downloads.md](references/android-saved-pages-and-downloads.md): read this on Android before you save, find or delete a bookmark, Reading list page, history entry or download in Chrome, or return to an earlier tab.
+- [references/ios-safari.md](references/ios-safari.md): read this on iPhone before you use Private Browsing, close tabs, find text on a page, or save or find a bookmark, Reading List item or history entry in Safari.
 
 ## Before reporting
 Wait for the page to load, check the address bar shows the requested site, then read the page and report what it shows.

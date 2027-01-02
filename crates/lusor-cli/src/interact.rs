@@ -2,7 +2,7 @@
 //! snapshot ref persistence, continuity checks, and per-id file locking in
 //! `~/.lusor/sessions/<id>.json`.
 
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -36,7 +36,6 @@ const MAX_WAIT_MS: u64 = 30_000;
 const MAX_SWIPE_MS: u32 = 60_000;
 const MAX_DIRECT_ACTIONS: usize = 100;
 const MAX_SELECTOR_CHARS: usize = 2_048;
-const STALE_LOCK_GRACE: Duration = Duration::from_millis(200);
 
 static SESSION_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -388,14 +387,17 @@ fn ensure_private_dir_with(
 }
 
 /// Exclusive per-session lock guard held across load, execute, save, and `--stop`.
+///
+/// The operating system owns the lock and releases it when this handle closes, including when the
+/// process is killed. The `<id>.lock` file stays in place: removing it would let two turns lock
+/// two different files under the same name.
 #[derive(Debug)]
 pub struct SessionLockGuard {
-    path: PathBuf,
-    payload: String,
+    file: File,
 }
 
 impl SessionLockGuard {
-    /// Acquires an exclusive lock file for `id` under `sessions_dir`.
+    /// Acquires an exclusive lock on `<id>.lock` under `sessions_dir`.
     ///
     /// # Errors
     ///
@@ -407,129 +409,58 @@ impl SessionLockGuard {
         ensure_private_dir(&resolved_dir)?;
 
         let lock_path = resolved_dir.join(format!("{id}.lock"));
-        let seq = SESSION_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let payload = format!("{}:{seq}:{nanos:x}\n", std::process::id());
-
-        for attempt in 0..2 {
-            if let Some(meta) = check_not_symlink(&lock_path, "session lock")? {
-                if !meta.is_file() {
-                    return Err(CliError::bad_request(
-                        "unsafe_path",
-                        format!(
-                            "session lock is not a regular file: {}",
-                            lock_path.display()
-                        ),
-                    ));
-                }
-            }
-
-            let mut opts = OpenOptions::new();
-            opts.write(true).create_new(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                opts.mode(0o600);
-            }
-            match opts.open(&lock_path) {
-                Ok(mut file) => {
-                    if let Err(err) = file
-                        .write_all(payload.as_bytes())
-                        .and_then(|()| file.flush())
-                    {
-                        drop(file);
-                        let _ = fs::remove_file(&lock_path);
-                        return Err(CliError::runtime(
-                            "io_error",
-                            format!("failed to write session lock: {err}"),
-                        ));
-                    }
-                    return Ok(Self {
-                        path: lock_path,
-                        payload,
-                    });
-                }
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if attempt == 0 && try_reclaim_stale_lock(&lock_path) {
-                        continue;
-                    }
-                    return Err(CliError::bad_request(
-                        "busy",
-                        format!(
-                            "interact {id} already has a turn running; wait for it to finish before starting another turn"
-                        ),
-                    ));
-                }
-                Err(err) => {
-                    return Err(CliError::runtime(
-                        "io_error",
-                        format!("failed to acquire session lock: {err}"),
-                    ));
-                }
+        if let Some(meta) = check_not_symlink(&lock_path, "session lock")? {
+            if !meta.is_file() {
+                return Err(CliError::bad_request(
+                    "unsafe_path",
+                    format!(
+                        "session lock is not a regular file: {}",
+                        lock_path.display()
+                    ),
+                ));
             }
         }
 
-        Err(CliError::bad_request(
-            "busy",
-            format!(
-                "interact {id} already has a turn running; wait for it to finish before starting another turn"
-            ),
-        ))
+        let mut opts = OpenOptions::new();
+        opts.write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let file = opts.open(&lock_path).map_err(|err| {
+            CliError::runtime("io_error", format!("failed to open session lock: {err}"))
+        })?;
+        match file.try_lock() {
+            Ok(()) => Ok(Self { file }),
+            Err(TryLockError::WouldBlock) => Err(CliError::bad_request(
+                "busy",
+                format!(
+                    "interact {id} already has a turn running; wait for it to finish before starting another turn"
+                ),
+            )),
+            Err(TryLockError::Error(err)) => Err(CliError::runtime(
+                "io_error",
+                format!("failed to acquire session lock: {err}"),
+            )),
+        }
     }
 }
 
 impl Drop for SessionLockGuard {
+    /// Closing the file is not enough: a child between fork and exec still holds a duplicate of it.
     fn drop(&mut self) {
-        if fs::symlink_metadata(&self.path).is_ok_and(|m| m.is_file())
-            && fs::read_to_string(&self.path).is_ok_and(|raw| raw == self.payload)
-        {
-            let _ = fs::remove_file(&self.path);
-        }
+        let _ = self.file.unlock();
     }
 }
 
-#[cfg(target_os = "linux")]
-fn try_reclaim_stale_lock(lock_path: &Path) -> bool {
-    let Ok(meta) = fs::symlink_metadata(lock_path) else {
-        return false;
-    };
-    if !meta.is_file() {
-        return false;
-    }
-    let Ok(modified) = meta.modified() else {
-        return false;
-    };
-    let Ok(age) = SystemTime::now().duration_since(modified) else {
-        return false;
-    };
-    if age < STALE_LOCK_GRACE {
-        return false;
-    }
-    let Ok(raw) = fs::read_to_string(lock_path) else {
-        return false;
-    };
-    let Some(pid_str) = raw.trim().split(':').next() else {
-        return false;
-    };
-    let Ok(holder_pid) = pid_str.parse::<u32>() else {
-        return false;
-    };
-    if holder_pid == 0 || holder_pid == std::process::id() {
-        return false;
-    }
-    let proc_root = Path::new("/proc");
-    if !proc_root.is_dir() || proc_root.join(holder_pid.to_string()).exists() {
-        return false;
-    }
-    fs::remove_file(lock_path).is_ok()
-}
-
-#[cfg(not(target_os = "linux"))]
-fn try_reclaim_stale_lock(_lock_path: &Path) -> bool {
-    let _ = STALE_LOCK_GRACE;
-    false
+/// Whether `<id>.json` is there to be locked. Asked before the lock, so that naming a session that
+/// does not exist leaves no `<id>.lock` behind.
+fn session_file_exists(sessions_dir: &Path, id: &str) -> bool {
+    resolve_sessions_dir_path(sessions_dir)
+        .join(format!("{id}.json"))
+        .symlink_metadata()
+        .is_ok()
 }
 
 /// Loads a persisted session from `<sessions_dir>/<id>.json`, refusing symlinks.
@@ -1932,7 +1863,7 @@ fn handle_stop_session(sessions_dir: &Path, cli: &InteractCliArgs) -> Result<Val
     validate_session_id(id)?;
     let resolved_dir = resolve_sessions_dir_path(sessions_dir);
     check_no_symlink_components(&resolved_dir, "sessions directory")?;
-    if !resolved_dir.exists() {
+    if !resolved_dir.exists() || !session_file_exists(&resolved_dir, id) {
         return Err(CliError::bad_request(
             "not_found",
             format!("no session \"{id}\" found in {}", resolved_dir.display()),
@@ -1999,7 +1930,7 @@ fn open_or_resume_session(
         if let Err(err) = check_no_symlink_components(sessions_dir, "sessions directory") {
             return SessionOpenOutcome::Exit(print_error_exit(&err));
         }
-        if !sessions_dir.exists() {
+        if !sessions_dir.exists() || !session_file_exists(sessions_dir, existing_id) {
             if is_js_local_uuid(existing_id) {
                 if let Some(code) = try_js_fallback(full_args) {
                     return SessionOpenOutcome::Exit(code);
@@ -2448,6 +2379,88 @@ mod tests {
         )
         .expect("stop after release succeeds");
         assert_eq!(stopped["status"], "stopped");
+    }
+
+    #[test]
+    fn a_lock_file_nobody_holds_does_not_block_the_session() {
+        let live_pid = format!("{}:0:0\n", std::process::id());
+        for leftover in ["", "not a pid", live_pid.as_str()] {
+            let tmp = tempdir().expect("tempdir");
+            let sessions_dir = tmp.path().join("sessions");
+            ensure_private_dir(&sessions_dir).expect("sessions dir");
+            fs::write(sessions_dir.join("sess.lock"), leftover).expect("abandoned lock");
+
+            let guard = SessionLockGuard::acquire(&sessions_dir, "sess")
+                .unwrap_or_else(|err| panic!("leftover {leftover:?}: {err:?}"));
+            let busy = SessionLockGuard::acquire(&sessions_dir, "sess").expect_err("held");
+            assert_eq!(busy.code, "busy");
+            drop(guard);
+            SessionLockGuard::acquire(&sessions_dir, "sess").expect("released");
+        }
+    }
+
+    #[test]
+    fn a_dropped_lock_is_free_while_a_forked_child_still_has_the_file_open() {
+        let tmp = tempdir().expect("tempdir");
+        let sessions_dir = tmp.path().join("sessions");
+        ensure_private_dir(&sessions_dir).expect("sessions dir");
+
+        let guard = SessionLockGuard::acquire(&sessions_dir, "sess").expect("acquire");
+        // A child between fork and exec holds a duplicate of the descriptor, as this clone does.
+        let _inherited = guard.file.try_clone().expect("duplicate");
+        drop(guard);
+        SessionLockGuard::acquire(&sessions_dir, "sess").expect("released");
+    }
+
+    #[test]
+    fn only_one_contender_takes_over_an_abandoned_lock() {
+        const CONTENDERS: usize = 8;
+        let tmp = tempdir().expect("tempdir");
+        let sessions_dir = tmp.path().join("sessions");
+        ensure_private_dir(&sessions_dir).expect("sessions dir");
+        fs::write(sessions_dir.join("sess.lock"), "").expect("abandoned lock");
+
+        let start = std::sync::Barrier::new(CONTENDERS);
+        // INVARIANT: every result is collected before any guard drops, so a winner never frees the lock early.
+        let results: Vec<_> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..CONTENDERS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        SessionLockGuard::acquire(&sessions_dir, "sess")
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().expect("join"))
+                .collect()
+        });
+        assert_eq!(results.iter().filter(|res| res.is_ok()).count(), 1);
+        assert!(results
+            .iter()
+            .filter_map(|res| res.as_ref().err())
+            .all(|err| err.code == "busy"));
+    }
+
+    #[test]
+    fn refuses_a_session_lock_path_that_is_not_a_regular_file() {
+        let tmp = tempdir().expect("tempdir");
+        let sessions_dir = tmp.path().join("sessions");
+        ensure_private_dir(&sessions_dir).expect("sessions dir");
+
+        fs::create_dir(sessions_dir.join("dir.lock")).expect("dir");
+        let err = SessionLockGuard::acquire(&sessions_dir, "dir").expect_err("directory");
+        assert_eq!(err.code, "unsafe_path");
+
+        #[cfg(unix)]
+        {
+            let outside = tmp.path().join("outside");
+            std::os::unix::fs::symlink(&outside, sessions_dir.join("link.lock")).expect("symlink");
+            let err = SessionLockGuard::acquire(&sessions_dir, "link").expect_err("symlink");
+            assert_eq!(err.code, "unsafe_path");
+            assert!(!outside.exists());
+        }
     }
 
     #[test]

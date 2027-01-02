@@ -2,9 +2,16 @@
 name: youtube-studio
 description: Read channel analytics, video/Short performance, audience retention, and recent comments in the YouTube Studio Android app. Use when the task involves checking views, engaged views, stayed-to-watch vs swiped-away rates, 48-hour real-time stats, or managing comments and video metadata.
 author: automind786
+app_package: com.google.android.apps.youtube.creator
 platform:
   - android
-status: unverified
+keywords:
+  - youtube studio
+  - creator analytics
+  - shorts retention
+  - stayed to watch
+  - real-time views
+  - comments
 ---
 
 # YouTube Studio (Android)

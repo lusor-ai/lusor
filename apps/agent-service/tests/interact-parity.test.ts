@@ -141,7 +141,7 @@ function createHarness(opts: { platform?: "android" | "ios"; readMode?: "tree" |
     return r.screen;
   };
 
-  return { engine, runs, dispatched, snapshot, counts: () => ({ readCalls, shotCalls, checkerCalls, onWaitCalls }) };
+  return { engine, hooks, runs, dispatched, snapshot, counts: () => ({ readCalls, shotCalls, checkerCalls, onWaitCalls }) };
 }
 
 function resultText(res: Record<string, unknown>): string {
@@ -174,6 +174,23 @@ async function expectStaleRef(promise: Promise<unknown>): Promise<DeviceScriptEr
 
 describe("DeviceRun + InteractEngine snapshot ref parity", () => {
   const ctx = {} as ExtensionToolContext;
+
+  test("goto does not tap a target returned after the step deadline", async () => {
+    const h = createHarness();
+    const read = h.hooks.readTree;
+    let reads = 0;
+    h.hooks.readTree = async (ctx, progress, signal) => {
+      if (++reads === 1) return { els: [], text: "" };
+      if (reads === 2 && signal && !signal.aborted) {
+        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+      }
+      return read(ctx, progress);
+    };
+    await expect(h.runs.execute("goto-1", undefined, undefined, ctx, (sig, run) =>
+      run.goto({ route: ["General"], timeout: 1000 }, sig, ctx),
+    )).rejects.toMatchObject({ kind: "TimeoutError" });
+    expect(h.dispatched).toHaveLength(0);
+  });
 
   test("snapshot followed by direct { ref, seq } tap and fill dispatches with 0 checker and 0 shot calls", async () => {
     const h = createHarness({ readMode: "tree" });

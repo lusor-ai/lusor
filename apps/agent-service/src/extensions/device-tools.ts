@@ -3603,6 +3603,7 @@ export class DeviceRun {
         if (why) throw refuse(why);
         if (el) {
           const c = await this.confirmStep(el, find, read.els);
+          find.throwIfAborted();
           noul = c.named ?? noul;
           if (c.agree) { found = { el, read, at: c.at }; break; }
         }

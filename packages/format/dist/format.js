@@ -25,6 +25,7 @@ function shortResourceId(resourceId) {
     const idx = resourceId.lastIndexOf('/');
     return idx === -1 ? resourceId : resourceId.slice(idx + 1);
 }
+const LABEL_CONTENT = /[^\s\u200B]/;
 /**
  * Display-text priority chain:
  *   text > content_desc > "" (resource_id / class_name are already in
@@ -33,10 +34,10 @@ function shortResourceId(resourceId) {
  * Each candidate is sanitised before being returned.
  */
 function displayText(node) {
-    if (node.text && node.text.length > 0) {
+    if (node.text && LABEL_CONTENT.test(node.text)) {
         return sanitizeForPrompt(node.text);
     }
-    if (node.content_desc && node.content_desc.length > 0) {
+    if (node.content_desc && LABEL_CONTENT.test(node.content_desc)) {
         return sanitizeForPrompt(node.content_desc);
     }
     return '';
@@ -102,6 +103,12 @@ function shownText(node) {
     return `"${prefix}${INCOMPLETE}"`;
 }
 // ─── Per-verbosity line formatters ─────────────────────────────────────────────
+/** Format an optional short resource_id attribute without letting `"` break the attribute delimiter. */
+function formatIdAttr(resourceId) {
+    if (!resourceId || resourceId.length === 0)
+        return '';
+    return ` id="${sanitizeForPrompt(shortResourceId(resourceId)).replace(/"/g, '&quot;')}"`;
+}
 /**
  * `verbosity: 'default'` — indented tree line, with JSON-escaped observed text.
  *
@@ -122,10 +129,7 @@ function shownText(node) {
 function formatLineDefault(node, prefix) {
     const indent = '    '.repeat(node.depth);
     const classShort = sanitizeForPrompt(shortClassName(node.class_name));
-    let idAttr = '';
-    if (node.resource_id && node.resource_id.length > 0) {
-        idAttr = ` id="${sanitizeForPrompt(shortResourceId(node.resource_id))}"`;
-    }
+    const idAttr = formatIdAttr(node.resource_id);
     const text = shownText(node);
     const textPart = text.length === 0 ? '' : ` ${text}`;
     const { left, top, right, bottom } = node.bounds;
@@ -179,10 +183,7 @@ function formatLineFull(node, prefix) {
     const indent = '    '.repeat(node.depth);
     const classShort = sanitizeForPrompt(shortClassName(node.class_name));
     const classFull = sanitizeForPrompt(node.class_name);
-    let idAttr = '';
-    if (node.resource_id && node.resource_id.length > 0) {
-        idAttr = ` id="${sanitizeForPrompt(shortResourceId(node.resource_id))}"`;
-    }
+    const idAttr = formatIdAttr(node.resource_id);
     const text = shownText(node);
     const textPart = text.length === 0 ? '' : ` ${text}`;
     const { left, top, right, bottom } = node.bounds;

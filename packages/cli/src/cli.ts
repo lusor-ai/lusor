@@ -30,10 +30,10 @@ Usage:
               [--limit <n>] [--max-depth <n>] [--humanize] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
   lusor crawl <app://tiktok|instagram/reels|youtube/shorts> --formats video [--limit <n>] [--max-seconds <n>]
               [--prompt <text>] [--lang <en|ko>] [--device <id>] [--wda-url <url>] [--humanize] [--record] [--watch] [--artifacts <dir>]
-  lusor interact [<address>] --direct <json> | --code <js> | --code-file <path|-> | --prompt <text> [--formats <list>]
+  lusor interact [<address>] --direct <json> | --direct-file <path|-> | --code <js> | --code-file <path|-> | --prompt <text> [--formats <list>]
                  [--read <mode>] [--lang <en|ko>] [--max-seconds <n>] [--video-prompt <text>] [--fresh-launch]
                  [--device <id>] [--wda-url <url>] [--humanize] [--record] [--watch] [--model <provider/model>] [--artifacts <dir>] [--cloud]
-  lusor interact --id <id> --direct <json> | --code <js> | --code-file <path|-> | --prompt <text> [--formats <list>]
+  lusor interact --id <id> --direct <json> | --direct-file <path|-> | --code <js> | --code-file <path|-> | --prompt <text> [--formats <list>]
                  [--read <mode>] [--lang <en|ko>] [--max-seconds <n>] [--video-prompt <text>] [--humanize] [--watch] [--artifacts <dir>] [--cloud]
   lusor interact --id <id> --stop [--artifacts <dir>] [--cloud]
   lusor map <app://address> --cloud [--device <id>] [--search <words>] [--limit <n>]
@@ -125,7 +125,8 @@ skills lists and installs Lusor core skills, app skills, and Kits in one languag
 or --lang ko) so your agent never loads two copies of the same skill.
 
 Every command prints JSON. A failure's "error" reads "<code>: <detail>".
-Exit codes: 0 completed, 1 the run failed, 2 the request was refused before anything ran.
+Exit codes: 0 completed, 1 the run failed, 2 the request was refused before anything ran. A local run stopped by
+Ctrl-C (130) or SIGTERM (143) saves its recording and steps first; a second Ctrl-C quits at once.
 `;
 
 const FLAGS = {
@@ -155,6 +156,7 @@ const FLAGS = {
   search: { type: "string" },
   app: { type: "string" },
   direct: { type: "string" },
+  "direct-file": { type: "string" },
   code: { type: "string" },
   "code-file": { type: "string" },
   url: { type: "string" },
@@ -173,7 +175,7 @@ const CLOUD_FLAGS = {
   run: ["device", "watch"],
   scrape: ["device", "formats", "read", "max-screens", "watch"],
   crawl: ["device", "formats", "read", "limit", "max-depth", "watch"],
-  interact: ["device", "url", "direct", "code", "code-file", "prompt", "formats", "read", "id", "fresh-launch", "stop", "watch"],
+  interact: ["device", "url", "direct", "direct-file", "code", "code-file", "prompt", "formats", "read", "id", "fresh-launch", "stop", "watch"],
   map: ["device", "search", "limit"],
   search: ["device", "app", "limit"],
   browser: ["device"],
@@ -570,11 +572,15 @@ function readMode(raw: string | undefined): Lusor.ReadMode | undefined {
   return raw;
 }
 
-function directActions(raw: string): unknown {
+function directActions(raw: string, source: "--direct" | "--direct-file" = "--direct"): unknown {
   try {
     return JSON.parse(raw);
   } catch {
-    throw new Refusal("bad_request", `--direct must be JSON: one action or a list of them, for example '[{"type":"state"}]'`);
+    const psHint =
+      source === "--direct"
+        ? "; on Windows PowerShell, double quotes inside variables can be stripped; use --direct-file <path> or escape inner quotes"
+        : "";
+    throw new Refusal("bad_request", `${source} must be JSON: one action or a list of them, for example '[{"type":"state"}]'${psHint}`);
   }
 }
 
@@ -584,11 +590,11 @@ async function cloudInteract(positionals: string[], values: Values, switches: Re
   const url = positionals[0] ?? values.url;
   const id = values.id;
   const freshLaunch = switches.has("fresh-launch");
-  const turns = (["direct", "code", "code-file", "prompt"] as const).flatMap((kind) => {
+  const turns = (["direct", "direct-file", "code", "code-file", "prompt"] as const).flatMap((kind) => {
     const value = values[kind];
     return value === undefined ? [] : [{ kind, value }];
   });
-  if (turns.length > 1) throw new Refusal("bad_request", "pass one of --direct, --code, --code-file and --prompt");
+  if (turns.length > 1) throw new Refusal("bad_request", "pass one of --direct, --direct-file, --code, --code-file and --prompt");
   const turn = turns[0];
   if (switches.has("stop")) {
     if (!id) throw new Refusal("bad_request", "--stop needs --id, the id of the interact to end");
@@ -602,20 +608,25 @@ async function cloudInteract(positionals: string[], values: Values, switches: Re
   }
   if (id === undefined && !turn) {
     throw new Refusal("bad_request", url !== undefined
-      ? "pass --direct, --code, --code-file or --prompt with the address; lusor scrape --cloud reads a screen without acting on it"
-      : "pass --direct, --code, --code-file or --prompt");
+      ? "pass --direct, --direct-file, --code, --code-file or --prompt with the address; lusor scrape --cloud reads a screen without acting on it"
+      : "pass --direct, --direct-file, --code, --code-file or --prompt");
   }
-  if (id === undefined && url === undefined && turn && turn.kind !== "direct") {
+  if (id === undefined && url === undefined && turn && turn.kind !== "direct" && turn.kind !== "direct-file") {
     throw new Refusal("bad_request", `a --${turn.kind} turn needs an address to start from, or --id to continue an interact`);
   }
   if (freshLaunch && url === undefined) throw new Refusal("bad_request", "--fresh-launch opens an address from scratch: pass the address too");
-  if (!turn && (values.formats || values.read)) throw new Refusal("bad_request", "--formats and --read go with a turn: pass --direct, --code, --code-file or --prompt");
+  if (!turn && (values.formats || values.read)) throw new Refusal("bad_request", "--formats and --read go with a turn: pass --direct, --direct-file, --code, --code-file or --prompt");
   const formats = interactFormats(values.formats);
   const read = readMode(values.read);
   let turnPayload: Record<string, unknown> = {};
   if (turn) {
     if (turn.kind === "direct") {
-      turnPayload = { direct: directActions(turn.value) };
+      turnPayload = { direct: directActions(turn.value, "--direct") };
+    } else if (turn.kind === "direct-file") {
+      const { readInteractDirectFile } = await import("../../../apps/agent-service/src/lusor-local.js");
+      const loaded = await readInteractDirectFile(turn.value);
+      if (!loaded.ok) throw new Refusal("bad_request", loaded.error);
+      turnPayload = { direct: directActions(loaded.code, "--direct-file") };
     } else if (turn.kind === "code-file") {
       const { readInteractCodeFile } = await import("../../../apps/agent-service/src/lusor-local.js");
       const loaded = await readInteractCodeFile(turn.value);

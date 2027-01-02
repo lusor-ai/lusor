@@ -1,6 +1,87 @@
 {
   "runs": [
     {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open Times Square to Central Park driving directions (4 min, 0.8 mi) in Google Maps on Android signed out, tap Add stops -> Coffee shops, verify holiday hours notice and organic stop cards omitting names/ratings/hours with bare Add stop buttons, add Caffeine Corner (5 min, 0.8 mi), open Overflow menu -> Edit stops, swipe Drag stop Central Park a third of a row past Drag stop Caffeine Corner to reorder stops on the first try (Total trip 10 min, 1.8 mi), and tap Remove waypoint Caffeine Corner cleanly without starting navigation.",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "26.49.00.1032234246"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open Times Square to Central Park transit directions in Google Maps on Android signed out, expand the Public transport sheet, confirm split route cards (Walk for 6 min, then D), live departures, PST phone-clock Leave chip vs local EST card times, Filter by route preferences (Best route, Fewer transfers, Less walking, Wheelchair accessible, Lowest cost, Earliest arrival), Preferred modes toggles (Subway, Bus, Train, Ferry), and the Leave/Arrive/Last time picker resource IDs (departat_button, arriveby_button, lastavailable_button) with Last available transit screen and Cancel without changing settings.",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "26.49.00.1032234246"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Search cafes near London Victoria Station, apply 4.5+ and Open now, verify checked chips, scroll past Sponsored cards, and inspect the first organic card in a screenshot when omitted from the accessibility tree. Upper Crust Victoria Station: 4.8 stars, 380 reviews, open, closes 11 PM.",
+      "platform": "android",
+      "device": "Samsung SM-A315F (Galaxy A31)",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open a driving route from Waterloo Station through The British Museum to King's Cross; verify all stops and selected driving mode, total duration 18 min and total distance 2.8 mi without starting navigation.",
+      "platform": "android",
+      "device": "Samsung SM-A315F (Galaxy A31)",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Compare public transport and walking from Paddington to The National Gallery. Verify public transport selected at 22 min, recover from stale references using a current description selector, and verify walking selected at 55 min and 2.4 mi.",
+      "platform": "android",
+      "device": "Samsung SM-A315F (Galaxy A31)",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Open Tate Modern, expand the place sheet, select Reviews, use screenshot to verify the unobstructed Newest chip and select it, confirm the checkmark and review two recent cards with dates and ratings without posting.",
+      "platform": "android",
+      "device": "Samsung SM-A315F (Galaxy A31)",
+      "os_version": "Android 12",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Search for a coffee shop, open the first result, and read its rating, review count, category, price and open status",
+      "platform": "android",
+      "device": "Samsung Galaxy A13 (SM-A135F)",
+      "os_version": "Android 14 (API 34)",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Get driving directions from IIT Delhi to Connaught Place and read the duration, distance and route name",
+      "platform": "android",
+      "device": "Samsung Galaxy A13 (SM-A135F)",
+      "os_version": "Android 14 (API 34)",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Check wheelchair accessibility for Red Fort",
+      "platform": "android",
+      "device": "Samsung Galaxy A13 (SM-A135F)",
+      "os_version": "Android 14 (API 34)",
+      "app_version": "26.50.01.1037654286"
+    },
+    {
       "date": "2026-12-31",
       "result": "pass",
       "task": "Open a place sheet in Google Maps on Android signed out, expand Reviews via half-sheet swipe up, confirm 3-target Tickets ambiguity, Search reviews desc-to-text transition next to Clear and duplicate review body nodes, dual-checked Tickets plus Lowest sort retention, and Filters -> Clear (resetting to Most relevant while staying open) -> Lowest -> Apply clearing Tickets.",
@@ -53,6 +134,24 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "26.49.0"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Signed-out read-only verification of Google Maps Android More filters Rating (4.5 stars) and Number of reviews (1000+) applied together on coffee in Seattle, confirming chip-row wording (4.5+ and 1,000+ reviews) and horizontal chip scrolling",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "26.49.00.1032234246"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Signed-out read-only verification of Google Maps Android driving preview between Tower Bridge and London Bridge, confirming Drive preview with mixed-mode walking card and single-tap Swap start and destination reversing endpoint roles",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "26.49.00.1032234246"
     }
   ]
 }

@@ -81,7 +81,7 @@ interface ScreenFrame {
   transition?: string;
 }
 
-export type FrameFailureReason = "unsettled" | "expired" | "dropped" | "never_started" | "unavailable";
+export type FrameFailureReason = "unsettled" | "expired" | "dropped" | "never_started" | "screen_locked" | "unavailable";
 
 export type FrameOutcome =
   | { answered: true; reply: ScreenFrame }

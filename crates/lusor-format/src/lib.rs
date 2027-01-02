@@ -6,6 +6,7 @@ pub mod filter;
 pub mod format;
 pub mod keys;
 pub mod sanitize;
+pub mod tree_value;
 pub mod types;
 
 pub use app_id::{is_valid_app_id, APP_ID_MAX_LEN, APP_ID_RE};
@@ -16,6 +17,7 @@ pub use filter::{filter_by_type, is_actionable, is_editable, is_interactive, EDI
 pub use format::{format_elements, js_round_midpoint, STATE_MARKERS_SOURCE};
 pub use keys::{ParsePressKeyError, PressKey, ALL_PRESS_KEYS, PRESS_KEYS};
 pub use sanitize::sanitize_for_prompt;
+pub use tree_value::{quote_tree_value, unquote_tree_value};
 pub use types::{
     Bounds, DeviceClock, FormatOptions, FormatResult, InteractiveElement, NodeFlags, NodeRange,
     NodeRow, OnlyFilter, ScrollAxis, StructuredNode, Verbosity,

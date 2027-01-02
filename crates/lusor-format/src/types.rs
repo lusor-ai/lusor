@@ -114,6 +114,9 @@ pub struct StructuredNode {
     /// Accessibility content description.
     #[serde(default)]
     pub content_desc: Option<String>,
+    /// Input placeholder or hint text when reported separately from `text`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
     /// Element bounds in device pixels.
     pub bounds: Bounds,
     /// Depth in the UI hierarchy tree (`0` = root).

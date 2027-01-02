@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use lusor_format::quote_tree_value;
 use plist::Value;
 
 const ATTR_LABEL: &str = "3";
@@ -267,10 +268,13 @@ fn merge(base: &mut BTreeMap<String, AxV>, extra: BTreeMap<String, AxV>) {
 
 /// Decode a sequence of payloads as one dump, keeping only the latest
 /// complete round (a new InitialDump after AdditionalData starts over).
+/// A degraded round (see [`is_degraded`]) never replaces the last healthy
+/// complete round in the sequence.
 pub fn decode(payloads: &[Vec<u8>]) -> Vec<AxElem> {
     let mut order: Vec<u64> = vec![];
     let mut els: HashMap<u64, AxElem> = HashMap::new();
     let mut filled = false;
+    let mut last_healthy: Option<Vec<AxElem>> = None;
     for p in payloads {
         let Some(a) = archive_of(p) else { continue };
         let mut kind = String::new();
@@ -301,8 +305,11 @@ pub fn decode(payloads: &[Vec<u8>]) -> Vec<AxElem> {
             });
         }
         if kind == DUMP_INITIAL && filled {
+            let round: Vec<AxElem> = order.drain(..).filter_map(|o| els.remove(&o)).collect();
+            if !is_degraded(&round) {
+                last_healthy = Some(round);
+            }
             els.clear();
-            order.clear();
             filled = false;
         }
         if kind == DUMP_ADDITIONAL {
@@ -323,7 +330,30 @@ pub fn decode(payloads: &[Vec<u8>]) -> Vec<AxElem> {
             }
         }
     }
-    order.into_iter().filter_map(|o| els.remove(&o)).collect()
+    let current: Vec<AxElem> = order.into_iter().filter_map(|o| els.remove(&o)).collect();
+    if is_degraded(&current)
+        && let Some(healthy) = last_healthy
+    {
+        return healthy;
+    }
+    current
+}
+
+/// True when a decoded round has the degraded mid-transition AX shape from
+/// issue #100: no element carries a role description or identifier, so every
+/// node falls back to StaticText with res: null while labels are present.
+pub fn is_degraded(els: &[AxElem]) -> bool {
+    if els.len() < 2 {
+        return false;
+    }
+    let mut labelled = false;
+    for e in els {
+        if !e.roles().is_empty() || !e.s(ATTR_IDENT).is_empty() {
+            return false;
+        }
+        labelled |= !e.label().is_empty();
+    }
+    labelled
 }
 
 /// XCUIElementType short name, as FBElementTypeTransformer prints it.
@@ -448,7 +478,7 @@ pub fn render(els: &[AxElem]) -> Rendered {
             line.push_str(&format!(", placeholderValue: '{ph}'"));
         }
         if !value.is_empty() {
-            line.push_str(&format!(", value: {value}"));
+            line.push_str(&format!(", value: {}", quote_tree_value(&value)));
         }
         if e.roles().iter().any(|r| r == "Selected") {
             line.push_str(", Selected");
@@ -510,6 +540,23 @@ pub fn render(els: &[AxElem]) -> Rendered {
 /// The Lusor `/state` payload. `package` is resolved by the caller (pid →
 /// bundle id via appservice).
 pub fn state_json(r: &Rendered, package: &str, metrics: serde_json::Value) -> serde_json::Value {
+    let flag = |key: &str| {
+        metrics
+            .get(key)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+    let warning = if flag("degraded_recovered") {
+        Some("AX degraded round: recovered after bounded retries")
+    } else if flag("degraded_round") {
+        Some(if flag("retained_previous_snapshot") {
+            "AX degraded round: reused cached healthy snapshot from the same screen"
+        } else {
+            "AX degraded round: no healthy snapshot available"
+        })
+    } else {
+        None
+    };
     serde_json::json!({
         "a11y_tree": r.tree,
         "phone_state": {
@@ -522,6 +569,338 @@ pub fn state_json(r: &Rendered, package: &str, metrics: serde_json::Value) -> se
         "device_context": {
             "screen_bounds": { "width": r.screen.0.round() as i64, "height": r.screen.1.round() as i64 },
         },
+        "warning": warning,
         "metrics": metrics,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plist::{Dictionary, Uid, Value};
+
+    fn class_obj(name: &str) -> Value {
+        let mut d = Dictionary::new();
+        d.insert("$classname".into(), Value::String(name.into()));
+        d.insert(
+            "$classes".into(),
+            Value::Array(vec![
+                Value::String(name.into()),
+                Value::String("NSObject".into()),
+            ]),
+        );
+        Value::Dictionary(d)
+    }
+
+    fn uid(v: u64) -> Value {
+        Value::Uid(Uid::new(v))
+    }
+
+    /// One AXPTranslationObject as it appears in a remoteAXService dump.
+    struct SpecElem {
+        oid: u64,
+        label: &'static str,
+        ident: Option<&'static str>,
+        role: Option<&'static str>,
+        frame: &'static str,
+        children: Vec<u64>,
+    }
+
+    /// Build one NSKeyedArchive payload carrying AXPTranslatorResponse objects
+    /// for the given elements, with the given treeDumpType (InitialDump or
+    /// AdditionalData).
+    fn payload(kind: &str, elems: &[SpecElem]) -> Vec<u8> {
+        let mut objs: Vec<Value> = vec![Value::String("$null".into())];
+        fn add(objs: &mut Vec<Value>, v: Value) -> u64 {
+            objs.push(v);
+            (objs.len() - 1) as u64
+        }
+        let class_resp = add(&mut objs, class_obj("AXPTranslatorResponse"));
+        let class_trans = add(&mut objs, class_obj("AXPTranslationObject"));
+        let class_dict = add(&mut objs, class_obj("NSDictionary"));
+
+        let mut trans_idx = Vec::new();
+        for e in elems {
+            let mut d = Dictionary::new();
+            d.insert("$class".into(), uid(class_trans));
+            d.insert("objectID".into(), Value::Integer((e.oid as i64).into()));
+            d.insert("pid".into(), Value::Integer(100i64.into()));
+            trans_idx.push(add(&mut objs, Value::Dictionary(d)));
+        }
+        let idx_by_oid: HashMap<u64, u64> = elems
+            .iter()
+            .zip(&trans_idx)
+            .map(|(e, i)| (e.oid, *i))
+            .collect();
+
+        for (e, ti) in elems.iter().zip(&trans_idx) {
+            let mut keys: Vec<Value> = Vec::new();
+            let mut vals: Vec<Value> = Vec::new();
+            keys.push(Value::String("treeDumpType".into()));
+            vals.push(Value::String(kind.into()));
+            keys.push(Value::String(ATTR_LABEL.into()));
+            vals.push(Value::String(e.label.into()));
+            keys.push(Value::String(ATTR_FRAME_SCREEN.into()));
+            vals.push(Value::String(e.frame.into()));
+            if let Some(id) = e.ident {
+                keys.push(Value::String(ATTR_IDENT.into()));
+                vals.push(Value::String(id.into()));
+            }
+            if let Some(role) = e.role {
+                keys.push(Value::String(ATTR_ROLE_DESC.into()));
+                vals.push(Value::Array(vec![Value::String(role.into())]));
+            }
+            if !e.children.is_empty() {
+                keys.push(Value::String(ATTR_CHILDREN.into()));
+                vals.push(Value::Array(
+                    e.children
+                        .iter()
+                        .map(|c| uid(*idx_by_oid.get(c).expect("child oid")))
+                        .collect(),
+                ));
+            }
+
+            let mut data = Dictionary::new();
+            data.insert("$class".into(), uid(class_dict));
+            data.insert("NS.keys".into(), Value::Array(keys));
+            data.insert("NS.objects".into(), Value::Array(vals));
+            let data_idx = add(&mut objs, Value::Dictionary(data));
+
+            let mut resp = Dictionary::new();
+            resp.insert("$class".into(), uid(class_resp));
+            resp.insert("attribute".into(), Value::String("0".into()));
+            resp.insert("associatedTranslationObject".into(), uid(*ti));
+            resp.insert("resultData".into(), uid(data_idx));
+            add(&mut objs, Value::Dictionary(resp));
+        }
+
+        let mut root = Dictionary::new();
+        root.insert("$objects".into(), Value::Array(objs));
+        let mut buf = Vec::new();
+        Value::Dictionary(root)
+            .to_writer_binary(&mut buf)
+            .expect("serialize payload");
+        buf
+    }
+
+    /// YouTube Search screen from issue #100. With `degraded` the dump is in
+    /// the mid-transition state observed right after typing: every node lacks
+    /// role (78) and identifier (25) attributes, so `element_type` falls back
+    /// to StaticText and the snapshot exposes res: null across all nodes.
+    fn youtube_search_elems(degraded: bool) -> Vec<SpecElem> {
+        let mut els = vec![
+            SpecElem {
+                oid: 1,
+                label: "YouTube",
+                ident: None,
+                role: None,
+                frame: "{{0, 0}, {393, 852}}",
+                children: vec![2, 3, 4, 10, 11],
+            },
+            SpecElem {
+                oid: 2,
+                label: "Back",
+                ident: Some("id.ui.browse.back.button"),
+                role: Some("Button"),
+                frame: "{{16, 62}, {44, 44}}",
+                children: vec![],
+            },
+            SpecElem {
+                oid: 3,
+                label: "Search YouTube",
+                ident: Some("id.navigation.search.text_field"),
+                role: Some("Search Field"),
+                frame: "{{64, 62}, {300, 44}}",
+                children: vec![],
+            },
+            SpecElem {
+                oid: 4,
+                label: "Clear search",
+                ident: None,
+                role: Some("Button"),
+                frame: "{{340, 62}, {32, 44}}",
+                children: vec![],
+            },
+            SpecElem {
+                oid: 10,
+                label: "q",
+                ident: None,
+                role: Some("Key"),
+                frame: "{{12, 620}, {35, 48}}",
+                children: vec![],
+            },
+            SpecElem {
+                oid: 11,
+                label: "m",
+                ident: None,
+                role: Some("Key"),
+                frame: "{{95, 620}, {35, 48}}",
+                children: vec![],
+            },
+        ];
+        if degraded {
+            for e in &mut els {
+                e.ident = None;
+                e.role = None;
+            }
+        }
+        els
+    }
+
+    fn round(elems: &[SpecElem]) -> Vec<Vec<u8>> {
+        vec![
+            payload(DUMP_INITIAL, elems),
+            payload(DUMP_ADDITIONAL, elems),
+        ]
+    }
+
+    #[test]
+    fn healthy_round_renders_roles_and_identifiers() {
+        let els = decode(&round(&youtube_search_elems(false)));
+        let tree = render(&els).tree;
+        assert!(
+            tree.contains(
+                "SearchField, {{64.0, 62.0}, {300.0, 44.0}}, identifier: 'id.navigation.search.text_field', label: 'Search YouTube'"
+            ),
+            "healthy tree:\n{tree}"
+        );
+        assert!(
+            tree.contains(
+                "Button, {{16.0, 62.0}, {44.0, 44.0}}, identifier: 'id.ui.browse.back.button', label: 'Back'"
+            ),
+            "healthy tree:\n{tree}"
+        );
+        assert!(
+            tree.contains("Key, {{12.0, 620.0}, {35.0, 48.0}}, label: 'q'"),
+            "healthy tree:\n{tree}"
+        );
+    }
+
+    /// Regression test for issue #100: after a healthy snapshot, a
+    /// mid-transition dump whose AX payload omits role/identifier attributes
+    /// must not silently replace the tree with an all-StaticText snapshot.
+    #[test]
+    fn transition_dump_does_not_degrade_tree_to_all_static_text() {
+        let mut payloads = round(&youtube_search_elems(false));
+        payloads.extend(round(&youtube_search_elems(true)));
+
+        let els = decode(&payloads);
+        let r = render(&els);
+        let tree = &r.tree;
+        assert!(
+            tree.contains("SearchField")
+                && tree.contains("identifier: 'id.navigation.search.text_field'"),
+            "SearchField degraded to StaticText after transition dump:\n{tree}"
+        );
+        assert!(
+            tree.contains("Button") && tree.contains("identifier: 'id.ui.browse.back.button'"),
+            "Back button degraded to StaticText after transition dump:\n{tree}"
+        );
+        assert!(
+            tree.contains("Key"),
+            "keyboard keys degraded to StaticText after transition dump:\n{tree}"
+        );
+        let j = state_json(&r, "com.google.ios.youtube", serde_json::json!({}));
+        assert_eq!(j["phone_state"]["keyboardVisible"], true);
+    }
+
+    #[test]
+    fn state_json_warns_on_degraded_round() {
+        let els = decode(&round(&youtube_search_elems(false)));
+        let r = render(&els);
+        let healthy = state_json(&r, "com.google.ios.youtube", serde_json::json!({}));
+        assert!(healthy["warning"].is_null());
+
+        let degraded_no_cache = state_json(
+            &r,
+            "com.google.ios.youtube",
+            serde_json::json!({ "degraded_round": true, "retained_previous_snapshot": false }),
+        );
+        assert!(
+            degraded_no_cache["warning"]
+                .as_str()
+                .is_some_and(|w| w.contains("no healthy snapshot"))
+        );
+
+        let degraded_cached = state_json(
+            &r,
+            "com.google.ios.youtube",
+            serde_json::json!({ "degraded_round": true, "retained_previous_snapshot": true }),
+        );
+        assert!(
+            degraded_cached["warning"]
+                .as_str()
+                .is_some_and(|w| w.contains("reused cached healthy snapshot"))
+        );
+
+        let recovered = state_json(
+            &r,
+            "com.google.ios.youtube",
+            serde_json::json!({
+                "degraded_round": true,
+                "degraded_recovered": true,
+                "retained_previous_snapshot": false
+            }),
+        );
+        assert!(
+            recovered["warning"]
+                .as_str()
+                .is_some_and(|w| w.contains("recovered after bounded retries"))
+        );
+    }
+
+    fn elem(oid: u64, attrs: &[(&str, AxV)]) -> AxElem {
+        AxElem {
+            oid,
+            pid: 1,
+            attrs: attrs
+                .iter()
+                .map(|(key, value)| ((*key).to_string(), value.clone()))
+                .collect(),
+        }
+    }
+
+    fn text(value: &str) -> AxV {
+        AxV::S(value.to_string())
+    }
+
+    #[test]
+    fn quotes_field_text_that_ends_like_a_state_marker() {
+        let field = |oid: u64, value: &str, enabled: bool| {
+            elem(
+                oid,
+                &[
+                    (ATTR_ROLE_DESC, text("Text Field")),
+                    (ATTR_FRAME, text("{{16, 100}, {300, 44}}")),
+                    (ATTR_LABEL, text("Title")),
+                    (ATTR_VALUE, text(value)),
+                    (ATTR_ENABLED, AxV::B(enabled)),
+                ],
+            )
+        };
+        let app = elem(
+            1,
+            &[
+                (ATTR_FRAME, text("{{0, 0}, {402, 874}}")),
+                (
+                    ATTR_CHILDREN,
+                    AxV::L(vec![AxV::E(2, 1), AxV::E(3, 1), AxV::E(4, 1)]),
+                ),
+            ],
+        );
+        let rendered = render(&[
+            app,
+            field(2, "Wi-Fi, Disabled", true),
+            field(3, "Wi-Fi, Disabled", false),
+            field(4, "Wi-Fi", false),
+        ]);
+        let lines: Vec<&str> = rendered.tree.lines().map(str::trim).collect();
+        let head = "TextField, {{16.0, 100.0}, {300.0, 44.0}}, label: 'Title'";
+        assert_eq!(lines[1], format!("{head}, value: 'Wi-Fi, Disabled'"));
+        assert_eq!(
+            lines[2],
+            format!("{head}, value: 'Wi-Fi, Disabled', Disabled")
+        );
+        assert_eq!(lines[3], format!("{head}, value: Wi-Fi, Disabled"));
+    }
 }

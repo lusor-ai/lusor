@@ -1238,7 +1238,7 @@ export async function walkIosList(io: IosWalkIo, o: IosWalkOpts): Promise<IosWal
     }
     return false;
   };
-  const listRead = async (where: string, fresh = false, rest = false): Promise<IosRead> => {
+  const listRead = async (where: string, fresh = false, rest = false, scanRows = true): Promise<IosRead> => {
     const r0 = await read(where, fresh), r = rest && io.fromShot ? await settled(r0, where, listKey) : r0;
     const gone = leftApp(r);
     if (gone || key(r.full) !== listKey) {
@@ -1257,7 +1257,7 @@ export async function walkIosList(io: IosWalkIo, o: IosWalkOpts): Promise<IosWal
     const b = blocked(r.full);
     if (b) throw new WalkStop(`${b} (${where}): nothing was tapped or swiped (${ON} crawl acts on nothing while it is up)`);
     checkSwitches(r.full, where);
-    noteTree(r);
+    noteTree(r, scanRows);
     return r;
   };
 
@@ -3420,7 +3420,7 @@ export async function walkIosList(io: IosWalkIo, o: IosWalkOpts): Promise<IosWal
     const t = await act("tap", { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
     if (!t.ok) throw new WalkStop(`the load-more control ${JSON.stringify(label)} could not be tapped: ${t.error.slice(0, 200)}`, { itemOpen: true });
     await wait(TAP_WAIT_MS);
-    const r = await listRead(`after the load-more tap (${label})`);
+    const r = await listRead(`after the load-more tap (${label})`, false, false, false);
     screensRead++;
     const now = onScreen(r);
     const fresh = now.filter((c) => !map.some((m) => isRow({ name: c.name, identifier: c.id ?? "", c }, m) || liveRow({ name: c.name, identifier: c.id ?? "", c }, m)));
@@ -3433,12 +3433,18 @@ export async function walkIosList(io: IosWalkIo, o: IosWalkOpts): Promise<IosWal
       notes.push(`a next-page control (${JSON.stringify(label)}) replaces the list's rows with the next page's: page ${pages} follows`);
       on = now; tail = -1; addRows(now, 0, r.full);
     } else {
-      if (row && !now.some((c) => c.name === row.name && c.carousel === undefined)) {
-        const k = map.findIndex((m) => m.name === row.name && m.carousel === undefined && !done.get(m.order)?.item.details);
-        if (k >= 0) { done.delete(map[k]!.order); map.splice(k, 1); }
+      const loadMoreRow = (c: TCell) => !!row && c.carousel === undefined && c.name === row.name;
+      let spliced = false;
+      if (row) {
+        let k = -1;
+        for (let i = map.length - 1; i >= 0; i--) {
+          const m = map[i]!;
+          if (m.name === row.name && m.carousel === undefined && !done.get(m.order)?.item.details) { k = i; break; }
+        }
+        if (k >= 0) { done.delete(map[k]!.order); map.splice(k, 1); spliced = true; }
       }
       let last = -1;
-      now.forEach((c, i) => { if (!fresh.includes(c)) last = i; });
+      now.forEach((c, i) => { if (!fresh.includes(c) && !(spliced && loadMoreRow(c))) last = i; });
       on = now; addRows(now, last + 1, r.full);
     }
     await readStates(o0, preShot, r.full);

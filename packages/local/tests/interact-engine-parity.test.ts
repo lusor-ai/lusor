@@ -102,6 +102,51 @@ function createHarness(opts: {
 }
 
 describe("InteractEngine core parity", () => {
+  test("never dispatches rounded off-screen edge taps on a known-size Android screen", async () => {
+    const edges: InteractElement[] = [
+      { index: 1, label: "Right edge", desc: "Right edge", cls: "Button", frame: [1079, 500, 1, 30] },
+      { index: 2, label: "Bottom edge", desc: "Bottom edge", cls: "Button", frame: [200, 2399, 30, 1] },
+    ];
+    const h = createHarness({ readMode: "tree", els: edges });
+    h.engine.adoptRead(makeScreen("screen-edges", edges), { settled: true });
+
+    for (const desc of ["Right edge", "Bottom edge"]) {
+      const out = await h.engine.tap({ selector: { kind: "desc", value: desc }, capture: false });
+      const actualTaps = h.dispatched.filter((d) => d.verb === "tap");
+      for (const tap of actualTaps) {
+        const x = Number(tap.params?.x);
+        const y = Number(tap.params?.y);
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThan(ANDROID_SIZE.width);
+        expect(y).toBeLessThan(ANDROID_SIZE.height);
+      }
+      if (!out.ok) expect(out.error).toMatch(/bounds|screen|frame|target/i);
+    }
+  });
+
+  test("accepts elements centered at the last in-bounds pixel on each axis", async () => {
+    const edges: InteractElement[] = [
+      { index: 1, label: "Valid right edge", desc: "Valid right edge", cls: "Button", frame: [1078, 400, 2, 20] },
+      { index: 2, label: "Valid bottom edge", desc: "Valid bottom edge", cls: "Button", frame: [200, 2398, 20, 2] },
+    ];
+    const h = createHarness({ readMode: "tree", els: edges });
+    h.engine.adoptRead(makeScreen("screen-valid-edge", edges), { settled: true });
+
+    const right = await h.engine.tap({ selector: { kind: "desc", value: "Valid right edge" }, capture: false });
+    expect(right.ok).toBe(true);
+    expect(right.point).toEqual({ x: 1079, y: 410 });
+
+    const bottom = await h.engine.tap({ selector: { kind: "desc", value: "Valid bottom edge" }, capture: false });
+    expect(bottom.ok).toBe(true);
+    expect(bottom.point).toEqual({ x: 210, y: 2399 });
+
+    expect(h.dispatched.filter((d) => d.verb === "tap").map((d) => d.params)).toEqual([
+      { x: 1079, y: 410 },
+      { x: 210, y: 2399 },
+    ]);
+  });
+
   test("consecutive tap, fill, scroll, press, and back stay at <= 1 read per action and reuse settled capture", async () => {
     const h = createHarness();
     h.engine.adoptRead(makeScreen("screen-initial"), { settled: true });

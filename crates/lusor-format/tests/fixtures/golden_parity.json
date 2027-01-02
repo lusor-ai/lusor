@@ -4705,7 +4705,7 @@
       "verbosity": "default"
     },
     "expected": {
-      "elements": "    [1]<TextView /> \"배달의민족 쿠팡 카카오맵 네이버지도 올리브영 코레일 캐치테이블\"  [0,0][1080,100]\n    [2]<TextView /> \"日本語テスト 中文测试 مرحبا بالعالم שלום עולם 👨‍👩‍👧‍👦 🇰🇷 ✨\"  [0,100][1080,200]\n    <TextView id=\"res_with_quote\"and\\slash\" /> \"Non-escaped static\"  [0,200][1080,300]",
+      "elements": "    [1]<TextView /> \"배달의민족 쿠팡 카카오맵 네이버지도 올리브영 코레일 캐치테이블\"  [0,0][1080,100]\n    [2]<TextView /> \"日本語テスト 中文测试 مرحبا بالعالم שלום עולם 👨‍👩‍👧‍👦 🇰🇷 ✨\"  [0,100][1080,200]\n    <TextView id=\"res_with_quote&quot;and\\slash\" /> \"Non-escaped static\"  [0,200][1080,300]",
       "element_count": 2,
       "interactive": [
         {
@@ -5369,6 +5369,155 @@
             "bottom": 200
           },
           "stable_id": "lf2"
+        }
+      ]
+    }
+  },
+  {
+    "name": "display_text_ecmascript_whitespace_default",
+    "op": "format",
+    "nodes": [
+      {
+        "stable_id": "bom_text",
+        "class_name": "android.widget.Button",
+        "resource_id": null,
+        "text": "\uFEFF",
+        "content_desc": "Back",
+        "bounds": {
+          "left": 0,
+          "top": 100,
+          "right": 1080,
+          "bottom": 200
+        },
+        "depth": 1,
+        "visibility_pct": 100,
+        "flags": {
+          "clickable": true,
+          "focusable": false,
+          "checkable": false,
+          "scrollable": false,
+          "long_clickable": false,
+          "focused": false,
+          "enabled": true
+        }
+      },
+      {
+        "stable_id": "nel_text",
+        "class_name": "android.widget.Button",
+        "resource_id": null,
+        "text": "\u0085",
+        "content_desc": "Ignored",
+        "bounds": {
+          "left": 0,
+          "top": 200,
+          "right": 1080,
+          "bottom": 300
+        },
+        "depth": 1,
+        "visibility_pct": 100,
+        "flags": {
+          "clickable": true,
+          "focusable": false,
+          "checkable": false,
+          "scrollable": false,
+          "long_clickable": false,
+          "focused": false,
+          "enabled": true
+        }
+      },
+      {
+        "stable_id": "bom_both",
+        "class_name": "android.widget.Button",
+        "resource_id": null,
+        "text": "\uFEFF\u00A0\u2028",
+        "content_desc": "\uFEFF",
+        "bounds": {
+          "left": 0,
+          "top": 300,
+          "right": 1080,
+          "bottom": 400
+        },
+        "depth": 1,
+        "visibility_pct": 100,
+        "flags": {
+          "clickable": true,
+          "focusable": false,
+          "checkable": false,
+          "scrollable": false,
+          "long_clickable": false,
+          "focused": false,
+          "enabled": true
+        }
+      },
+      {
+        "stable_id": "nel_desc",
+        "class_name": "android.widget.Button",
+        "resource_id": null,
+        "text": "   ",
+        "content_desc": "\u0085",
+        "bounds": {
+          "left": 0,
+          "top": 400,
+          "right": 1080,
+          "bottom": 500
+        },
+        "depth": 1,
+        "visibility_pct": 100,
+        "flags": {
+          "clickable": true,
+          "focusable": false,
+          "checkable": false,
+          "scrollable": false,
+          "long_clickable": false,
+          "focused": false,
+          "enabled": true
+        }
+      }
+    ],
+    "opts": {},
+    "expected": {
+      "elements": "    [1]<Button /> \"Back\"  [0,100][1080,200]\n    [2]<Button /> \"\u0085\"  [0,200][1080,300]\n    [3]<Button />  [0,300][1080,400]\n    [4]<Button /> \"\u0085\"  [0,400][1080,500]",
+      "element_count": 4,
+      "interactive": [
+        {
+          "index": 1,
+          "bounds": {
+            "left": 0,
+            "top": 100,
+            "right": 1080,
+            "bottom": 200
+          },
+          "stable_id": "bom_text"
+        },
+        {
+          "index": 2,
+          "bounds": {
+            "left": 0,
+            "top": 200,
+            "right": 1080,
+            "bottom": 300
+          },
+          "stable_id": "nel_text"
+        },
+        {
+          "index": 3,
+          "bounds": {
+            "left": 0,
+            "top": 300,
+            "right": 1080,
+            "bottom": 400
+          },
+          "stable_id": "bom_both"
+        },
+        {
+          "index": 4,
+          "bounds": {
+            "left": 0,
+            "top": 400,
+            "right": 1080,
+            "bottom": 500
+          },
+          "stable_id": "nel_desc"
         }
       ]
     }

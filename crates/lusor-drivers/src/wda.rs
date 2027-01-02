@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use lusor_format::unquote_tree_value;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use thiserror::Error;
@@ -444,6 +445,21 @@ impl WdaClient {
         )
     }
 
+    /// Types `text` after the text already in the field at `rect` via `POST /inputs/type`.
+    ///
+    /// Given a `rect`, the runner focuses the field and proves the caret is at the end of its
+    /// text before it types. It refuses, and types nothing, when it cannot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`WdaError`] on transport or HTTP error.
+    pub fn append_text(&self, rect: &str, text: &str) -> Result<Value, WdaError> {
+        self.post_json(
+            "/inputs/type",
+            &json!({ "rect": rect, "text": text, "clear": false }),
+        )
+    }
+
     /// Sets an iOS `PickerWheel` value directly via `POST /inputs/set_value`.
     ///
     /// # Errors
@@ -642,6 +658,8 @@ fn parse_screen_bounds_json(value: &Value) -> Option<ScreenSize> {
 ///
 /// Follows the exact ordered field grammar emitted by `LusorCompressedTree.m`:
 /// `Type, {{x, y}, {w, h}}[, identifier: '...'][, label: '...'][, placeholderValue: '...'][, value: ...][, Selected][, Disabled][, Keyboard Focused|, Focused]`.
+/// A value that itself ends like a state marker arrives in single quotes, see
+/// [`lusor_format::quote_tree_value`].
 #[must_use]
 pub fn parse_wda_a11y_tree(tree: &str) -> Vec<InteractElement> {
     let mut out = Vec::new();
@@ -674,6 +692,9 @@ pub fn parse_wda_a11y_tree(tree: &str) -> Vec<InteractElement> {
             selected: parsed.selected.then_some(true),
             disabled: parsed.disabled.then_some(true),
             focused: parsed.focused.then_some(true),
+            password: None,
+            scrollable: None,
+            hint: None,
             clickable: false,
         });
     }
@@ -785,7 +806,7 @@ fn parse_compressed_tree_tail(tail: &str) -> CompressedTreeTail {
 
     if let Some(raw_value) = rest.strip_prefix(", value: ") {
         if !raw_value.is_empty() {
-            out.value = Some(raw_value.to_string());
+            out.value = Some(unquote_tree_value(raw_value).to_string());
         }
     }
 
@@ -1107,6 +1128,23 @@ mod tests {
     }
 
     #[test]
+    fn append_text_sends_the_field_rect_so_the_runner_checks_the_caret() {
+        let server = MockServer::start(vec![(200, json!({ "ok": true }).to_string())]);
+        let client = WdaClient::new(&server.url).expect("create client");
+
+        client
+            .append_text("{{79,516},{262,40}}", " today")
+            .expect("append");
+
+        let recorded = server.finish();
+        assert_eq!(recorded[0].path, "/inputs/type");
+        assert_eq!(
+            serde_json::from_str::<Value>(&recorded[0].body).expect("json body"),
+            json!({ "rect": "{{79,516},{262,40}}", "text": " today", "clear": false })
+        );
+    }
+
+    #[test]
     fn hints_lusor_ios_wda_runner_on_state_and_launch_404() {
         let server = MockServer::start(vec![
             (
@@ -1206,6 +1244,36 @@ Application, label: 'Settings'
         assert_eq!(els[2].selected, None);
         assert_eq!(els[2].focused, Some(true));
         assert_eq!(els[2].disabled, None);
+    }
+
+    #[test]
+    fn keeps_field_text_that_ends_like_a_state_marker() {
+        let head = "TextField, {{16.0, 100.0}, {300.0, 44.0}}, label: 'Title', value: ";
+        let read = |tail: &str| {
+            let mut els = parse_wda_a11y_tree(&format!("{head}{tail}"));
+            assert_eq!(els.len(), 1);
+            let el = els.remove(0);
+            (el.value, el.selected, el.disabled, el.focused)
+        };
+        let text = |value: &str| Some(value.to_string());
+
+        assert_eq!(
+            read("'Wi-Fi, Disabled'"),
+            (text("Wi-Fi, Disabled"), None, None, None)
+        );
+        assert_eq!(
+            read("'Wi-Fi, Disabled', Disabled"),
+            (text("Wi-Fi, Disabled"), None, Some(true), None)
+        );
+        assert_eq!(
+            read("'Seats, Selected', Keyboard Focused"),
+            (text("Seats, Selected"), None, None, Some(true))
+        );
+        assert_eq!(
+            read("Wi-Fi, Disabled"),
+            (text("Wi-Fi"), None, Some(true), None)
+        );
+        assert_eq!(read("'quoted'"), (text("'quoted'"), None, None, None));
     }
 
     #[test]

@@ -62,9 +62,9 @@ jobs:
         working-directory: packages/cli
         run: bun install --frozen-lockfile && bun run build && bun run typecheck
 
-      - name: Install and typecheck the TypeScript SDK
+      - name: Install, typecheck and test the TypeScript SDK
         working-directory: packages/sdk
-        run: npm ci --ignore-scripts && npm run typecheck
+        run: npm ci --ignore-scripts && npm run typecheck && bun test
 
       - name: Install, typecheck and test the Pi extension and Roam plugin
         working-directory: packages/pi
@@ -163,6 +163,17 @@ jobs:
           test -s build/classes/com/lusor/agent/LocalMain.class
           test -s out/classes.dex
 
+      - name: Cache Gradle wrapper and dependencies
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/jars-*
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-v1-${{ hashFiles('apps/android-app/**/*.gradle*', 'apps/android-app/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-v1-
+
       - name: Build the Android app APKs
         working-directory: apps/android-app
         run: |
@@ -177,6 +188,7 @@ jobs:
           [ -d "$SDK_ROOT" ] || { echo "error: Android SDK directory not found at $SDK_ROOT" >&2; exit 1; }
           export ANDROID_HOME="$SDK_ROOT"
           ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease
+          rm -f ~/.gradle/caches/modules-2/modules-2.lock
           test -s app/build/outputs/apk/debug/app-debug.apk
           test -s app/build/outputs/apk/release/app-release-unsigned.apk
 

@@ -31,9 +31,10 @@ export LUSOR_API_KEY="your-lusor-api-key"
 agent-device connect lusor --platform android --session my-phone
 ```
 
-To target iOS or pin a specific phone from your Lusor workspace, pass `--platform ios` and `--device`:
+To target iOS, pass `--platform ios`. Add `--device` only when you want to pin a specific phone from your Lusor workspace:
 
 ```bash
+agent-device connect lusor --platform ios --session my-iphone
 agent-device connect lusor --platform ios --session my-iphone --device "$LUSOR_DEVICE_ID"
 ```
 

@@ -14,7 +14,9 @@ Tested on Android 13 with YouTube 21.51.370. Channel sorting, creator playlists 
 - Result card accessibility descriptions combine title, duration, channel name, view count, upload age and "play video" into one long string. An exact description match fails when given only the video title, so tap by snapshot ref with the current sequence number or pass the full description string.
 
 ## Search filters dialog
-1. From the results page toolbar, tap "More options" at the top right (use the first match if a Sponsored card also renders a "More options" menu button). A small popup opens with "Search filters" and "Help & feedback".
+Check the toolbar first. On a Samsung SM-X115 tablet (Android 14, YouTube 21.51.370, portrait 800 × 1340), the results toolbar exposed both a **Filter** button and a **More options** image. Tap **Filter** directly and continue at step 3 once **Search filters** and **Type** appear. If a popup only offers **Help and feedback**, dismiss it with Back and inspect the toolbar again. The Home feed's "filters" view is unrelated.
+
+1. If there is no dedicated Filter button, open the results page toolbar and tap "More options" at the top right (use the first match if a Sponsored card also renders a "More options" menu button). A small popup opens with "Search filters" and "Help & feedback".
 2. Wait briefly if the popup snapshot initially shows only one root view, then tap "Search filters".
 3. The Search filters dialog exposes four dropdown spinners and a Features chip grid:
    - Type (`com.google.android.youtube:id/spinner_0`): `All`, `Videos`, `Shorts`, `Channels`, `Playlists`, `Movies`. Note the plural `Videos`, not `Video`.
@@ -44,3 +46,12 @@ After applying a duration filter, scroll past ads and read durations on organic 
 3. Open the playlist and compare its title, byline and video count with the row. If they disagree, return to the channel and refresh the list before reporting.
 4. Read the video rows below the header. Ignore action menus that repeat the titles. Count distinct rows even if two uploads share a title. For longer lists, distinguish the advertised total from the entries you inspected.
 5. Leave Save playlist and playback controls untouched for a read-only request.
+
+## Read-only channel and playlist checks on an Android tablet
+
+Use a fresh full snapshot after each screen change. Resolve controls within the current row. Numeric references change between screens.
+
+1. Start in the YouTube app. A public results URL can open a browser instead. Use Search, type the channel name and press Enter. Follow the toolbar branch above. In Type, open the current value, choose Channels and verify the dialog now shows Channels before applying. Confirm the results changed to channel cards.
+2. Match the full creator name. On the tested tablet, each card had a generic Go to channel image and a View Channel control. The intervening Subscribe label identified the creator. For NASA, distinguish "Subscribe to NASA." from "Subscribe to NASA Goddard." Tap the matching card's View Channel only. Verify "NASA, verified" on the destination. Stop if the card boundary is ambiguous.
+3. Choose the Videos button and confirm it is selected. Record a title, tap Popular, then compare the visible titles. The sort labels alone did not indicate the active order. Locate the requested title and duration in the same result without starting playback. If the list is unchanged and no selection is exposed, report that the sort could not be confirmed.
+4. For a metadata or menu check, choose Playlists and inspect the Latest list. Read the playlist title, creator and count together. Locate the Action menu inside that row before the next playlist. Never choose a global first match. If asked to check save availability, read the sheet for Save to library, then press Back once and verify the same row is visible and the sheet is gone. Do not select any sheet action. This check establishes the offered action and displayed count only. To inspect individual entries, use the creator playlist procedure above.

@@ -8,6 +8,15 @@
       "device": "Samsung SM-A166P",
       "os_version": "Android 15",
       "app_version": "2026.49.1"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Signed-out read-only verification of Seattle stays search with 3 travelers, All filters (Breakfast included + Fully refundable property and single-filter removal under Your selections away from Nightly price slider), full-card Ad badge check, Choose your room scroll past Select a room, Cancellation policy info sheet, Price details breakdown, and return to filtered results without booking",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "2026.50.0"
     }
   ]
 }

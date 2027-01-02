@@ -13,6 +13,36 @@ import {
   notePendingFailure,
   spendCapStop,
 } from "./extensions/mobile-use-tools.js";
+import { RunRefusedError } from "./run-failure.js";
+
+/** The usual key variable for a provider, as `lusor doctor` names it (packages/cli/src/doctor.ts). */
+const PROVIDER_KEY_ENV: Readonly<Record<string, string>> = {
+  deepseek: "DEEPSEEK_API_KEY",
+  openai: "OPENAI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  google: "GEMINI_API_KEY",
+  gemini: "GEMINI_API_KEY",
+};
+
+const PI_NO_API_KEY = /^No API key found for (.+?)\.(?:\s|$)/u;
+
+/**
+ * On a default own-key run, turns pi's own "No API key found for <provider>" refusal into one the CLI can show, naming the key to set.
+ * Only pi decides that a key is missing, so a provider set up another way (models.json, a custom base URL, OAuth) is never refused here.
+ * With a registered model provider, or for any other error, the error comes back unchanged, so that setup keeps its own error handling.
+ */
+export function missingKeyRefusal(err: unknown, provider: string | undefined): unknown {
+  if (hasRegisteredModelProvider()) return err;
+  if (!(err instanceof Error) || err instanceof RunRefusedError) return err;
+  const found = PI_NO_API_KEY.exec(err.message);
+  if (!found) return err;
+  const name = provider ?? found[1];
+  if (!name) return err;
+  const envVar = PROVIDER_KEY_ENV[name.toLowerCase()];
+  return new RunRefusedError(envVar
+    ? `No API key is set for ${name}. Set ${envVar} in this shell, or pass --model with a provider whose key is set.`
+    : `No API key is set for ${name}. Set that provider's API key in this shell, or pass --model with a provider whose key is set.`);
+}
 
 export interface RunTurnOptions {
   /** Aborts the turn; once aborted, no further phase starts. */
@@ -78,7 +108,11 @@ export async function runTurn(req: RunConfig, session: AgentSession, opts: RunTu
     opts.readTool);
   if (!signal.aborted) {
     opts.onPrompt?.();
-    await promptAsWritten(session, prompt);
+    try {
+      await promptAsWritten(session, prompt);
+    } catch (err) {
+      throw missingKeyRefusal(err, session.model?.provider);
+    }
   }
   console.log(`[agent-service] Session ${req.session_id} completed`);
 }

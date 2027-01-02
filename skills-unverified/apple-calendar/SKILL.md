@@ -1,13 +1,13 @@
 ---
 name: apple-calendar
-description: Create, search, edit or check one Apple Calendar event on iPhone (timed or all day), inspect dates and calendars; verify the exact result and avoid duplicates or unintended changes.
-keywords: [calendar, apple calendar, ios, event, all day, repeat, schedule, duplicate, search, edit, discard]
+description: Find, compare, create or edit iPhone Calendar events. Distinguish matching titles by date, check timed conflicts and verify changes to timed or all-day events.
+keywords: [calendar, apple calendar, ios, event, all day, repeat, schedule, duplicate, search, overlap, conflict, edit, discard]
 platform: ios
 bundle_id: com.apple.mobilecal
 author: rohitsux
 ---
 
-# Create or edit one event in Apple Calendar
+# Find, compare, create or edit events in Apple Calendar
 
 Use only for an explicit request about a calendar event, date or calendar list. For writing an event, you need a title and a date, and a timed event also needs a start time; ask if any is missing. Calendar data is private, so report only the event you were asked about, never other entries. Never fill `Location or Video Call` or add an invitee, because that can send mail. Stop for a shared or subscribed calendar, an account change, or any request to delete.
 
@@ -55,6 +55,18 @@ Observed on an iPhone 18 Pro Max simulator with a local calendar; do not assume 
 - The details sheet and search overlay can expose `Close` and `close` at the same time; bare text matching is case-insensitive and may be ambiguous. Use the current ref for the details sheet Close (next to Edit), then dismiss the search overlay.
 - After renaming, the search list can retain the old title or return No Results for the new title even while event details show the new title. The day accessibility tree can expose the updated event twice, even though the screenshot has one event. Do not create a second event or assume duplicates. Dismiss search, navigate up to month view, read the day count, reopen the date and verify the exact updated event. A fresh month count and event details are stronger proof than stale search results.
 - To discard an accidental or explicitly cancelled edit, inspect again after typing: the Close button becomes Cancel. Tap Cancel, then Discard Changes only if the user wanted to discard the edit. The editor can still appear for an immediate snapshot after dismissal; take a new snapshot until details stabilize, and verify the previously saved title/date. Never tap Done to exit a cancelled edit.
+
+## Same title on different dates and overlapping meetings
+
+For the requested events on iOS 27.3, use the role and date together. The day grid can remain in the tree behind Search.
+
+- In Single Day, read a timed event from a `button` under the selected day.
+- In Search, read a timed event from a `cell` under its date heading, a `view`.
+
+1. Confirm the month, year and selected day before reading times. If the next date is outside the visible week, swipe left once from Single Day for the next day. Read the new selection before comparing the two days. Identical labels alone cannot confirm a date change.
+2. In Search, verify the query field value. Match each visible result cell to its own date section. Use the heading immediately above that group of cells, even when the same date also appears earlier in the background grid. Ignore the input, covered rows and background buttons. If the heading or year is ambiguous, verify in details or report the uncertainty.
+3. Match the complete title before the time range. Both a day button and a search cell can read `Title, from … to …, Calendar`. Allow a narrow space or no space before AM and PM. Check the date, title, time range and calendar before treating two rows as the same occurrence. Never infer a recurring series from repeated titles.
+4. For two timed events on the same date in the same time zone, compare the later start with the earlier end. Report the intersection only if the later start is strictly earlier. If one meeting ends when the other starts, they do not overlap. Keep a conflict check read only.
 
 ## iOS 27.3 read-only navigation and search recovery
 

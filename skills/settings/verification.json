@@ -53,6 +53,15 @@
       "device": "Samsung SM-A175F",
       "os_version": "Android 16",
       "app_version": "Settings 16"
+    },
+    {
+      "date": "2027-01-02",
+      "result": "pass",
+      "task": "Read-only iOS Settings verification (main list floating bottom Search bar and duplicate Search row when scrolled, General > About Label/Value rows, Accessibility > Motion Reduce Motion switch structure, and parent-named back buttons) without toggling any setting",
+      "platform": "ios",
+      "device": "iPhone 16",
+      "os_version": "iOS 27.3.0",
+      "app_version": "iOS 27.3.0 Settings"
     }
   ]
 }

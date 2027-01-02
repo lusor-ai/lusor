@@ -24,7 +24,7 @@ Android에서 이메일 계정이 없으면 Gmail은 환영 안내 화면을 보
 
 ## 메일 읽기
 - 받은편지함은 최신순으로 발신자, 제목, 본문 첫 줄, 시간을 표시합니다. 읽지 않은 메일은 굵게 표시됩니다.
-- 상단 검색창("Search in mail")으로 발신자, 제목, 단어를 검색합니다. 검색어를 입력하고 Enter를 누른 뒤 아래 칩(From, Date, Has attachment 등)으로 결과를 좁힙니다.
+- 상단 검색창("Search in mail")으로 발신자, 제목, 단어를 검색합니다. 검색어를 입력하고 Enter를 누른 뒤 아래 칩(From, Date, Has attachment 등)으로 결과를 좁힙니다. Android용 Gmail 2026.11.02에서는 접힌 검색창의 텍스트와 설명이 비어 있으므로, 리소스 ID로 지정하려면 [references/android-search-drawer-and-compose.ko.md](references/android-search-drawer-and-compose.ko.md)를 읽습니다.
 - 왼쪽 상단 메뉴에는 Inbox, Starred, Sent, Drafts, All mail, Spam과 사용자 라벨이 있으며, 오른쪽 상단 아바타로 계정을 전환합니다.
 - 메시지를 탭해 열면 상단에 제목, 이어서 발신자, 날짜, 본문이 나옵니다. 메시지가 여러 개인 스레드는 접혀 있으므로 접힌 메시지를 탭해 펼칩니다.
 
@@ -40,6 +40,7 @@ Android에서 이메일 계정이 없으면 Gmail은 환영 안내 화면을 보
 
 ## 참고 가이드
 - [references/sign-in-and-guest-gates.ko.md](references/sign-in-and-guest-gates.ko.md): iPhone과 Android의 미등록 계정 화면과 대처 방법 안내입니다.
+- [references/android-search-drawer-and-compose.ko.md](references/android-search-drawer-and-compose.ko.md): Android 2026.11.02의 빈 검색창 리소스 ID, 필터 칩, 서랍 읽지 않은 개수, 서랍이 열린 상태의 탭 통과 함정, Compose 라벨 안내입니다.
 
 ## 보고 전 확인
 화면에 표시된 그대로 읽은 값과 함께 발신자, 제목, 날짜를 보고합니다.

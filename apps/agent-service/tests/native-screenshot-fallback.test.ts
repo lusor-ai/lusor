@@ -11,10 +11,12 @@ import type {
 } from "@lusor/local/device-driver";
 import type { StructuredNode } from "@lusor/format";
 import { TREE_READS_NO_PICTURE, type ReadMode } from "@lusor/local/read-gate";
-import { createScreenReads } from "../src/extensions/mobile-use/screen.js";
+import { registerImageCheck } from "../src/extensions/mobile-use/image-check.js";
+import { createScreenReads, isScreenLockedError, ScreenLockedError } from "../src/extensions/mobile-use/screen.js";
 import { createMobileUseExtension, type MobileSession } from "../src/extensions/mobile-use/session.js";
 import { createReadPolicy } from "../src/read-policy.js";
-import { createGuardedScreenDriver } from "../src/screen-guard.js";
+import { createGuardedScreenDriver, PHONE_LOCKED } from "../src/screen-guard.js";
+import { registerScreenReaderProvider, type ScreenReaderProvider } from "../src/screen-reader.js";
 
 function makePngBytes(width: number, height: number): Uint8Array {
   const buf = Buffer.alloc(32);
@@ -843,5 +845,247 @@ describe("captureFrame guarded native take_screenshot fallback", () => {
       noteStreamMissCalls: 0,
       stopForStreamCalls: 0,
     });
+  });
+
+  test("409 screen_locked skips native fallback and stream penalties and surfaces PHONE_LOCKED across screen tools", async () => {
+    const lockedOutcomes: Array<{ name: string; outcome: FrameOutcome }> = [
+      {
+        name: "classified stream_refused screen_locked",
+        outcome: {
+          answered: false,
+          status: 409,
+          body: JSON.stringify({ error: "stream_refused", reason: "screen_locked" }),
+          reason: "screen_locked",
+          miss: "screen_locked",
+        },
+      },
+      {
+        name: "raw 409 stream_refused screen_locked body",
+        outcome: {
+          answered: false,
+          status: 409,
+          body: JSON.stringify({ error: "stream_refused", reason: "screen_locked" }),
+        },
+      },
+      {
+        name: "raw 409 error screen_locked body",
+        outcome: {
+          answered: false,
+          status: 409,
+          body: JSON.stringify({ error: "screen_locked" }),
+        },
+      },
+    ];
+
+    for (const platform of ["android", "ios"] as const) {
+      for (const variant of lockedOutcomes) {
+        const sessionHarness = await setupSession({
+          platform,
+          sessionId: `sess-locked-${platform}-${variant.name.replace(/\s+/g, "-")}`,
+          dispatch: async (req) =>
+            req.verb === "get_ui_state"
+              ? { answered: false, status: 504, error: "timeout" }
+              : { answered: true, reply: { ok: true } },
+          streamFrame: async () => variant.outcome,
+          takeScreenshot: async () => ({
+            answered: true,
+            reply: { ok: true, capture: { mime_type: "image/png", png_base64: NATIVE_PNG_B64 } },
+          }),
+        });
+
+        const shotRes = await sessionHarness.tools.get("screenshot")!.execute(
+          "shot-locked",
+          { progress: PROGRESS },
+          undefined,
+          undefined,
+          IMAGE_CTX,
+        );
+        expect(shotRes.content).toEqual([{ type: "text", text: PHONE_LOCKED }]);
+        expect(shotRes.details).toEqual({
+          error: true,
+          reason: "screen_locked",
+          message: PHONE_LOCKED,
+        });
+        expect(sessionHarness.counts()).toEqual({
+          streamFrameCalls: 1,
+          takeScreenshotCalls: 0,
+          latestScreenshotCalls: 0,
+        });
+        expect(sessionHarness.setActiveCalls).toHaveLength(0);
+        expect(sessionHarness.getActiveTools()).toContain("phone_screenshot");
+
+        sessionHarness.resetCounts();
+        const doneRes = await sessionHarness.tools.get("done")!.execute("done-after-locked", DONE_ARGS, undefined, undefined, IMAGE_CTX);
+        expect(doneRes.details).toMatchObject({ accepted: true });
+        expect(sessionHarness.counts().streamFrameCalls).toBe(0);
+
+        const unitHarness = makeScreenHarness({
+          platform,
+          streamFrame: async () => variant.outcome,
+          takeScreenshot: async () => ({
+            answered: true,
+            reply: { ok: true, capture: { mime_type: "image/png", png_base64: NATIVE_PNG_B64 } },
+          }),
+        });
+
+        let thrown: unknown;
+        try {
+          await unitHarness.screen.captureForScreen(AbortSignal.timeout(5_000), { settle: true, throwOnLocked: true });
+        } catch (err) {
+          thrown = err;
+        }
+        expect(thrown).toBeInstanceOf(ScreenLockedError);
+        expect(isScreenLockedError(thrown)).toBe(true);
+        expect(thrown instanceof Error ? thrown.message : undefined).toBe(PHONE_LOCKED);
+        expect(unitHarness.counts()).toEqual({
+          streamFrameCalls: 1,
+          takeScreenshotCalls: 0,
+          latestScreenshotCalls: 0,
+          streamPicturesGoneCalls: 0,
+          stopForStreamCalls: 0,
+          noteStreamFrameCalls: 0,
+          noteStreamMissCalls: 0,
+        });
+
+        const backgroundProbe = await unitHarness.screen.captureForScreen(AbortSignal.timeout(5_000), { settle: true });
+        expect(backgroundProbe).toBeNull();
+        expect(unitHarness.counts()).toEqual({
+          streamFrameCalls: 2,
+          takeScreenshotCalls: 0,
+          latestScreenshotCalls: 0,
+          streamPicturesGoneCalls: 0,
+          stopForStreamCalls: 0,
+          noteStreamFrameCalls: 0,
+          noteStreamMissCalls: 0,
+        });
+
+        const byokRes = await unitHarness.screen.byokScreenSnapshot(AbortSignal.timeout(5_000), IMAGE_CTX);
+        expect(byokRes.content).toEqual([{ type: "text", text: PHONE_LOCKED }]);
+        expect(byokRes.details).toEqual({
+          error: true,
+          source: "screenshot",
+          reason: "screen_locked",
+        });
+      }
+    }
+
+    const lockedProvider: ScreenReaderProvider = {
+      create: (deps) => ({
+        async read(signal) {
+          await deps.capture(signal, { settle: true });
+          throw new Error("unexpected capture success");
+        },
+        async readCrop() { return null; },
+        async confirm() { return { verdict: "hidden", named: null, crop: null }; },
+        async confirmFresh() { return { verdict: "hidden", named: null, crop: null }; },
+        current: () => null,
+        async names() { return null; },
+        size: () => null,
+        async settle() {},
+        cancel: () => {},
+        lastFrame: () => null,
+        toListing: () => { throw new Error("unused"); },
+        async crawlListing() { throw new Error("unused"); },
+      }),
+      targeter: () => { throw new Error("unused"); },
+      confirmName: (e) => e.label,
+      sendCheckTree: () => "",
+      safeIconName: () => true,
+      chromePage: () => ({ map: () => [], errorCode: () => null }),
+      navBack: () => null,
+      isNavBackText: () => false,
+    };
+    registerScreenReaderProvider(lockedProvider);
+    try {
+      const readerHarness = makeScreenHarness({
+        platform: "android",
+        streamFrame: async () => ({
+          answered: false,
+          status: 409,
+          body: JSON.stringify({ error: "stream_refused", reason: "screen_locked" }),
+          reason: "screen_locked",
+          miss: "screen_locked",
+        }),
+        takeScreenshot: async () => ({
+          answered: true,
+          reply: { ok: true, capture: { mime_type: "image/png", png_base64: NATIVE_PNG_B64 } },
+        }),
+      });
+      const snapshotRes = await readerHarness.screen.screenSnapshotResult(AbortSignal.timeout(5_000));
+      expect(snapshotRes.content).toEqual([{ type: "text", text: PHONE_LOCKED }]);
+      expect(snapshotRes.details).toEqual({
+        error: true,
+        source: "screenshot",
+        reason: "screen_locked",
+      });
+      expect(readerHarness.counts()).toMatchObject({
+        streamFrameCalls: 1,
+        takeScreenshotCalls: 0,
+        latestScreenshotCalls: 0,
+        streamPicturesGoneCalls: 0,
+        stopForStreamCalls: 0,
+        noteStreamMissCalls: 0,
+      });
+
+      const registeredTools = new Map<string, ToolDefinition>();
+      registerImageCheck({
+        ...readerHarness.mobile,
+        registerToolMU: (def: ToolDefinition) => { registeredTools.set(def.name, def); },
+        sessionCheckerProblem: () => null,
+        captureForScreen: readerHarness.screen.captureForScreen,
+        imageCheckCrops: readerHarness.screen.imageCheckCrops,
+        imageCheckElement: readerHarness.screen.imageCheckElement,
+      } as unknown as MobileSession);
+      const checkRes = await registeredTools.get("check_image")!.execute(
+        "check-locked",
+        {
+          images: { screen: "screen" },
+          checks: { locked: { instructions: "Is `screen` showing an app?" } },
+          progress: PROGRESS,
+        },
+        AbortSignal.timeout(5_000),
+        undefined,
+        IMAGE_CTX,
+      );
+      expect(checkRes.content).toEqual([
+        { type: "text", text: `check_image failed: ${PHONE_LOCKED}; no classification is available.` },
+      ]);
+      expect(checkRes.details).toEqual({ error: true });
+      expect(readerHarness.counts().takeScreenshotCalls).toBe(0);
+    } finally {
+      registerScreenReaderProvider(null);
+    }
+  });
+
+  test("non-locked 409 stream_refused (projection_stopped) preserves native screenshot fallback", async () => {
+    for (const platform of ["android", "ios"] as const) {
+      const harness = makeScreenHarness({
+        platform,
+        streamFrame: async () => ({
+          answered: false,
+          status: 409,
+          body: JSON.stringify({ error: "stream_refused", reason: "projection_stopped" }),
+          reason: "never_started",
+          miss: "stream_refused",
+        }),
+        takeScreenshot: async () => ({
+          answered: true,
+          reply: { ok: true, capture: { mime_type: "image/png", png_base64: NATIVE_PNG_B64 } },
+        }),
+      });
+
+      const frame = await harness.screen.captureForScreen(AbortSignal.timeout(5_000), { settle: true, throwOnLocked: true });
+      expect(frame).not.toBeNull();
+      expect(frame!.data).toBe(NATIVE_PNG_B64);
+      expect(harness.counts()).toMatchObject({
+        streamFrameCalls: 1,
+        takeScreenshotCalls: 1,
+        latestScreenshotCalls: 0,
+        streamPicturesGoneCalls: 0,
+        stopForStreamCalls: 0,
+        noteStreamFrameCalls: 1,
+        noteStreamMissCalls: 0,
+      });
+    }
   });
 });

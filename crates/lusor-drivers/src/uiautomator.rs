@@ -1498,6 +1498,34 @@ mod tests {
         assert_eq!(nodes[0].text, None);
         assert_eq!(nodes[0].content_desc, None);
         assert_eq!(nodes[0].flags.password, Some(true));
+
+        let el = crate::interact::InteractElement::from_structured_node(&nodes[0]);
+        assert_eq!(el.text, None);
+        assert_eq!(el.desc, None);
+        assert_eq!(el.password, Some(true));
+        assert_eq!(el.hint, None);
+    }
+
+    #[test]
+    fn snapshot_preserves_scrollable_flag_on_interact_elements() {
+        let xml = r#"<hierarchy rotation="0">
+  <node class="android.widget.HorizontalScrollView" package="com.expedia.bookings" scrollable="true" enabled="true" bounds="[0,567][1080,651]" />
+  <node class="android.view.View" package="com.expedia.bookings" scrollable="true" enabled="true" bounds="[0,672][1080,2337]">
+    <node class="android.widget.TextView" package="com.expedia.bookings" text="Grand Hotel" clickable="true" enabled="true" bounds="[48,720][900,820]" />
+  </node>
+</hierarchy>"#;
+        let raw = parse_uiautomator_snapshot(xml, Some(ScreenSize::new(1080, 2400)));
+        assert_eq!(raw.elements.len(), 3);
+        assert_eq!(raw.elements[0].scrollable, Some(true));
+        assert_eq!(raw.elements[1].scrollable, Some(true));
+        assert_eq!(raw.elements[2].scrollable, None);
+        assert!(
+            !raw.formatted
+                .as_deref()
+                .unwrap_or("")
+                .contains("scrollable=true"),
+            "default verbosity omits scrollable=true from formatted tree"
+        );
     }
 
     fn window_xml(attrs: &str, package: &str, text: &str) -> String {

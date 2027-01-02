@@ -31,9 +31,10 @@ export LUSOR_API_KEY="your-lusor-api-key"
 agent-device connect lusor --platform android --session my-phone
 ```
 
-iOS를 대상으로 지정하거나 워크스페이스의 특정 휴대폰을 고정하려면 `--platform ios`와 `--device`를 전달합니다:
+iOS를 대상으로 지정하려면 `--platform ios`를 전달합니다. 워크스페이스의 특정 휴대폰을 고정하려는 경우에만 `--device`를 추가합니다:
 
 ```bash
+agent-device connect lusor --platform ios --session my-iphone
 agent-device connect lusor --platform ios --session my-iphone --device "$LUSOR_DEVICE_ID"
 ```
 
@@ -66,7 +67,7 @@ agent-device close --session my-phone
 
 ### 프로그래밍 방식 옵션
 
-JavaScript 또는 TypeScript에서 플러그인을 직접 ��베드할 때는 기본 팩토리에 옵션을 전달합니다:
+JavaScript 또는 TypeScript에서 플러그인을 직접 임베드할 때는 기본 팩토리에 옵션을 전달합니다:
 
 ```ts
 import lusor from "@lusor/agent-device";

@@ -15,6 +15,8 @@ bundle_id: com.nhncorp.NaverMap
 - 하단 내비게이션 바에는 지도, 주변, 저장, 대중교통, 내비게이션, MY 등의 탭이 표시됩니다. 위치가 아니라 라벨로 선택합니다.
 - 이전 세션에서 열려 있던 장소 카드가 남아 있다면 새 검색을 시작하기 전에 닫습니다.
 
+첫 실행 이용약관 WebView, 반쯤 펼쳐진 결과 시트 오프셋 복구, Compose desc 전용 선택자, 장소 탭, 광고 필터링, 대중교통 카운트다운 stale-ref 우회를 다루는 자세한 Android 17 참고 사항은 [`references/android-search-and-directions.ko.md`](references/android-search-and-directions.ko.md)를 참고하세요.
+
 ## 주요 작업
 1. 검색창을 탭하고 장소 이름, 주소, 지하철역을 입력해 검색합니다.
 2. 일치하는 항목을 선택하고 장소 시트 헤더가 요청한 곳과 맞는지 확인합니다. 광고(Ad) 표시가 붙은 결과는 건너뜁니다.

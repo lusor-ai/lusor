@@ -537,9 +537,8 @@ function hasValidFrame(frame: InteractFrame | null | undefined, size: InteractSi
   if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return false;
   if (w <= 0 || h <= 0) return false;
   if (size && size.width > 0 && size.height > 0) {
-    const cx = x + w / 2;
-    const cy = y + h / 2;
-    if (cx < 0 || cy < 0 || cx > size.width || cy > size.height) return false;
+    const point = frameCenter(frame);
+    if (point.x < 0 || point.y < 0 || point.x >= size.width || point.y >= size.height) return false;
   }
   return true;
 }
@@ -1697,8 +1696,8 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
     if (extracted.kind === "none") return { ok: false, verb: "longTap", error: "longTap requires coordinates, a ref, an element, a selector, or words" };
     if (extracted.kind === "error") return { ok: false, verb: "longTap", error: extracted.error };
     const durationMs = input.durationMs ?? DEFAULT_LONG_TAP_MS;
-    if (!Number.isFinite(durationMs) || durationMs <= 0) {
-      return { ok: false, verb: "longTap", error: "longTap durationMs must be a positive number" };
+    if (!Number.isFinite(durationMs) || durationMs < 1) {
+      return { ok: false, verb: "longTap", error: "longTap durationMs must be a finite number of at least 1" };
     }
     const raw = input.raw === true;
     const resolved = await this.locate(extracted.target, { raw, purpose: input.purpose ?? "longTap", verb: "longTap", signal: sig });
@@ -1729,6 +1728,23 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
     const extracted = extractTarget(input);
     if (extracted.kind === "error") return { ok: false, verb: "fill", error: extracted.error };
     const target = extracted.kind === "target" ? extracted.target : null;
+    const clear = input.clear ?? Boolean(target);
+    if (typeof input.text !== "string") {
+      return { ok: false, verb: "fill", error: "fill text must be a string" };
+    }
+    if (input.text === "" && !clear) {
+      return { ok: false, verb: "fill", error: "fill text must not be empty" };
+    }
+    if (input.text.includes("\0")) {
+      return { ok: false, verb: "fill", error: "fill text must not contain NUL bytes" };
+    }
+    if (this.platform === "android" && input.text.includes("\t")) {
+      return {
+        ok: false,
+        verb: "fill",
+        error: "fill: text may not contain tab characters (\\t) because Tab moves focus out of the field; use key/press \"tab\" instead",
+      };
+    }
     if (target === null && this.platform === "android" && this.transport.foregroundApp) {
       let front: ForegroundApp | ForegroundAppUnsupported | null = null;
       try {
@@ -1757,7 +1773,6 @@ export class InteractEngine<E extends InteractElement = InteractElement> {
       });
     }
 
-    const clear = input.clear ?? Boolean(target);
     const params: Record<string, unknown> = {
       text: input.text,
       clear,

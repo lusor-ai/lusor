@@ -694,7 +694,8 @@ async function constructSession(
     runtimeRef = modelRuntime;
     const model = modelRuntime.getModel(provider, modelId);
     if (!model) {
-      throw new Error(`Model ${modelSpec} not found. Check provider/model name.`);
+      const notFound = `Model ${modelSpec} not found. Check provider/model name.`;
+      throw hasRegisteredModelProvider() ? new Error(notFound) : new RunRefusedError(notFound);
     }
     resolvedModel = model;
 

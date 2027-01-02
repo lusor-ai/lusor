@@ -10,7 +10,7 @@
 //! `/inputs/set_value` without tapping; on Android (`Platform::Android`),
 //! `PickerWheel` never calls `set_value` and uses normal tap + text input.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -77,6 +77,15 @@ pub struct InteractElement {
     /// Focused state when reported (for example Android `focused="true"` or iOS focus trait).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focused: Option<bool>,
+    /// Password field state when reported (for example Android `password="true"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<bool>,
+    /// Scrollable state when reported (for example Android `scrollable="true"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scrollable: Option<bool>,
+    /// Placeholder or hint text when reported separately on an input field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
     /// Clickable state when reported (for example Android `clickable="true"`).
     /// Skipped during serialization so the public element JSON schema stays unchanged.
     #[serde(skip)]
@@ -102,6 +111,9 @@ impl InteractElement {
             selected: node.flags.selected,
             disabled: (!node.flags.enabled).then_some(true),
             focused: node.flags.focused.then_some(true),
+            password: node.flags.password,
+            scrollable: node.flags.scrollable.then_some(true),
+            hint: node.hint.clone(),
             clickable: node.flags.clickable,
         }
     }
@@ -110,6 +122,27 @@ impl InteractElement {
     #[must_use]
     pub fn is_picker_wheel(&self) -> bool {
         is_picker_wheel(&self.class)
+    }
+
+    /// Returns `true` when this is a text field with text in it that a new entry should follow.
+    ///
+    /// Skips Android `EditText` nodes whose `text` matches a reported `hint` (an empty field whose
+    /// placeholder was surfaced in `text`). iPhone password fields never match, because their text
+    /// cannot be read.
+    #[must_use]
+    pub fn is_filled_text_field(&self) -> bool {
+        match self.class.as_str() {
+            "TextField" | "TextView" | "SearchField" => {
+                self.value.as_deref().is_some_and(|text| !text.is_empty())
+            }
+            class if class.ends_with("EditText") => {
+                let Some(text) = self.text.as_deref().filter(|text| !text.is_empty()) else {
+                    return false;
+                };
+                self.hint.as_deref() != Some(text)
+            }
+            _ => false,
+        }
     }
 
     /// Returns `true` when this element behaves as a slider or seekbar.
@@ -146,9 +179,10 @@ impl InteractElement {
         let cx = js_round_midpoint(i64::from(x), i64::from(x) + i64::from(w));
         let cy = js_round_midpoint(i64::from(y), i64::from(y) + i64::from(h));
         if let Some(size) = screen {
+            // INVARIANT: zero-sized screen means size unavailable; known positive screen bounds are exclusive on right/bottom edges.
             if size.width > 0
                 && size.height > 0
-                && (cx < 0 || cy < 0 || cx > i64::from(size.width) || cy > i64::from(size.height))
+                && (cx < 0 || cy < 0 || cx >= i64::from(size.width) || cy >= i64::from(size.height))
             {
                 return None;
             }
@@ -167,6 +201,11 @@ pub fn is_picker_wheel(class_name: &str) -> bool {
 }
 
 const OCCLUSION_CONTAINMENT_TOLERANCE_PX: i64 = 1;
+
+/// Longest wait for a tapped search bar to open and connect its real text field.
+const TEXT_INPUT_CONNECT_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Pause between checks while waiting for a text field to connect.
+const TEXT_INPUT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Copy)]
 struct ElementRect {
@@ -213,6 +252,54 @@ impl ElementRect {
             && self.x2 <= outer.x2 + tolerance
             && self.y2 <= outer.y2 + tolerance
     }
+}
+
+/// Returns `true` when `class` names a native text field (matching the simple class name after
+/// the last `.` or `$` so wrapper containers like `TextInputLayout` are not mistaken for inputs,
+/// while subclasses such as `SearchView$SearchAutoComplete` and `TextInputEditText` match).
+fn is_editable_class(platform: Platform, class: &str) -> bool {
+    let simple = class.rsplit(['.', '$']).next().unwrap_or(class);
+    simple.ends_with("EditText")
+        || simple.ends_with("AutoCompleteTextView")
+        || simple.ends_with("SearchAutoComplete")
+        || simple.ends_with("TextField")
+        || simple.ends_with("SearchField")
+        || simple.ends_with("TextInput")
+        || simple == "XCUIElementTypeTextView"
+        || simple == "UITextView"
+        || (platform == Platform::Ios && simple == "TextView")
+}
+
+/// What the caller will do with a selector match, used to break a tie between matches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SelectorIntent {
+    Any,
+    Tap,
+    Fill,
+}
+
+fn pick_match_for_intent<'a>(
+    platform: Platform,
+    matches: &[&'a InteractElement],
+    intent: SelectorIntent,
+) -> Option<&'a InteractElement> {
+    let wants_field = match intent {
+        SelectorIntent::Any => return None,
+        SelectorIntent::Tap => false,
+        SelectorIntent::Fill => true,
+    };
+    let mut fitting = matches
+        .iter()
+        .filter(|el| is_editable_class(platform, &el.class) == wants_field);
+    let first = fitting.next()?;
+    fitting.next().is_none().then_some(*first)
+}
+
+/// Returns `true` when `inner` has an area and lies fully within `outer`.
+fn frame_contains(outer: Frame, inner: Frame) -> bool {
+    let [ox, oy, ow, oh] = outer.map(i64::from);
+    let [ix, iy, iw, ih] = inner.map(i64::from);
+    iw > 0 && ih > 0 && ix >= ox && iy >= oy && ix + iw <= ox + ow && iy + ih <= oy + oh
 }
 
 fn contains_ascii_ignore_case(haystack: &str, needle: &str) -> bool {
@@ -279,6 +366,25 @@ fn ends_with_ascii_ignore_case(haystack: &str, suffix: &str) -> bool {
     h.len() >= s.len() && h[h.len() - s.len()..].eq_ignore_ascii_case(s)
 }
 
+// A navigation drawer intercepts touches even in the gaps between its rows.
+// Android can clip the panel above system bars (2187 of 2400 px on Galaxy M32).
+fn is_android_drawer_panel(el: &InteractElement, screen: Option<(f64, f64)>) -> bool {
+    let Some((width, height)) = screen else {
+        return false;
+    };
+    let [x, y, w, h] = el.frame.map(f64::from);
+    el.class == "android.widget.FrameLayout"
+        && matches!(
+            el.id.as_deref().and_then(|id| id.rsplit_once(":id/")),
+            Some((_, "drawer_content" | "hub_drawer_content"))
+        )
+        && y == 0.0
+        && h >= 0.90 * height
+        && h <= height
+        && w < width
+        && (x == 0.0 || (x + w - width).abs() < 1.0)
+}
+
 fn is_non_interactive_layout_container(el: &InteractElement) -> bool {
     const PASS_THROUGH_SUFFIXES: &[&str] = &[
         "layout",
@@ -287,6 +393,7 @@ fn is_non_interactive_layout_container(el: &InteractElement) -> bool {
         "recyclerview",
         "viewpager",
         "viewpager2",
+        "composeview",
     ];
     if is_interactive_occluder(el) {
         return false;
@@ -296,6 +403,23 @@ fn is_non_interactive_layout_container(el: &InteractElement) -> bool {
     PASS_THROUGH_SUFFIXES
         .iter()
         .any(|suffix| ends_with_ascii_ignore_case(simple, suffix))
+}
+
+/// Whether `class` is a standard plain Android `TextView` label class.
+///
+/// Non-interactive `TextView` siblings frequently span wide row bounds and overlap
+/// adjacent row titles or counters without blocking taps or covering them visually.
+fn is_plain_android_text_view_class(class: &str) -> bool {
+    const PLAIN_TEXT_VIEW_CLASSES: &[&str] = &[
+        "android.widget.TextView",
+        "androidx.appcompat.widget.AppCompatTextView",
+        "android.support.v7.widget.AppCompatTextView",
+        "com.google.android.material.textview.MaterialTextView",
+    ];
+    let trimmed = class.trim();
+    PLAIN_TEXT_VIEW_CLASSES
+        .iter()
+        .any(|candidate| trimmed.eq_ignore_ascii_case(candidate))
 }
 
 /// Whether a non-interactive Android element carries enough identity to count as an occluder.
@@ -537,10 +661,22 @@ fn build_occluder_meta(
     match platform {
         OcclusionPlatform::Android => {
             let system_bar = is_transient_system_bar_chrome(Platform::Android, el, None);
-            let interactive = !system_bar && is_interactive_occluder(el);
+            let empty_unclickable_wrapper = !el.clickable
+                && el.checked != Some(true)
+                && el.selected != Some(true)
+                && el.focused != Some(true)
+                && el.range.is_none()
+                && (contains_ascii_ignore_case(&el.class, "button")
+                    || contains_ascii_ignore_case(&el.class, "checkbox"))
+                && !has_non_empty_occluder_label(el);
+            let interactive =
+                !system_bar && !empty_unclickable_wrapper && is_interactive_occluder(el);
             let can_occlude = !system_bar
+                && !empty_unclickable_wrapper
                 && (interactive
+                    || is_android_drawer_panel(el, screen_size)
                     || (!is_non_interactive_layout_container(el)
+                        && !is_plain_android_text_view_class(&el.class)
                         && has_non_empty_occluder_label(el)));
             Some(OccluderMeta {
                 rect,
@@ -583,10 +719,12 @@ fn occluder_rank(
 /// `elements[idx]`'s center while excluding contained descendants, co-located identical-bounds
 /// layers (1 px tolerance), full-screen backdrop scrims, transparent system bar chrome, unlabeled
 /// non-interactive wrappers, plain Android views with only a resource id, non-interactive Android
-/// layout containers, and transparent pass-through iOS containers. On iOS, clear opaque bars and
-/// overlays (`Toolbar`, `NavigationBar`, `TabBar`, `Alert`, `Sheet`) and interactive controls count
-/// as occluders. When multiple overlays cover the center, prefers the smallest-area interactive
-/// match (breaking ties toward the later paint-order index).
+/// layout containers other than side drawer panels, non-interactive plain Android `TextView`
+/// labels, and transparent pass-through iOS containers. On iOS, clear opaque bars and overlays
+/// (`Toolbar`, `NavigationBar`, `TabBar`, `Alert`, `Sheet`) and interactive controls count as
+/// occluders.
+/// When multiple overlays cover the center, prefers the smallest-area interactive match
+/// (breaking ties toward the later paint-order index).
 #[must_use]
 pub fn occluded_by_later_element(
     elements: &[InteractElement],
@@ -873,6 +1011,8 @@ pub enum InteractError {
         selector: String,
         /// Number of matching elements.
         count: usize,
+        /// Text that sits with each match but with no other match, in `index` order.
+        contexts: Vec<Option<String>>,
     },
     /// Matched element has no usable on-screen bounding box.
     #[error("invalid element frame: {0}")]
@@ -1121,6 +1261,13 @@ pub trait InteractBackend {
         None
     }
 
+    /// Reports whether a text field is connected to the keyboard and can receive typed text.
+    ///
+    /// Returns `None` when the driver cannot tell, in which case typing starts right away.
+    fn text_input_connected(&mut self) -> Option<bool> {
+        None
+    }
+
     /// Taps the given coordinates.
     ///
     /// # Errors
@@ -1216,12 +1363,45 @@ pub trait InteractBackend {
     fn type_text_humanized(&mut self, text: &str, clear: bool) -> Result<(), String> {
         let mut rng = HumanizeRng::from_entropy();
         let steps = plan_humanized_type(text, &mut rng);
+        if steps.is_empty() {
+            if clear {
+                return self.type_text(text, true);
+            }
+            return Ok(());
+        }
         for (idx, step) in steps.iter().enumerate() {
             if step.delay_before_ms > 0 {
                 thread::sleep(Duration::from_millis(u64::from(step.delay_before_ms)));
             }
             self.type_text(&step.chunk, clear && idx == 0)?;
         }
+        Ok(())
+    }
+
+    /// Focuses the text field at `frame` and types `text` after the text it already holds, in
+    /// one step. Returns `Ok(false)`, without touching the phone, when the driver has no such
+    /// step; the engine then taps, calls [`Self::move_caret_to_end`] and types.
+    ///
+    /// # Errors
+    ///
+    /// Returns a descriptive error string on driver failure.
+    fn append_to_field(
+        &mut self,
+        _point: Point,
+        _frame: Frame,
+        _text: &str,
+    ) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// Moves the caret to the end of the focused field at `frame`. A tap leaves it where it lands,
+    /// often in the middle of a word. Does nothing when the driver has no such step, or knows that
+    /// the field is empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns a descriptive error string on driver failure.
+    fn move_caret_to_end(&mut self, _frame: Frame) -> Result<(), String> {
         Ok(())
     }
 
@@ -1482,8 +1662,26 @@ fn normalize_words(raw: &str) -> String {
     out.to_lowercase()
 }
 
-fn validate_engine_text(text: &str, verb: &str) -> Result<(), InteractError> {
+/// Folds the two Turkish forms of i onto ASCII `i`.
+///
+/// Unicode lowercasing turns `İ` (U+0130) into `i` plus a combining dot above (U+0307), so
+/// `İptal` becomes `i\u{307}ptal` and does not equal `iptal`. It also turns ASCII `I` into `i`,
+/// so `KALDIR` becomes `kaldir` and does not equal `kaldır`. Dropping the combining dot and
+/// mapping dotless `ı` to `i` makes these spellings compare equal.
+///
+/// Text and description selectors call this only after ordinary matching finds nothing, so
+/// labels that already match keep their exact result. The `phone walk` denylist applies it to
+/// every label.
+#[must_use]
+pub fn fold_turkish_i(normalized: &str) -> String {
+    normalized.replace("i\u{307}", "i").replace('ı', "i")
+}
+
+fn validate_engine_type_text(text: &str, verb: &str, clear: bool) -> Result<(), InteractError> {
     if text.is_empty() {
+        if clear {
+            return Ok(());
+        }
         return Err(InteractError::InvalidTarget(format!(
             "{verb} text must not be empty"
         )));
@@ -1501,11 +1699,11 @@ fn validate_engine_text(text: &str, verb: &str) -> Result<(), InteractError> {
     Ok(())
 }
 
-fn same_slider_range(a: Option<NodeRange>, b: Option<NodeRange>) -> bool {
+fn same_slider_range(a: Option<NodeRange>, b: Option<NodeRange>, check_current: bool) -> bool {
     match (a, b) {
         (None, None) => true,
         (Some(ra), Some(rb)) => {
-            ra.current.to_bits() == rb.current.to_bits()
+            (!check_current || ra.current.to_bits() == rb.current.to_bits())
                 && ra.min.to_bits() == rb.min.to_bits()
                 && ra.max.to_bits() == rb.max.to_bits()
         }
@@ -1724,6 +1922,18 @@ fn is_vision_element(el: &InteractElement) -> bool {
     el.id.as_deref().is_some_and(|id| id.starts_with("vision:")) || el.class.starts_with("Vision")
 }
 
+/// Returns `true` when `el` is status-bar, navigation-bar, or other chrome that snapshot
+/// continuity ignores, including hybrid vision detections in the status-bar band.
+#[must_use]
+pub fn is_continuity_noise_element(
+    platform: Platform,
+    el: &InteractElement,
+    screen_size: ScreenSize,
+) -> bool {
+    is_transient_android_chrome_for_continuity(platform, el, None, screen_size)
+        || (is_vision_element(el) && is_vision_status_bar_element(platform, el, screen_size))
+}
+
 fn is_vision_status_bar_element(
     platform: Platform,
     el: &InteractElement,
@@ -1748,21 +1958,142 @@ fn frame_l1_distance(a: Frame, b: Frame) -> i64 {
         .sum()
 }
 
+/// Length of the running clock at the start of `chars`, such as `4:59`, `01:02:03` or `0:07.4`.
+///
+/// Returns `None` for other numbers and for a time of day such as `7:30 PM`.
+fn clock_len(chars: &[char]) -> Option<usize> {
+    let digits = |from: usize| chars[from..].iter().take_while(|c| c.is_numeric()).count();
+    let mut end = digits(0);
+    if !(1..=3).contains(&end) {
+        return None;
+    }
+    let mut pairs = 0;
+    while chars.get(end) == Some(&':') && digits(end + 1) == 2 {
+        end += 3;
+        pairs += 1;
+    }
+    if !(1..=2).contains(&pairs) || chars.get(end) == Some(&':') {
+        return None;
+    }
+    if matches!(chars.get(end), Some('.' | ',')) && (1..=3).contains(&digits(end + 1)) {
+        end += 1 + digits(end + 1);
+    }
+    let after: String = chars[end..]
+        .iter()
+        .filter(|c| !c.is_whitespace() && **c != '.')
+        .take(2)
+        .collect();
+    let time_of_day = after.eq_ignore_ascii_case("am") || after.eq_ignore_ascii_case("pm");
+    (!time_of_day).then_some(end)
+}
+
+/// Length of the spoken duration at the start of `chars`, such as `29s` or `4 minutes`, and
+/// whether its unit is seconds.
+fn spoken_duration_len(chars: &[char]) -> Option<(usize, bool)> {
+    let digits = chars.iter().take_while(|c| c.is_numeric()).count();
+    let gap = chars[digits..]
+        .iter()
+        .take_while(|c| c.is_whitespace())
+        .count();
+    let unit: String = chars[digits + gap..]
+        .iter()
+        .take_while(|c| c.is_alphabetic())
+        .flat_map(|c| c.to_lowercase())
+        .collect();
+    let seconds = match unit.as_str() {
+        "s" | "sec" | "secs" | "second" | "seconds" => true,
+        "m" | "min" | "mins" | "minute" | "minutes" | "h" | "hr" | "hrs" | "hour" | "hours" => {
+            false
+        }
+        _ => return None,
+    };
+    Some((digits, seconds))
+}
+
+/// Returns `text` with the digits of its running clocks taken out, or `None` when it shows none.
+///
+/// A spoken duration counts only when it is given to the second, because `arrives in 15 minutes`
+/// is a fact about the screen and not a clock.
+fn text_without_clocks(text: &str) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut clocks = String::with_capacity(text.len());
+    let mut spoken = String::with_capacity(text.len());
+    let (mut has_clock, mut has_seconds) = (false, false);
+    let mut i = 0;
+    while i < chars.len() {
+        let inside_word = i > 0 && (chars[i - 1].is_alphanumeric() || ".,:".contains(chars[i - 1]));
+        if !chars[i].is_numeric() || inside_word {
+            clocks.push(chars[i]);
+            spoken.push(chars[i]);
+            i += 1;
+        } else if let Some(len) = clock_len(&chars[i..]) {
+            has_clock = true;
+            i += len;
+        } else if let Some((len, seconds)) = spoken_duration_len(&chars[i..]) {
+            has_seconds |= seconds;
+            clocks.extend(&chars[i..i + len]);
+            i += len;
+        } else {
+            clocks.push(chars[i]);
+            spoken.push(chars[i]);
+            i += 1;
+        }
+    }
+    if has_seconds {
+        Some(spoken)
+    } else {
+        has_clock.then_some(clocks)
+    }
+}
+
+/// Whether two readings of one label differ at most in a running clock.
+///
+/// Used by snapshot continuity and by `phone snapshot --diff` so a ticking clock is not
+/// reported as a content change.
+#[must_use]
+pub fn same_label_ignoring_clocks(a: Option<&str>, b: Option<&str>) -> bool {
+    same_text_ignoring_clocks(a, b)
+}
+
+/// Whether two readings of one label differ at most in a running clock.
+fn same_text_ignoring_clocks(a: Option<&str>, b: Option<&str>) -> bool {
+    if opt_str_eq(a, b) {
+        return true;
+    }
+    a.and_then(text_without_clocks)
+        .zip(b.and_then(text_without_clocks))
+        .is_some_and(|(a, b)| a == b)
+}
+
+/// Compares one element of the saved snapshot with its live counterpart.
+///
+/// The target itself must be unchanged. Any other element may also show what moves by itself
+/// while media plays or a timer runs: a clock in plain text, and the position of a progress bar.
+/// Without that, no ref could be used on such a screen, since every fresh snapshot is stale a
+/// second later. A control labeled with a time, such as a booking slot, is still compared exactly.
 fn elements_match_for_continuity(
     a: &InteractElement,
     b: &InteractElement,
-    check_value: bool,
+    is_target: bool,
     frame_tolerance_px: i64,
 ) -> bool {
-    if !opt_str_eq(a.text.as_deref(), b.text.as_deref())
-        || !opt_str_eq(a.desc.as_deref(), b.desc.as_deref())
+    let plain_text = |el: &InteractElement| {
+        !is_interactive_occluder(el) && !is_ios_interactive_control_class(&el.class)
+    };
+    let same_text = if !is_target && plain_text(a) && plain_text(b) {
+        same_text_ignoring_clocks
+    } else {
+        opt_str_eq
+    };
+    if !same_text(a.text.as_deref(), b.text.as_deref())
+        || !same_text(a.desc.as_deref(), b.desc.as_deref())
         || !opt_str_eq(a.id.as_deref(), b.id.as_deref())
         || a.class != b.class
-        || (check_value && !opt_str_eq(a.value.as_deref(), b.value.as_deref()))
+        || (is_target && !opt_str_eq(a.value.as_deref(), b.value.as_deref()))
         || a.checked.unwrap_or(false) != b.checked.unwrap_or(false)
         || a.selected.unwrap_or(false) != b.selected.unwrap_or(false)
         || a.disabled.unwrap_or(false) != b.disabled.unwrap_or(false)
-        || !same_slider_range(a.range, b.range)
+        || !same_slider_range(a.range, b.range, is_target)
     {
         return false;
     }
@@ -1986,7 +2317,7 @@ pub fn match_elements<'a>(
     if want.is_empty() {
         return Vec::new();
     }
-    let text_matches = |candidate: Option<&String>| -> bool {
+    let text_matches = |candidate: Option<&String>, turkish_i: bool| -> bool {
         let Some(raw) = candidate else {
             return false;
         };
@@ -1994,30 +2325,43 @@ pub fn match_elements<'a>(
         if norm.is_empty() {
             return false;
         }
+        let (norm, want) = if turkish_i {
+            (fold_turkish_i(&norm), fold_turkish_i(&want))
+        } else {
+            (norm, want.clone())
+        };
         if selector.exact {
             norm == want
         } else {
             norm.contains(&want)
         }
     };
-
-    match selector.kind {
-        SelectorKind::Text => elements
-            .iter()
-            .filter(|el| text_matches(el.text.as_ref()))
-            .collect(),
-        SelectorKind::Desc => {
+    let find_text_or_desc = |turkish_i: bool| -> Vec<&'a InteractElement> {
+        if selector.kind == SelectorKind::Desc {
             let by_desc: Vec<&InteractElement> = elements
                 .iter()
-                .filter(|el| text_matches(el.desc.as_ref()))
+                .filter(|el| text_matches(el.desc.as_ref(), turkish_i))
                 .collect();
             if !by_desc.is_empty() {
                 return by_desc;
             }
-            elements
-                .iter()
-                .filter(|el| text_matches(el.text.as_ref()))
-                .collect()
+        }
+        elements
+            .iter()
+            .filter(|el| text_matches(el.text.as_ref(), turkish_i))
+            .collect()
+    };
+
+    match selector.kind {
+        SelectorKind::Text | SelectorKind::Desc => {
+            let primary = find_text_or_desc(false);
+            // Retry with Turkish i folding only after the ordinary lookup, including the
+            // desc-to-text fallback, finds nothing.
+            if primary.is_empty() {
+                find_text_or_desc(true)
+            } else {
+                primary
+            }
         }
         SelectorKind::Res => {
             let id_suffix = format!(":id/{want}");
@@ -2043,22 +2387,131 @@ pub fn match_elements<'a>(
     }
 }
 
-fn selector_not_found_error(selector: &Selector, count: usize) -> InteractError {
-    if let Some(index) = selector.index {
-        InteractError::NotFound(format!(
+const CONTEXT_LABEL_MAX_CHARS: usize = 48;
+const CONTEXT_MAX_CHARS: usize = 120;
+
+/// Like [`frame_contains`], but an empty `inner` counts too, so a zero-size spacer does not end a row.
+fn frame_encloses(outer: Frame, inner: Frame) -> bool {
+    let edge = |start: i32, len: i32| i64::from(start) + i64::from(len);
+    outer[0] <= inner[0]
+        && outer[1] <= inner[1]
+        && edge(outer[0], outer[2]) >= edge(inner[0], inner[2])
+        && edge(outer[1], outer[3]) >= edge(inner[1], inner[3])
+}
+
+fn shorten(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(max_chars).collect();
+    format!("{}...", cut.trim_end())
+}
+
+/// Returns the text that tells `target` apart from the other `matches`, such as the product name in
+/// its list row, or `None` when no enclosing element separates them.
+///
+/// Elements are in depth-first order, so everything between an enclosing element and `target` is
+/// inside that element. Frames alone are not enough: a long title can spill out of its card, and a
+/// sticky header can float over one.
+fn match_context(
+    elements: &[InteractElement],
+    matches: &[&InteractElement],
+    target: &InteractElement,
+) -> Option<String> {
+    let area = |frame: Frame| i64::from(frame[2]) * i64::from(frame[3]);
+    let is_other = |el: &InteractElement| {
+        !std::ptr::eq(el, target) && matches.iter().any(|other| std::ptr::eq(*other, el))
+    };
+    let at = elements.iter().position(|el| std::ptr::eq(el, target))?;
+
+    for (start, group) in elements[..at].iter().enumerate().rev() {
+        if is_other(group) {
+            return None;
+        }
+        if area(group.frame) <= area(target.frame)
+            || !frame_encloses(group.frame, target.frame)
+            || matches
+                .iter()
+                .any(|el| is_other(el) && frame_encloses(group.frame, el.frame))
+        {
+            continue;
+        }
+        let after = elements[at + 1..]
+            .iter()
+            .take_while(|el| !is_other(el) && frame_encloses(group.frame, el.frame))
+            .filter(|el| !frame_encloses(target.frame, el.frame));
+        let mut labels: Vec<String> = Vec::new();
+        for raw in elements[start..at]
+            .iter()
+            .chain(after)
+            .flat_map(|el| [&el.text, &el.desc])
+            .flatten()
+        {
+            let words = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+            let label = shorten(&words, CONTEXT_LABEL_MAX_CHARS);
+            if !label.is_empty() && !labels.contains(&label) {
+                labels.push(label);
+            }
+        }
+        if !labels.is_empty() {
+            return Some(shorten(&labels.join(", "), CONTEXT_MAX_CHARS));
+        }
+    }
+    None
+}
+
+fn selector_not_found_error(
+    selector: &Selector,
+    count: usize,
+    elements: &[InteractElement],
+) -> InteractError {
+    let mut message = if let Some(index) = selector.index {
+        format!(
             "selector {}=\"{}\"[{}] matched {} element(s)",
             selector.kind.as_str(),
             selector.value,
             index,
             count
-        ))
+        )
     } else {
-        InteractError::NotFound(format!(
+        format!(
             "selector {}=\"{}\" was not found on the screen",
             selector.kind.as_str(),
             selector.value
-        ))
+        )
+    };
+
+    if selector.kind == SelectorKind::Text && count == 0 {
+        let desc_selector = Selector {
+            kind: SelectorKind::Desc,
+            value: selector.value.clone(),
+            index: None,
+            exact: selector.exact,
+        };
+        let desc_matches = match_elements(elements, &desc_selector);
+        if let Some(first) = desc_matches.first() {
+            if desc_matches.len() == 1 {
+                let desc = first.desc.as_deref().unwrap_or(selector.value.as_str());
+                let _ = write!(message, " (1 element has desc=\"{desc}\"; use --desc)");
+            } else if selector.exact {
+                let _ = write!(
+                    message,
+                    " ({} elements have desc=\"{}\"; use --desc)",
+                    desc_matches.len(),
+                    selector.value
+                );
+            } else {
+                let _ = write!(
+                    message,
+                    " ({} elements match desc=\"{}\"; use --desc)",
+                    desc_matches.len(),
+                    selector.value
+                );
+            }
+        }
     }
+
+    InteractError::NotFound(message)
 }
 
 /// Deterministic local interaction engine owning generational snapshot refs (`seq`, `e0..eN`).
@@ -2226,6 +2679,14 @@ impl<B: InteractBackend> InteractEngine<B> {
     /// or [`InteractError::AmbiguousMatch`] for selectors, or [`InteractError::InvalidFrame`] when
     /// the matched element lacks usable bounds.
     pub fn resolve_target(&mut self, target: &Target) -> Result<ResolvedTarget, InteractError> {
+        self.resolve_target_for(target, SelectorIntent::Any)
+    }
+
+    fn resolve_target_for(
+        &mut self,
+        target: &Target,
+        intent: SelectorIntent,
+    ) -> Result<ResolvedTarget, InteractError> {
         match target {
             Target::Coords(point) => {
                 if point.x < 0 || point.y < 0 {
@@ -2241,7 +2702,7 @@ impl<B: InteractBackend> InteractEngine<B> {
                 })
             }
             Target::Ref { r#ref, seq } => self.resolve_ref(r#ref, *seq),
-            Target::Selector(selector) => self.resolve_selector(selector),
+            Target::Selector(selector) => self.resolve_selector(selector, intent),
         }
     }
 
@@ -2350,7 +2811,11 @@ impl<B: InteractBackend> InteractEngine<B> {
         })
     }
 
-    fn resolve_selector(&mut self, selector: &Selector) -> Result<ResolvedTarget, InteractError> {
+    fn resolve_selector(
+        &mut self,
+        selector: &Selector,
+        intent: SelectorIntent,
+    ) -> Result<ResolvedTarget, InteractError> {
         // INVARIANT: declarative selectors never resolve against a cross-turn restored snapshot.
         if self.active_snapshot.is_none() || self.restored_unverified {
             let platform = self.backend.platform();
@@ -2369,7 +2834,7 @@ impl<B: InteractBackend> InteractEngine<B> {
             }
             if let Some(count) = selector_missing(&live.elements) {
                 if is_chrome_or_ime_only_screen(platform, live.app.as_deref(), &live.elements) {
-                    return Err(selector_not_found_error(selector, count));
+                    return Err(selector_not_found_error(selector, count, &live.elements));
                 }
             }
             let _ = self.adopt_raw_screen(live);
@@ -2379,19 +2844,28 @@ impl<B: InteractBackend> InteractEngine<B> {
         })?;
         let matches = match_elements(&screen.elements, selector);
         let picked = if let Some(index) = selector.index {
-            matches
-                .get(index)
-                .copied()
-                .ok_or_else(|| selector_not_found_error(selector, matches.len()))?
+            matches.get(index).copied().ok_or_else(|| {
+                selector_not_found_error(selector, matches.len(), &screen.elements)
+            })?
         } else {
             match matches.len() {
-                0 => return Err(selector_not_found_error(selector, 0)),
+                0 => return Err(selector_not_found_error(selector, 0, &screen.elements)),
                 1 => matches[0],
                 count => {
-                    return Err(InteractError::AmbiguousMatch {
-                        selector: format!("{}=\"{}\"", selector.kind.as_str(), selector.value),
-                        count,
-                    });
+                    if let Some(picked) =
+                        pick_match_for_intent(self.backend.platform(), &matches, intent)
+                    {
+                        picked
+                    } else {
+                        return Err(InteractError::AmbiguousMatch {
+                            selector: format!("{}=\"{}\"", selector.kind.as_str(), selector.value),
+                            count,
+                            contexts: matches
+                                .iter()
+                                .map(|el| match_context(&screen.elements, &matches, el))
+                                .collect(),
+                        });
+                    }
                 }
             }
         };
@@ -2426,7 +2900,7 @@ impl<B: InteractBackend> InteractEngine<B> {
     ///
     /// Returns target resolution errors (including [`InteractError::StaleRef`]) or driver errors.
     pub fn tap(&mut self, target: &Target) -> Result<ResolvedTarget, InteractError> {
-        let resolved = self.resolve_target(target)?;
+        let resolved = self.resolve_target_for(target, SelectorIntent::Tap)?;
         let snapshot_seq = self.active_snapshot.as_ref().map(|s| s.seq);
         self.invalidate();
         if let (Some(ref_id), Some(seq)) = (resolved.r#ref.as_deref(), snapshot_seq) {
@@ -2449,7 +2923,7 @@ impl<B: InteractBackend> InteractEngine<B> {
         &mut self,
         target: &Target,
     ) -> Result<HumanizedTapDispatch, InteractError> {
-        let mut resolved = self.resolve_target(target)?;
+        let mut resolved = self.resolve_target_for(target, SelectorIntent::Tap)?;
         let screen = self.active_snapshot.as_ref().and_then(|s| s.size);
         let frame = resolved.element.as_ref().map(|e| e.frame);
         self.invalidate();
@@ -2465,10 +2939,39 @@ impl<B: InteractBackend> InteractEngine<B> {
         })
     }
 
+    /// Returns `true` when tapping `resolved` may open a separate text field instead of focusing
+    /// the element itself, as the search bar on a map or store home screen does.
+    ///
+    /// The class alone is not enough: Google Maps reports its search bar as an `EditText`. A real
+    /// `EditText` is a leaf view, so one that contains other elements is a container.
+    fn may_open_another_field(&self, resolved: &ResolvedTarget) -> bool {
+        let (Some(el), Some(snapshot)) = (&resolved.element, &self.active_snapshot) else {
+            return false;
+        };
+        if el.focused == Some(true) {
+            return false;
+        }
+        !is_editable_class(self.backend.platform(), &el.class)
+            || snapshot
+                .elements
+                .iter()
+                .any(|other| other.frame != el.frame && frame_contains(el.frame, other.frame))
+    }
+
+    /// Waits until a text field is connected to the keyboard, for at most
+    /// [`TEXT_INPUT_CONNECT_TIMEOUT`]. Returns at once when the driver cannot tell.
+    fn wait_for_text_input(&mut self) {
+        let deadline = Instant::now() + TEXT_INPUT_CONNECT_TIMEOUT;
+        while self.backend.text_input_connected() == Some(false) && Instant::now() < deadline {
+            thread::sleep(TEXT_INPUT_POLL_INTERVAL);
+        }
+    }
+
     /// Fills `target` with `text`.
     ///
-    /// Validates `text` (non-empty, no NUL bytes, within [`MAX_TEXT_CHARS`]) before resolving
-    /// or tapping any element. On iOS (`Platform::Ios`), `PickerWheel` elements dispatch
+    /// Validates `text` (non-empty unless `clear` is set, no NUL bytes, within
+    /// [`MAX_TEXT_CHARS`]) before resolving or tapping any element. On iOS
+    /// (`Platform::Ios`), `PickerWheel` elements dispatch
     /// `set_value` without tapping; on Android (`Platform::Android`), `PickerWheel` never
     /// calls `set_value` and always focuses via tap before typing.
     ///
@@ -2481,9 +2984,10 @@ impl<B: InteractBackend> InteractEngine<B> {
         text: &str,
         clear: bool,
     ) -> Result<FillDispatch, InteractError> {
-        validate_engine_text(text, "fill")?;
-        let resolved = self.resolve_target(target)?;
+        validate_engine_type_text(text, "fill", clear)?;
+        let resolved = self.resolve_target_for(target, SelectorIntent::Fill)?;
         let snapshot_seq = self.active_snapshot.as_ref().map(|s| s.seq);
+        let opens_field = self.may_open_another_field(&resolved);
         self.invalidate();
 
         // INVARIANT: only iOS PickerWheel targets bypass tap and call set_value.
@@ -2499,11 +3003,34 @@ impl<B: InteractBackend> InteractEngine<B> {
             }
         }
 
+        let append_to = resolved
+            .element
+            .as_ref()
+            .filter(|el| !clear && el.is_filled_text_field())
+            .map(|el| el.frame);
+        if let Some(field) = append_to {
+            if self
+                .backend
+                .append_to_field(resolved.point, field, text)
+                .map_err(InteractError::Driver)?
+            {
+                return Ok(FillDispatch::TapAndType { resolved });
+            }
+        }
+
         if let (Some(ref_id), Some(seq)) = (resolved.r#ref.as_deref(), snapshot_seq) {
             self.backend.tap_snapshot_ref(ref_id, seq, resolved.point)?;
         } else {
             self.backend
                 .tap(resolved.point)
+                .map_err(InteractError::Driver)?;
+        }
+        if opens_field {
+            self.wait_for_text_input();
+        }
+        if let Some(field) = append_to {
+            self.backend
+                .move_caret_to_end(field)
                 .map_err(InteractError::Driver)?;
         }
         self.backend
@@ -2523,10 +3050,11 @@ impl<B: InteractBackend> InteractEngine<B> {
         text: &str,
         clear: bool,
     ) -> Result<FillDispatch, InteractError> {
-        validate_engine_text(text, "fill")?;
-        let mut resolved = self.resolve_target(target)?;
+        validate_engine_type_text(text, "fill", clear)?;
+        let mut resolved = self.resolve_target_for(target, SelectorIntent::Fill)?;
         let screen = self.active_snapshot.as_ref().and_then(|s| s.size);
         let frame = resolved.element.as_ref().map(|e| e.frame);
+        let opens_field = self.may_open_another_field(&resolved);
         self.invalidate();
 
         // INVARIANT: only iOS PickerWheel targets bypass tap and call set_value.
@@ -2545,11 +3073,25 @@ impl<B: InteractBackend> InteractEngine<B> {
             }
         }
 
+        let append_to = resolved
+            .element
+            .as_ref()
+            .filter(|el| !clear && el.is_filled_text_field())
+            .map(|el| el.frame);
+
         let tap_outcome = self
             .backend
             .tap_humanized(resolved.point, frame, screen)
             .map_err(InteractError::Driver)?;
         resolved.point = tap_outcome.point;
+        if opens_field {
+            self.wait_for_text_input();
+        }
+        if let Some(field) = append_to {
+            self.backend
+                .move_caret_to_end(field)
+                .map_err(InteractError::Driver)?;
+        }
         self.backend
             .type_text_humanized(text, clear)
             .map_err(InteractError::Driver)?;
@@ -2640,7 +3182,7 @@ impl<B: InteractBackend> InteractEngine<B> {
     /// Returns [`InteractError::InvalidTarget`] on invalid text or [`InteractError::Driver`]
     /// if the backend refuses untargeted typing or fails to send text.
     pub fn type_text(&mut self, text: &str, clear: bool) -> Result<(), InteractError> {
-        validate_engine_text(text, "type")?;
+        validate_engine_type_text(text, "type", clear)?;
         self.backend
             .check_untargeted_type()
             .map_err(InteractError::Driver)?;
@@ -2660,7 +3202,7 @@ impl<B: InteractBackend> InteractEngine<B> {
     /// Returns [`InteractError::InvalidTarget`] on invalid text or [`InteractError::Driver`]
     /// if the backend refuses untargeted typing or fails to send text.
     pub fn type_text_humanized(&mut self, text: &str, clear: bool) -> Result<(), InteractError> {
-        validate_engine_text(text, "type")?;
+        validate_engine_type_text(text, "type", clear)?;
         self.backend
             .check_untargeted_type()
             .map_err(InteractError::Driver)?;
@@ -2735,6 +3277,8 @@ impl<B: InteractBackend> InteractEngine<B> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+
     use super::*;
     use crate::uiautomator::{parse_uiautomator_snapshot, parse_uiautomator_xml};
 
@@ -2742,8 +3286,12 @@ mod tests {
     enum Call {
         ReadScreen,
         Tap(Point),
+        TapHumanized(Point),
         CheckUntargetedType,
         TypeText(String, bool),
+        TypeTextHumanized(String, bool),
+        AppendToField(Frame, String),
+        MoveCaretToEnd(Frame),
         SetValue(Frame, String),
         Swipe(Point, Point, u32),
         Key(Option<String>, Option<u32>),
@@ -2758,6 +3306,10 @@ mod tests {
         screen: RawScreen,
         calls: Vec<Call>,
         untargeted_type_error: Option<String>,
+        /// Answers for `text_input_connected`, in order; `None` once used up.
+        input_connected: VecDeque<bool>,
+        input_checks: usize,
+        appends_in_one_step: bool,
     }
 
     impl MockBackend {
@@ -2772,6 +3324,9 @@ mod tests {
                 },
                 calls: Vec::new(),
                 untargeted_type_error: None,
+                input_connected: VecDeque::new(),
+                input_checks: 0,
+                appends_in_one_step: false,
             }
         }
     }
@@ -2791,6 +3346,25 @@ mod tests {
             Ok(())
         }
 
+        fn tap_humanized(
+            &mut self,
+            point: Point,
+            _frame: Option<Frame>,
+            _screen: Option<ScreenSize>,
+        ) -> Result<HumanizedTapOutcome, String> {
+            self.calls.push(Call::TapHumanized(point));
+            Ok(HumanizedTapOutcome {
+                point,
+                hold_ms: None,
+                hold_applied: false,
+            })
+        }
+
+        fn text_input_connected(&mut self) -> Option<bool> {
+            self.input_checks += 1;
+            self.input_connected.pop_front()
+        }
+
         fn check_untargeted_type(&mut self) -> Result<(), String> {
             self.calls.push(Call::CheckUntargetedType);
             match &self.untargeted_type_error {
@@ -2801,6 +3375,30 @@ mod tests {
 
         fn type_text(&mut self, text: &str, clear: bool) -> Result<(), String> {
             self.calls.push(Call::TypeText(text.to_string(), clear));
+            Ok(())
+        }
+
+        fn type_text_humanized(&mut self, text: &str, clear: bool) -> Result<(), String> {
+            self.calls
+                .push(Call::TypeTextHumanized(text.to_string(), clear));
+            Ok(())
+        }
+
+        fn append_to_field(
+            &mut self,
+            _point: Point,
+            frame: Frame,
+            text: &str,
+        ) -> Result<bool, String> {
+            if self.appends_in_one_step {
+                self.calls
+                    .push(Call::AppendToField(frame, text.to_string()));
+            }
+            Ok(self.appends_in_one_step)
+        }
+
+        fn move_caret_to_end(&mut self, frame: Frame) -> Result<(), String> {
+            self.calls.push(Call::MoveCaretToEnd(frame));
             Ok(())
         }
 
@@ -2864,6 +3462,9 @@ mod tests {
             selected: None,
             disabled: None,
             focused: None,
+            password: None,
+            scrollable: None,
+            hint: None,
             clickable: false,
         }
     }
@@ -2917,6 +3518,112 @@ mod tests {
             el.frame_center(Some(ScreenSize::new(1080, 2400))),
             Some(Point { x: 12, y: 23 })
         );
+    }
+
+    #[test]
+    fn frame_center_rejects_out_of_bounds_screen_edge_pixels() {
+        let screen = Some(ScreenSize::new(100, 200));
+
+        let right_edge = sample_el(
+            "Right edge",
+            None,
+            None,
+            "android.widget.Button",
+            [99, 50, 1, 30],
+        );
+        assert_eq!(right_edge.frame_center(screen), None);
+
+        let bottom_edge = sample_el(
+            "Bottom edge",
+            None,
+            None,
+            "android.widget.Button",
+            [10, 199, 30, 1],
+        );
+        assert_eq!(bottom_edge.frame_center(screen), None);
+
+        let nearby = sample_el(
+            "Visible",
+            None,
+            None,
+            "android.widget.Button",
+            [98, 40, 2, 20],
+        );
+        assert_eq!(nearby.frame_center(screen), Some(Point { x: 99, y: 50 }));
+        assert_eq!(nearby.frame_center(None), Some(Point { x: 99, y: 50 }));
+    }
+
+    #[test]
+    fn frame_center_preserves_unknown_size_fallback() {
+        let button = sample_el(
+            "Submit",
+            None,
+            None,
+            "android.widget.Button",
+            [10, 20, 30, 40],
+        );
+        assert_eq!(
+            button.frame_center(Some(ScreenSize::new(0, 100))),
+            Some(Point { x: 25, y: 40 })
+        );
+        assert_eq!(
+            button.frame_center(Some(ScreenSize::new(100, 0))),
+            Some(Point { x: 25, y: 40 })
+        );
+        assert_eq!(button.frame_center(None), Some(Point { x: 25, y: 40 }));
+    }
+
+    #[test]
+    fn turkish_i_fallback_matches_dotted_and_dotless_i() {
+        let el = |label| sample_el(label, Some(label), Some(label), "Button", [0, 0, 10, 10]);
+        for (label, query) in [
+            ("İptal", "iptal"),
+            ("İzin ver", "izin ver"),
+            ("iptal", "İPTAL"),
+            ("I\u{307}zin ver", "izin ver"),
+            ("KALDIR", "kaldır"),
+            ("SATIN AL", "satın al"),
+            ("Kayıt ol", "KAYIT OL"),
+            ("Işık", "ışık"),
+        ] {
+            let els = [el(label)];
+            assert_eq!(
+                match_elements(&els, &Selector::text(query)).len(),
+                1,
+                "{label:?} should match {query:?}"
+            );
+            assert_eq!(match_elements(&els, &Selector::desc(query)).len(), 1);
+            assert!(match_elements(&els, &Selector::res(query)).is_empty());
+        }
+
+        let mut substring = Selector::text("iptal");
+        substring.exact = false;
+        assert_eq!(match_elements(&[el("Şimdi İptal et")], &substring).len(), 1);
+    }
+
+    #[test]
+    fn turkish_i_fallback_keeps_ordinary_matches() {
+        let el = |label| sample_el(label, Some(label), Some(label), "Button", [0, 0, 10, 10]);
+        // Both spellings on screen: each query still resolves to its own label.
+        let els = [el("sık"), el("sik")];
+        for label in ["sik", "sık"] {
+            let hits = match_elements(&els, &Selector::text(label));
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].text.as_deref(), Some(label));
+        }
+        // A desc selector whose ordinary lookup falls back to text keeps that text match.
+        let mixed = [
+            sample_el("iptal", None, None, "Button", [0, 0, 10, 10]),
+            sample_el("", Some("İptal"), None, "Button", [0, 50, 10, 10]),
+        ];
+        let hits = match_elements(&mixed, &Selector::desc("iptal"));
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].text.as_deref(), Some("iptal"));
+
+        // Unrelated labels stay unmatched, and a combining dot after another letter is kept.
+        assert!(match_elements(&[el("Cancel")], &Selector::text("can")).is_empty());
+        assert!(match_elements(&[el("a\u{307}")], &Selector::text("a")).is_empty());
+        assert!(match_elements(&[el("İptal")], &Selector::text("ipt")).is_empty());
     }
 
     #[test]
@@ -3237,6 +3944,108 @@ mod tests {
         assert_eq!(engine.backend().calls, vec![Call::ReadScreen]);
     }
 
+    /// Fills `e0` and returns how often the engine asked whether a field was connected.
+    fn input_checks_during_fill(
+        elements: Vec<InteractElement>,
+        connected: &[bool],
+        humanize: bool,
+    ) -> usize {
+        let mut backend = MockBackend::new(Platform::Android, elements);
+        backend.input_connected = connected.iter().copied().collect();
+        let mut engine = InteractEngine::new(backend);
+        engine.state().expect("state");
+        let target = Target::Ref {
+            r#ref: "e0".to_string(),
+            seq: Some(1),
+        };
+        if humanize {
+            engine.fill_humanized(&target, "Ferry Building", false)
+        } else {
+            engine.fill(&target, "Ferry Building", false)
+        }
+        .expect("fill");
+        engine.backend().input_checks
+    }
+
+    #[test]
+    fn fill_waits_for_the_field_behind_a_search_bar_that_reports_edit_text() {
+        let bar = sample_el(
+            "",
+            Some("Search here"),
+            None,
+            "android.widget.EditText",
+            [36, 183, 975, 144],
+        );
+        let label = sample_el(
+            "Search here",
+            None,
+            None,
+            "android.widget.TextView",
+            [186, 211, 822, 87],
+        );
+        for humanize in [false, true] {
+            assert_eq!(
+                input_checks_during_fill(
+                    vec![bar.clone(), label.clone()],
+                    &[false, false, true],
+                    humanize
+                ),
+                3
+            );
+        }
+    }
+
+    #[test]
+    fn fill_waits_when_the_target_is_not_a_text_field() {
+        let stub = sample_el(
+            "Search apps",
+            None,
+            None,
+            "android.view.View",
+            [40, 100, 900, 120],
+        );
+        assert_eq!(
+            input_checks_during_fill(vec![stub], &[false, true], false),
+            2
+        );
+    }
+
+    #[test]
+    fn fill_adds_no_checks_for_a_plain_or_focused_text_field() {
+        let plain = sample_el(
+            "Email",
+            None,
+            None,
+            "android.widget.EditText",
+            [10, 20, 300, 60],
+        );
+        let below = sample_el(
+            "Next",
+            None,
+            None,
+            "android.widget.Button",
+            [10, 90, 300, 60],
+        );
+        assert_eq!(
+            input_checks_during_fill(vec![plain.clone(), below], &[false], false),
+            0
+        );
+
+        let mut focused = plain;
+        focused.focused = Some(true);
+        let icon = sample_el(
+            "Clear",
+            None,
+            None,
+            "android.widget.ImageView",
+            [260, 30, 40, 40],
+        );
+        assert_eq!(
+            input_checks_during_fill(vec![focused, icon], &[false], false),
+            0
+        );
+    }
+
     #[test]
     fn rejects_nul_bytes_in_fill_before_tap_or_clear() {
         let field = sample_el(
@@ -3356,6 +4165,551 @@ mod tests {
             })
             .expect_err("wait must invalidate refs");
         assert!(matches!(after_wait, InteractError::StaleRef(_)));
+    }
+
+    fn ambiguous_contexts(elements: Vec<InteractElement>, label: &str) -> Vec<Option<String>> {
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, elements));
+        let err = engine
+            .tap(&Target::Selector(Selector::text(label)))
+            .expect_err("ambiguous");
+        assert!(engine
+            .backend()
+            .calls
+            .iter()
+            .all(|call| *call == Call::ReadScreen));
+        match err {
+            InteractError::AmbiguousMatch { contexts, .. } => contexts,
+            other => panic!("expected ambiguous match, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn ambiguous_match_names_the_row_of_each_same_name_button() {
+        let (view, text, button) = (
+            "android.view.ViewGroup",
+            "android.widget.TextView",
+            "android.widget.Button",
+        );
+        let mut elements = vec![sample_el("", None, None, view, [0, 0, 1080, 2400])];
+        for (row, name, price) in [(0, "Rice 1 kg", "Rs 199"), (1, "Rice 2 kg", "Rs 398")] {
+            let top = 200 + 300 * row;
+            elements.push(sample_el("", None, None, view, [0, top, 1080, 300]));
+            elements.push(sample_el(name, None, None, text, [40, top + 40, 660, 70]));
+            elements.push(sample_el(price, None, None, text, [40, top + 130, 660, 70]));
+            elements.push(sample_el(
+                "Add",
+                None,
+                None,
+                button,
+                [800, top + 90, 240, 120],
+            ));
+        }
+        assert_eq!(
+            ambiguous_contexts(elements, "Add"),
+            vec![
+                Some("Rice 1 kg, Rs 199".to_string()),
+                Some("Rice 2 kg, Rs 398".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn ambiguous_match_keeps_spilled_titles_and_skips_a_header_over_the_row() {
+        // Shape of an Amazon search grid: titles are taller than their cards, and the sticky
+        // header overlaps the first card.
+        let (view, text, button) = (
+            "android.view.View",
+            "android.widget.TextView",
+            "android.widget.Button",
+        );
+        let elements = vec![
+            sample_el("", Some("All Filters"), None, button, [88, 308, 71, 68]),
+            sample_el("", None, None, view, [22, 275, 1036, 1042]),
+            sample_el("", None, None, view, [49, 275, 311, 349]),
+            sample_el("Rice 1 kg", None, None, text, [71, 275, 259, 519]),
+            sample_el("Submit", None, None, button, [71, 511, 267, 85]),
+            sample_el("Rs 129", None, None, text, [71, 600, 94, 20]),
+            sample_el("", None, None, view, [379, 275, 311, 349]),
+            sample_el("Rice 2 kg", None, None, text, [401, 275, 256, 574]),
+            sample_el("Submit", None, None, button, [401, 511, 267, 85]),
+        ];
+        assert_eq!(
+            ambiguous_contexts(elements, "Submit"),
+            vec![
+                Some("Rice 1 kg, Rs 129".to_string()),
+                Some("Rice 2 kg".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn ambiguous_match_gives_no_context_when_only_a_shared_parent_holds_text() {
+        let text = "android.widget.TextView";
+        let elements = vec![
+            sample_el("", None, None, "android.view.ViewGroup", [0, 0, 1080, 2400]),
+            sample_el("Rice 1 kg", None, None, text, [40, 240, 660, 70]),
+            sample_el(
+                "Add",
+                None,
+                None,
+                "android.widget.Button",
+                [800, 290, 240, 120],
+            ),
+            sample_el("Rice 2 kg", None, None, text, [40, 540, 660, 70]),
+            sample_el(
+                "Add",
+                None,
+                None,
+                "android.widget.Button",
+                [800, 590, 240, 120],
+            ),
+        ];
+        assert_eq!(ambiguous_contexts(elements, "Add"), vec![None, None]);
+    }
+
+    /// Telegram Settings search after `phone type "language"` (issue #87): the search box holds
+    /// the query, so `--text "Language"` matches the result row and the field.
+    fn search_box_holding_query() -> Vec<InteractElement> {
+        let mut field = sample_el(
+            "language",
+            None,
+            None,
+            "android.widget.EditText",
+            [215, 110, 600, 80],
+        );
+        field.focused = Some(true);
+        vec![
+            field,
+            sample_el(
+                "Languages",
+                None,
+                None,
+                "android.widget.TextView",
+                [234, 317, 219, 61],
+            ),
+            sample_el(
+                "Language",
+                None,
+                None,
+                "android.widget.TextView",
+                [234, 529, 196, 61],
+            ),
+        ]
+    }
+
+    #[test]
+    fn tap_selector_prefers_the_result_over_a_search_box_holding_the_query() {
+        let mut engine = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            search_box_holding_query(),
+        ));
+        let resolved = engine
+            .tap(&Target::Selector(Selector::text("Language")))
+            .expect("tap picks the result row");
+        let el = resolved.element.as_ref().expect("element");
+        assert_eq!(el.class, "android.widget.TextView");
+        assert_eq!(el.text.as_deref(), Some("Language"));
+        assert!(engine.backend().calls.contains(&Call::Tap(resolved.point)));
+
+        let mut engine = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            search_box_holding_query(),
+        ));
+        let humanized = engine
+            .tap_humanized(&Target::Selector(Selector::text("Language")))
+            .expect("humanized tap picks the result row");
+        assert_eq!(
+            humanized.resolved.element.expect("element").class,
+            "android.widget.TextView"
+        );
+    }
+
+    #[test]
+    fn fill_selector_prefers_the_text_field_over_a_matching_result() {
+        let mut engine = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            search_box_holding_query(),
+        ));
+        let dispatch = engine
+            .fill(&Target::Selector(Selector::text("Language")), "theme", true)
+            .expect("fill picks the field");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(
+            resolved.element.expect("element").class,
+            "android.widget.EditText"
+        );
+        assert!(engine
+            .backend()
+            .calls
+            .contains(&Call::TypeText("theme".to_string(), true)));
+
+        let mut engine = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            search_box_holding_query(),
+        ));
+        let dispatch = engine
+            .fill_humanized(&Target::Selector(Selector::text("Language")), "theme", true)
+            .expect("humanized fill picks the field");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(
+            resolved.element.expect("element").class,
+            "android.widget.EditText"
+        );
+    }
+
+    #[test]
+    fn ios_search_field_holding_the_query_does_not_tie_with_the_result() {
+        let els = vec![
+            sample_el("language", None, None, "SearchField", [16, 100, 360, 36]),
+            sample_el("Language", None, None, "StaticText", [16, 300, 200, 44]),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Ios, els.clone()));
+        let tapped = engine
+            .tap(&Target::Selector(Selector::text("Language")))
+            .expect("tap picks the result");
+        assert_eq!(tapped.element.expect("element").class, "StaticText");
+
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Ios, els));
+        let dispatch = engine
+            .fill(&Target::Selector(Selector::text("Language")), "theme", true)
+            .expect("fill picks the search field");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(resolved.element.expect("element").class, "SearchField");
+    }
+
+    #[test]
+    fn is_editable_class_matches_real_inputs_and_excludes_wrappers() {
+        // Android inputs and subclasses
+        for cls in [
+            "android.widget.EditText",
+            "androidx.appcompat.widget.AppCompatEditText",
+            "com.google.android.material.textfield.TextInputEditText",
+            "android.widget.AutoCompleteTextView",
+            "androidx.appcompat.widget.AppCompatAutoCompleteTextView",
+            "android.widget.MultiAutoCompleteTextView",
+            "androidx.appcompat.widget.SearchView$SearchAutoComplete",
+            "com.facebook.react.views.textinput.ReactTextInput",
+            "TextInput",
+        ] {
+            assert!(
+                is_editable_class(Platform::Android, cls),
+                "expected {cls} to be editable on Android"
+            );
+        }
+
+        // Android wrappers and static labels
+        for cls in [
+            "com.google.android.material.textfield.TextInputLayout",
+            "com.google.android.material.textfield.TextInputLayout$AccessibilityDelegate",
+            "com.example.TextInputContainer",
+            "com.example.EditTextWrapper",
+            "androidx.appcompat.widget.SearchView",
+            "android.widget.TextView",
+            "TextView",
+            "",
+        ] {
+            assert!(
+                !is_editable_class(Platform::Android, cls),
+                "expected {cls} not to be editable on Android"
+            );
+        }
+
+        // iOS text inputs (including multi-line TextView)
+        for cls in [
+            "XCUIElementTypeTextField",
+            "XCUIElementTypeSecureTextField",
+            "XCUIElementTypeSearchField",
+            "XCUIElementTypeTextView",
+            "UITextView",
+            "TextView",
+        ] {
+            assert!(
+                is_editable_class(Platform::Ios, cls),
+                "expected {cls} to be editable on iOS"
+            );
+        }
+        assert!(!is_editable_class(Platform::Ios, "StaticText"));
+    }
+
+    #[test]
+    fn fill_disambiguates_text_input_layout_search_autocomplete_and_ios_text_view() {
+        // Material TextInputLayout wrapper sharing a label with its inner TextInputEditText.
+        let form = vec![
+            sample_el(
+                "Email",
+                None,
+                None,
+                "com.google.android.material.textfield.TextInputLayout",
+                [32, 200, 1016, 160],
+            ),
+            sample_el(
+                "Email",
+                None,
+                None,
+                "com.google.android.material.textfield.TextInputEditText",
+                [32, 220, 1016, 120],
+            ),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, form));
+        let dispatch = engine
+            .fill(
+                &Target::Selector(Selector::text("Email")),
+                "a@example.com",
+                true,
+            )
+            .expect("fill picks TextInputEditText over TextInputLayout");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(
+            resolved.element.expect("element").class,
+            "com.google.android.material.textfield.TextInputEditText"
+        );
+
+        // AppCompat SearchView$SearchAutoComplete holding the query alongside a TextView result.
+        let search = vec![
+            sample_el(
+                "query",
+                None,
+                None,
+                "androidx.appcompat.widget.SearchView$SearchAutoComplete",
+                [120, 100, 800, 96],
+            ),
+            sample_el(
+                "Query",
+                None,
+                None,
+                "android.widget.TextView",
+                [48, 320, 400, 80],
+            ),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, search.clone()));
+        let tapped = engine
+            .tap(&Target::Selector(Selector::text("Query")))
+            .expect("tap picks TextView result");
+        assert_eq!(
+            tapped.element.expect("element").class,
+            "android.widget.TextView"
+        );
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, search));
+        let dispatch = engine
+            .fill(&Target::Selector(Selector::text("Query")), "next", true)
+            .expect("fill picks SearchAutoComplete");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(
+            resolved.element.expect("element").class,
+            "androidx.appcompat.widget.SearchView$SearchAutoComplete"
+        );
+
+        // iOS multi-line XCUIElementTypeTextView alongside a StaticText label.
+        let ios_notes = vec![
+            sample_el("Notes", None, None, "StaticText", [16, 120, 120, 28]),
+            sample_el(
+                "Notes",
+                None,
+                None,
+                "XCUIElementTypeTextView",
+                [16, 156, 360, 120],
+            ),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Ios, ios_notes.clone()));
+        let tapped = engine
+            .tap(&Target::Selector(Selector::text("Notes")))
+            .expect("tap picks StaticText label");
+        assert_eq!(tapped.element.expect("element").class, "StaticText");
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Ios, ios_notes));
+        let dispatch = engine
+            .fill(&Target::Selector(Selector::text("Notes")), "hello", true)
+            .expect("fill picks XCUIElementTypeTextView");
+        let FillDispatch::TapAndType { resolved } = dispatch else {
+            panic!("expected TapAndType, got {dispatch:?}");
+        };
+        assert_eq!(
+            resolved.element.expect("element").class,
+            "XCUIElementTypeTextView"
+        );
+    }
+
+    #[test]
+    fn filling_a_field_that_holds_text_types_after_it() {
+        let frame = [79, 516, 262, 40];
+        let field = |class: &str, text: &str, value: Option<&str>| {
+            let mut el = sample_el(text, None, Some("body"), class, frame);
+            el.value = value.map(ToString::to_string);
+            el
+        };
+        let ios = field("TextField", "Message", Some("Dinner at 7"));
+        let empty_ios = field("TextField", "Message", None);
+        let android = field("android.widget.EditText", "Dinner at 7", None);
+        let fill = |platform, el: &InteractElement, clear, one_step| {
+            let mut backend = MockBackend::new(platform, vec![el.clone()]);
+            backend.appends_in_one_step = one_step;
+            let mut engine = InteractEngine::new(backend);
+            engine
+                .fill(&Target::Selector(Selector::res("body")), " ok?", clear)
+                .expect("fill");
+            let mut calls = std::mem::take(&mut engine.backend.calls);
+            calls.retain(|call| *call != Call::ReadScreen);
+            calls
+        };
+        let tap = || Call::Tap(Point { x: 210, y: 536 });
+        let typed = |clear| Call::TypeText(" ok?".to_string(), clear);
+
+        assert_eq!(
+            fill(Platform::Ios, &ios, false, true),
+            [Call::AppendToField(frame, " ok?".to_string())]
+        );
+        assert_eq!(
+            fill(Platform::Android, &android, false, false),
+            [tap(), Call::MoveCaretToEnd(frame), typed(false)]
+        );
+        assert_eq!(fill(Platform::Ios, &ios, true, true), [tap(), typed(true)]);
+        assert_eq!(
+            fill(Platform::Ios, &empty_ios, false, true),
+            [tap(), typed(false)]
+        );
+        let mut android_hint_only = field("android.widget.EditText", "Search", None);
+        android_hint_only.hint = Some("Search".to_string());
+        assert_eq!(
+            fill(Platform::Android, &android_hint_only, false, false),
+            [tap(), typed(false)]
+        );
+        let mut android_filled_with_hint = field("android.widget.EditText", "Dinner at 7", None);
+        android_filled_with_hint.hint = Some("Message".to_string());
+        assert_eq!(
+            fill(Platform::Android, &android_filled_with_hint, false, false),
+            [tap(), Call::MoveCaretToEnd(frame), typed(false)]
+        );
+
+        let fill_humanized = |platform, el: &InteractElement, clear, one_step| {
+            let mut backend = MockBackend::new(platform, vec![el.clone()]);
+            backend.appends_in_one_step = one_step;
+            let mut engine = InteractEngine::new(backend);
+            engine
+                .fill_humanized(&Target::Selector(Selector::res("body")), " ok?", clear)
+                .expect("fill_humanized");
+            let mut calls = std::mem::take(&mut engine.backend.calls);
+            calls.retain(|call| *call != Call::ReadScreen);
+            calls
+        };
+        let tap_h = || Call::TapHumanized(Point { x: 210, y: 536 });
+        let typed_h = |clear| Call::TypeTextHumanized(" ok?".to_string(), clear);
+
+        assert_eq!(
+            fill_humanized(Platform::Ios, &ios, false, true),
+            [tap_h(), Call::MoveCaretToEnd(frame), typed_h(false)]
+        );
+        assert_eq!(
+            fill_humanized(Platform::Android, &android, false, false),
+            [tap_h(), Call::MoveCaretToEnd(frame), typed_h(false)]
+        );
+        assert_eq!(
+            fill_humanized(Platform::Ios, &ios, true, true),
+            [tap_h(), typed_h(true)]
+        );
+        assert_eq!(
+            fill_humanized(Platform::Ios, &empty_ios, false, true),
+            [tap_h(), typed_h(false)]
+        );
+    }
+
+    #[test]
+    fn selector_ties_the_intent_cannot_break_stay_ambiguous() {
+        // Two rows and a field: a tap still has two candidates.
+        let mut els = search_box_holding_query();
+        els.push(sample_el(
+            "Language",
+            None,
+            None,
+            "android.widget.TextView",
+            [234, 700, 196, 61],
+        ));
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, els));
+        let err = engine
+            .tap(&Target::Selector(Selector::text("Language")))
+            .expect_err("two rows stay ambiguous");
+        assert!(matches!(
+            err,
+            InteractError::AmbiguousMatch { count: 3, .. }
+        ));
+        assert!(!engine
+            .backend()
+            .calls
+            .iter()
+            .any(|c| matches!(c, Call::Tap(_))));
+
+        // Two fields: typing still has two candidates.
+        let two_fields = vec![
+            sample_el(
+                "From",
+                None,
+                None,
+                "android.widget.EditText",
+                [0, 100, 500, 80],
+            ),
+            sample_el(
+                "From",
+                None,
+                None,
+                "android.widget.EditText",
+                [0, 300, 500, 80],
+            ),
+            sample_el(
+                "From",
+                None,
+                None,
+                "android.widget.TextView",
+                [0, 500, 500, 80],
+            ),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, two_fields));
+        let err = engine
+            .fill(&Target::Selector(Selector::text("From")), "x", false)
+            .expect_err("two fields stay ambiguous");
+        assert!(matches!(
+            err,
+            InteractError::AmbiguousMatch { count: 3, .. }
+        ));
+        assert!(!engine
+            .backend()
+            .calls
+            .iter()
+            .any(|c| matches!(c, Call::TypeText(..))));
+
+        let mut engine = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            search_box_holding_query(),
+        ));
+        let err = engine
+            .resolve_target(&Target::Selector(Selector::text("Language")))
+            .expect_err("no intent stays ambiguous");
+        assert!(matches!(
+            err,
+            InteractError::AmbiguousMatch { count: 2, .. }
+        ));
+    }
+
+    #[test]
+    fn selector_index_still_counts_every_match_in_screen_order() {
+        let mut engine = InteractEngine::new(MockBackend::new(
+            Platform::Android,
+            search_box_holding_query(),
+        ));
+        let first = engine
+            .tap(&Target::Selector(Selector::text("Language").with_index(0)))
+            .expect("index 0");
+        assert_eq!(
+            first.element.expect("element").class,
+            "android.widget.EditText"
+        );
     }
 
     #[test]
@@ -3706,6 +5060,160 @@ mod tests {
             &empty_live,
             0
         ));
+    }
+
+    /// Saves a snapshot of `other` above a `Mute` button, then taps `target` after `other`
+    /// has turned into `later`.
+    fn tap_after_change(
+        platform: Platform,
+        other: &InteractElement,
+        later: &InteractElement,
+        target: &str,
+    ) -> Result<ResolvedTarget, InteractError> {
+        let mute = sample_el(
+            "Mute",
+            None,
+            None,
+            "android.widget.Button",
+            [100, 900, 200, 100],
+        );
+        let mut turn1 = InteractEngine::new(MockBackend::new(
+            platform,
+            vec![other.clone(), mute.clone()],
+        ));
+        let saved = turn1.state().expect("turn1 state");
+        let mut turn2 = InteractEngine::new(MockBackend::new(platform, vec![later.clone(), mute]));
+        turn2.restore_persisted(saved.seq, Some(saved));
+        let result = turn2.tap(&Target::Ref {
+            r#ref: target.to_string(),
+            seq: Some(1),
+        });
+        let tapped = turn2
+            .backend()
+            .calls
+            .iter()
+            .any(|call| matches!(call, Call::Tap(_)));
+        assert_eq!(tapped, result.is_ok(), "a stale ref must never be tapped");
+        result
+    }
+
+    fn clock_el(text: &str) -> InteractElement {
+        sample_el(
+            text,
+            None,
+            None,
+            "android.widget.TextView",
+            [100, 100, 200, 60],
+        )
+    }
+
+    #[test]
+    fn keeps_refs_usable_while_a_clock_runs_elsewhere_on_the_screen() {
+        for (before, after) in [
+            ("0:12", "0:13"),
+            ("00:59", "01:00"),
+            ("59:59", "1:00:00"),
+            ("0:07.4", "0:11.9"),
+            ("0:12 / 3:45", "0:15 / 3:45"),
+            ("Resend code in 00:29", "Resend code in 00:24"),
+            ("Resend code in 29s", "Resend code in 9s"),
+            ("4 minutes 59 seconds", "4 minutes 51 seconds"),
+            ("1h 2m 3s", "1h 1m 58s"),
+            ("\u{661}:\u{662}\u{663}", "\u{661}:\u{662}\u{664}"),
+        ] {
+            let (was, now) = (clock_el(before), clock_el(after));
+            for platform in [Platform::Android, Platform::Ios] {
+                let tapped = tap_after_change(platform, &was, &now, "e1")
+                    .unwrap_or_else(|err| panic!("{before} -> {after}: {err}"));
+                assert_eq!(tapped.point, Point { x: 200, y: 950 });
+            }
+
+            let as_desc = |el: &InteractElement| InteractElement {
+                text: None,
+                desc: el.text.clone(),
+                ..el.clone()
+            };
+            tap_after_change(Platform::Android, &as_desc(&was), &as_desc(&now), "e1")
+                .unwrap_or_else(|err| panic!("desc {before} -> {after}: {err}"));
+
+            let err = tap_after_change(Platform::Android, &was, &now, "e0")
+                .expect_err("the target itself must be unchanged");
+            assert!(matches!(err, InteractError::StaleRef(_)));
+        }
+    }
+
+    #[test]
+    fn rejects_refs_when_more_than_a_clock_changed() {
+        for (before, after) in [
+            ("Total \u{20b9}499", "Total \u{20b9}899"),
+            ("Total 4.99", "Total 8.99"),
+            ("1", "2"),
+            ("3 items", "4 items"),
+            ("7:00 PM", "9:00 PM"),
+            ("7:00 p.m.", "9:00 p.m."),
+            ("Arrives in 15 minutes", "Arrives in 45 minutes"),
+            ("2 seats left, 0:29", "1 seats left, 0:24"),
+            ("Ana 0:12", "Ben 0:13"),
+            ("16:9", "4:3"),
+            ("0:12", ""),
+        ] {
+            let err =
+                tap_after_change(Platform::Android, &clock_el(before), &clock_el(after), "e1")
+                    .expect_err(&format!("{before} -> {after} must be stale"));
+            assert!(matches!(err, InteractError::StaleRef(_)));
+        }
+
+        // A control labeled with a time is a choice, not a clock.
+        let slot = |text: &str, class: &str, clickable: bool| InteractElement {
+            class: class.to_string(),
+            clickable,
+            ..clock_el(text)
+        };
+        for (platform, class, clickable) in [
+            (Platform::Android, "android.widget.TextView", true),
+            (Platform::Android, "android.widget.EditText", false),
+            (Platform::Ios, "XCUIElementTypeButton", false),
+            (Platform::Ios, "XCUIElementTypeCell", false),
+        ] {
+            let err = tap_after_change(
+                platform,
+                &slot("19:00", class, clickable),
+                &slot("20:00", class, clickable),
+                "e1",
+            )
+            .expect_err("a changed time slot must be stale");
+            assert!(matches!(err, InteractError::StaleRef(_)));
+        }
+
+        let mut moved = clock_el("0:13");
+        moved.frame[1] += 40;
+        let err = tap_after_change(Platform::Android, &clock_el("0:12"), &moved, "e1")
+            .expect_err("a clock that moved means the layout changed");
+        assert!(matches!(err, InteractError::StaleRef(_)));
+    }
+
+    #[test]
+    fn keeps_refs_usable_while_a_progress_bar_moves_elsewhere_on_the_screen() {
+        let bar = |current: f64, max: f64| InteractElement {
+            class: "android.widget.SeekBar".to_string(),
+            range: Some(NodeRange {
+                current,
+                min: 0.0,
+                max,
+            }),
+            ..clock_el("")
+        };
+        tap_after_change(
+            Platform::Android,
+            &bar(12.0, 225.0),
+            &bar(15.0, 225.0),
+            "e1",
+        )
+        .expect("playback position must not invalidate another control");
+
+        let err = tap_after_change(Platform::Android, &bar(12.0, 225.0), &bar(0.0, 90.0), "e1")
+            .expect_err("a different track is a different screen");
+        assert!(matches!(err, InteractError::StaleRef(_)));
     }
 
     #[test]
@@ -4323,6 +5831,9 @@ mod tests {
                     selected: None,
                     disabled: None,
                     focused: None,
+                    password: None,
+                    scrollable: None,
+                    hint: None,
                     clickable: true,
                 }],
                 formatted: None,
@@ -4348,6 +5859,51 @@ mod tests {
             vec![("e0".to_string(), 1, Point { x: 300, y: 250 })]
         );
         assert_eq!(engine.backend().coord_taps, vec![Point { x: 12, y: 34 }]);
+    }
+
+    #[test]
+    fn gmail_drawer_covers_compose_between_rows() {
+        let screen = Some((1080.0, 2400.0));
+        let compose = sample_el(
+            "Compose",
+            None,
+            Some("com.google.android.gm:id/compose_button"),
+            "android.widget.Button",
+            [629, 1263, 383, 158],
+        );
+        let drawer = sample_el(
+            "",
+            None,
+            Some("com.google.android.gm:id/drawer_content"),
+            "android.widget.FrameLayout",
+            [0, 0, 855, 2400],
+        );
+        let mut elements = vec![compose, drawer];
+        assert_eq!(compute_occluders(&elements, screen)[0], Some(1));
+        assert_eq!(occluded_by_later_element(&elements, screen, 0), Some(1));
+        let mut row = sample_el(
+            "",
+            Some("Important"),
+            None,
+            "android.widget.LinearLayout",
+            [0, 1244, 855, 136],
+        );
+        row.clickable = true;
+        elements.push(row);
+        assert_eq!(compute_occluders(&elements, screen)[0], Some(2));
+        elements.pop();
+        elements[1].frame = [0, 0, 855, 2187];
+        assert_eq!(compute_occluders(&elements, screen)[0], Some(1));
+        elements[1].frame = [0, 0, 700, 2400];
+        assert_eq!(compute_occluders(&elements, screen)[0], None);
+        elements[1].frame = [225, 0, 855, 2400];
+        elements[1].id = Some("com.google.android.gm:id/hub_drawer_content".into());
+        assert_eq!(compute_occluders(&elements, screen)[0], Some(1));
+        elements[1].frame = [225, 100, 855, 2000];
+        assert_eq!(compute_occluders(&elements, screen)[0], None);
+        elements[1].frame = [0, 0, 855, 2400];
+        elements[1].id = Some("com.example:id/content".into());
+        assert_eq!(compute_occluders(&elements, screen)[0], None);
     }
 
     #[test]
@@ -4683,6 +6239,82 @@ mod tests {
     }
 
     #[test]
+    fn occluded_by_later_element_skips_unlabeled_nonclickable_compose_button_siblings() {
+        let screen = Some((1080.0, 2400.0));
+        // Google Play Store 55.1.15-31: Compose emits the visible label before an unlabeled,
+        // non-clickable android.widget.Button touch-target sibling.
+        let open_desc = sample_el(
+            "",
+            Some("Open"),
+            None,
+            "android.view.View",
+            [867, 1018, 100, 57],
+        );
+        let open_text = sample_el(
+            "Open",
+            None,
+            None,
+            "android.widget.TextView",
+            [867, 1018, 100, 57],
+        );
+        let open_button_wrapper = sample_el(
+            "",
+            None,
+            None,
+            "android.widget.Button",
+            [822, 1007, 190, 79],
+        );
+        let home_open = vec![open_desc, open_text.clone(), open_button_wrapper.clone()];
+        assert_eq!(
+            compute_occluders(&home_open, screen),
+            vec![None, None, None]
+        );
+
+        let notif_view = sample_el(
+            "",
+            Some("Show notifications and offers."),
+            None,
+            "android.view.View",
+            [799, 124, 68, 68],
+        );
+        let notif_button_wrapper =
+            sample_el("", None, None, "android.widget.Button", [765, 90, 135, 135]);
+        assert_eq!(
+            compute_occluders(&[notif_view, notif_button_wrapper], screen),
+            vec![None, None]
+        );
+
+        // Negative control: a clickable unlabeled Button still counts as an occluder.
+        let mut clickable_button = open_button_wrapper;
+        clickable_button.clickable = true;
+        assert_eq!(
+            compute_occluders(&[open_text, clickable_button], screen),
+            vec![Some(1), None]
+        );
+
+        // Unlabeled non-clickable unchecked CheckBox wrapper does not occlude sibling views.
+        let cb_sibling = sample_el("", None, None, "android.view.View", [40, 800, 60, 60]);
+        let cb_wrapper = sample_el(
+            "",
+            None,
+            None,
+            "android.widget.CheckBox",
+            [20, 780, 100, 100],
+        );
+        assert_eq!(
+            compute_occluders(&[cb_sibling.clone(), cb_wrapper.clone()], screen),
+            vec![None, None]
+        );
+        // Negative control: checked CheckBox still counts as an occluder.
+        let mut checked_cb = cb_wrapper;
+        checked_cb.checked = Some(true);
+        assert_eq!(
+            compute_occluders(&[cb_sibling, checked_cb], screen),
+            vec![Some(1), None]
+        );
+    }
+
+    #[test]
     fn occluded_by_later_element_keeps_labeled_clickable_and_non_plain_id_only_occluders() {
         let mut button = sample_el(
             "Play",
@@ -4714,6 +6346,272 @@ mod tests {
             assert_eq!(compute_occluders(&elements, screen), vec![Some(1), None]);
             assert_eq!(occluded_by_later_element(&elements, screen, 0), Some(1));
         }
+    }
+
+    #[test]
+    fn occluded_by_later_element_skips_non_interactive_android_textview_row_values() {
+        let screen = Some((1080.0, 2400.0));
+
+        let mut storage_row = sample_el(
+            "",
+            None,
+            None,
+            "android.widget.FrameLayout",
+            [0, 320, 1080, 144],
+        );
+        storage_row.clickable = true;
+        let storage_title = sample_el(
+            "Storage Usage",
+            None,
+            None,
+            "android.widget.TextView",
+            [60, 340, 900, 104],
+        );
+        let storage_value = sample_el(
+            "10.4 MB",
+            None,
+            None,
+            "android.widget.TextView",
+            [40, 336, 980, 112],
+        );
+
+        let mut data_row = sample_el(
+            "",
+            None,
+            None,
+            "android.widget.FrameLayout",
+            [0, 464, 1080, 144],
+        );
+        data_row.clickable = true;
+        let data_title = sample_el(
+            "Data Usage",
+            None,
+            None,
+            "android.widget.TextView",
+            [60, 484, 900, 104],
+        );
+        let data_value = sample_el(
+            "14.6 MB",
+            None,
+            None,
+            "android.widget.TextView",
+            [40, 480, 980, 112],
+        );
+
+        let elements = vec![
+            storage_row,
+            storage_title.clone(),
+            storage_value,
+            data_row,
+            data_title,
+            data_value,
+        ];
+        assert_eq!(compute_occluders(&elements, screen), vec![None; 6]);
+        for idx in 0..elements.len() {
+            assert_eq!(occluded_by_later_element(&elements, screen, idx), None);
+        }
+
+        for cls in [
+            "android.widget.TextView",
+            "androidx.appcompat.widget.AppCompatTextView",
+            "android.support.v7.widget.AppCompatTextView",
+            "com.google.android.material.textview.MaterialTextView",
+        ] {
+            let label = sample_el(
+                "10.4 MB",
+                Some("Size"),
+                Some("com.example:id/val"),
+                cls,
+                [40, 336, 980, 112],
+            );
+            let pair = vec![storage_title.clone(), label];
+            assert_eq!(
+                compute_occluders(&pair, screen),
+                vec![None, None],
+                "non-interactive {cls} must not occlude"
+            );
+            assert_eq!(occluded_by_later_element(&pair, screen, 0), None);
+        }
+    }
+
+    #[test]
+    fn occluded_by_later_element_skips_non_interactive_search_bar_textviews_but_keeps_clickable() {
+        let screen = Some((1080.0, 2400.0));
+
+        let counter = sample_el(
+            "1 of 42",
+            None,
+            None,
+            "android.widget.TextView",
+            [48, 2120, 420, 120],
+        );
+        let results = sample_el(
+            "42 results",
+            None,
+            None,
+            "android.widget.TextView",
+            [48, 2110, 420, 120],
+        );
+        let show_as_list = sample_el(
+            "Show as List",
+            None,
+            None,
+            "android.widget.TextView",
+            [0, 2090, 720, 160],
+        );
+        let show_as_chat = sample_el(
+            "Show as Chat",
+            None,
+            None,
+            "android.widget.TextView",
+            [0, 2088, 740, 164],
+        );
+
+        let search_bar = vec![counter.clone(), results, show_as_list, show_as_chat];
+        assert_eq!(compute_occluders(&search_bar, screen), vec![None; 4]);
+        for idx in 0..search_bar.len() {
+            assert_eq!(occluded_by_later_element(&search_bar, screen, idx), None);
+        }
+
+        for cls in [
+            "android.widget.TextView",
+            "androidx.appcompat.widget.AppCompatTextView",
+            "android.support.v7.widget.AppCompatTextView",
+            "com.google.android.material.textview.MaterialTextView",
+        ] {
+            let mut clickable_tv = sample_el("Show as List", None, None, cls, [0, 2090, 720, 160]);
+            clickable_tv.clickable = true;
+            let elements = vec![counter.clone(), clickable_tv];
+            assert_eq!(
+                compute_occluders(&elements, screen),
+                vec![Some(1), None],
+                "clickable {cls} must still occlude"
+            );
+            assert_eq!(occluded_by_later_element(&elements, screen, 0), Some(1));
+        }
+    }
+
+    #[test]
+    fn occluded_by_later_element_keeps_interactive_image_custom_and_sheet_occluders_over_textview()
+    {
+        let screen = Some((1080.0, 2400.0));
+        let counter = sample_el(
+            "1 of 42",
+            None,
+            None,
+            "android.widget.TextView",
+            [48, 2120, 420, 120],
+        );
+
+        let mut selected_tv = sample_el(
+            "Show as List",
+            None,
+            None,
+            "android.widget.TextView",
+            [0, 2090, 720, 160],
+        );
+        selected_tv.selected = Some(true);
+
+        let mut focused_tv = sample_el(
+            "Show as List",
+            None,
+            None,
+            "android.widget.TextView",
+            [0, 2090, 720, 160],
+        );
+        focused_tv.focused = Some(true);
+
+        let checked_tv = sample_el(
+            "Checked option",
+            None,
+            None,
+            "android.widget.CheckedTextView",
+            [0, 2090, 720, 160],
+        );
+        let mut button = sample_el(
+            "Apply",
+            None,
+            None,
+            "android.widget.Button",
+            [0, 2090, 720, 160],
+        );
+        button.clickable = true;
+        let image = sample_el(
+            "",
+            Some("Preview cover"),
+            Some("com.example:id/cover"),
+            "android.widget.ImageView",
+            [0, 2090, 720, 160],
+        );
+        let custom = sample_el(
+            "Banner",
+            None,
+            Some("com.example:id/banner"),
+            "com.example.OverlayBannerView",
+            [0, 2090, 720, 160],
+        );
+        let mut sheet = sample_el(
+            "",
+            Some("Bottom sheet"),
+            Some("com.example:id/sheet"),
+            "android.widget.FrameLayout",
+            [0, 1600, 1080, 800],
+        );
+        sheet.clickable = true;
+
+        for cover in [
+            selected_tv,
+            focused_tv,
+            checked_tv,
+            button,
+            image,
+            custom,
+            sheet,
+        ] {
+            let elements = vec![counter.clone(), cover];
+            assert_eq!(compute_occluders(&elements, screen), vec![Some(1), None]);
+            assert_eq!(occluded_by_later_element(&elements, screen, 0), Some(1));
+        }
+    }
+
+    #[test]
+    fn empty_compose_host_over_visible_rows_is_not_an_occluder() {
+        let screen = Some((1272.0, 2772.0));
+        let row = sample_el(
+            "Between 25 and 35",
+            None,
+            Some("com.bumble.app:id/rangePicker_filterText"),
+            "android.widget.TextView",
+            [129, 1188, 1014, 81],
+        );
+        let host = sample_el(
+            "",
+            None,
+            Some("com.bumble.app:id/basicFilters_composeModalHost"),
+            "androidx.compose.ui.platform.ComposeView",
+            [0, 565, 1272, 2121],
+        );
+        let elements = vec![row.clone(), host.clone()];
+        assert_eq!(compute_occluders(&elements, screen), vec![None, None]);
+        assert_eq!(occluded_by_later_element(&elements, screen, 0), None);
+
+        let button = sample_el(
+            "Get offer",
+            None,
+            None,
+            "android.widget.Button",
+            [65, 1100, 1142, 300],
+        );
+        let elements = vec![row.clone(), host.clone(), button];
+        assert_eq!(
+            compute_occluders(&elements, screen),
+            vec![Some(2), None, None]
+        );
+
+        let mut clickable = host;
+        clickable.clickable = true;
+        let elements = vec![row, clickable];
+        assert_eq!(compute_occluders(&elements, screen), vec![Some(1), None]);
     }
 
     #[test]
@@ -5937,5 +7835,108 @@ mod tests {
         assert!(lower_idx < sticky_idx);
         assert_eq!(eq_occ[lower_idx], Some(sticky_idx));
         assert_eq!(eq_occ[sticky_idx], None);
+    }
+
+    #[test]
+    fn text_selector_not_found_hints_desc_when_content_description_matches() {
+        let not_found_msg = |err: InteractError| match err {
+            InteractError::NotFound(msg) => msg,
+            other => panic!("expected InteractError::NotFound, got {other:?}"),
+        };
+        let elements = vec![
+            sample_el(
+                "",
+                Some("Close"),
+                None,
+                "android.view.View",
+                [975, 209, 42, 42],
+            ),
+            sample_el(
+                "",
+                Some("Share"),
+                None,
+                "android.view.View",
+                [100, 200, 48, 48],
+            ),
+            sample_el(
+                "",
+                Some("Share"),
+                None,
+                "android.view.View",
+                [200, 200, 48, 48],
+            ),
+            sample_el(
+                "Item",
+                None,
+                None,
+                "android.widget.Button",
+                [100, 300, 200, 80],
+            ),
+        ];
+        let mut engine = InteractEngine::new(MockBackend::new(Platform::Android, elements));
+
+        let err = engine
+            .resolve_target(&Target::Selector(Selector::text("Close")))
+            .expect_err("text selector stays strict to visible text");
+        assert_eq!(
+            not_found_msg(err),
+            "selector text=\"Close\" was not found on the screen (1 element has desc=\"Close\"; use --desc)"
+        );
+
+        let case_err = engine
+            .resolve_target(&Target::Selector(Selector::text("close")))
+            .expect_err("case-insensitive desc match still hints actual desc");
+        assert_eq!(
+            not_found_msg(case_err),
+            "selector text=\"close\" was not found on the screen (1 element has desc=\"Close\"; use --desc)"
+        );
+
+        let multi_err = engine
+            .resolve_target(&Target::Selector(Selector::text("Share")))
+            .expect_err("multiple desc matches report count");
+        assert_eq!(
+            not_found_msg(multi_err),
+            "selector text=\"Share\" was not found on the screen (2 elements have desc=\"Share\"; use --desc)"
+        );
+
+        let substr_err = engine
+            .resolve_target(&Target::Selector(Selector::text("har").with_exact(false)))
+            .expect_err("non-exact multi desc match reports match wording");
+        assert_eq!(
+            not_found_msg(substr_err),
+            "selector text=\"har\" was not found on the screen (2 elements match desc=\"har\"; use --desc)"
+        );
+
+        let indexed_zero_err = engine
+            .resolve_target(&Target::Selector(Selector::text("Close").with_index(0)))
+            .expect_err("indexed text selector with zero text matches still hints desc");
+        assert_eq!(
+            not_found_msg(indexed_zero_err),
+            "selector text=\"Close\"[0] matched 0 element(s) (1 element has desc=\"Close\"; use --desc)"
+        );
+
+        let indexed_oob_err = engine
+            .resolve_target(&Target::Selector(Selector::text("Item").with_index(2)))
+            .expect_err("out-of-bounds text match must not falsely hint desc");
+        assert_eq!(
+            not_found_msg(indexed_oob_err),
+            "selector text=\"Item\"[2] matched 1 element(s)"
+        );
+
+        let missing_err = engine
+            .resolve_target(&Target::Selector(Selector::text("Missing")))
+            .expect_err("no desc match leaves error unchanged");
+        assert_eq!(
+            not_found_msg(missing_err),
+            "selector text=\"Missing\" was not found on the screen"
+        );
+
+        let desc_missing_err = engine
+            .resolve_target(&Target::Selector(Selector::desc("Missing")))
+            .expect_err("desc selector does not hint itself");
+        assert_eq!(
+            not_found_msg(desc_missing_err),
+            "selector desc=\"Missing\" was not found on the screen"
+        );
     }
 }

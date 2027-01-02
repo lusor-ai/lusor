@@ -77,3 +77,117 @@ Observed on `sdk_gphone64_x86_64` with Google Calendar `2024.13.0-620698557-rele
 - For a weekly draft, tap `Does not repeat`, choose `Every week`, and verify that the editor shows `Every week`. Stop before `Save` unless the user has explicitly authorized saving. To clean up only a draft created for this exercise, tap the editor's `Cancel` button by a fresh ref, then `Discard` in the `Discard this event?` dialog. A text-label tap on `Cancel` returned `not_found` in the baseline. Never discard a pre-existing draft.
 - Use `Show Calendar List and Settings drawer` to select Schedule, Day, or Week. In Week view, a week spanning two months may show the preceding month in the collapsed header. For a nearby future date, swipe left one week at a time, verify the visible date headers, then tap the desired day header. This reached a future date when a screenshot of the expanded header picker was black. The header picker's day numbers were also absent from both `snapshot` and a raw Android UI dump in another run. If a usable screenshot is available, visual selection is another option; verify the resulting date in a fresh snapshot. Use `Jump to Today` to return.
 - After a screen transition, take a fresh snapshot before tapping an element ref. Two baseline attempts returned `stale_ref` after the screen changed. For safe navigation, refresh the snapshot and select the intended control again. In the drawer, the Week ref shifted repeatedly even after refresh; tapping its uniquely visible text label succeeded. Use a unique label when refs keep changing. Do not retry a save automatically.
+
+## Android 17 emulator checks for search and unsaved drafts
+
+Observed in English with Calendar `2026.03.0-857911644-release` and `phone-cli` `0.7.6` on an Android 17 emulator. These checks cover draft fields only. Stop before saving or inviting anyone.
+
+- Search results can repeat the same title across years. Match the requested day, month and year to the date heading, then inspect the entries below it up to the next date heading. Distinguish the exact title from holiday substitutes. Open the match and verify the title and date together. Close returns to results. Back exits Search.
+- To enter a room name, tap `Add location`. If Calendar asks for approximate location, manual entry worked after declining. Do not grant location access just to enter text. When suggestions are unrelated, press Enter with the exact room name in the field. Verify the room in the event editor.
+- If the keyboard covers the description, dismiss it with Back only while it is visible. Verify the editor remains open. Swipe up within the form to expose the description input, then enter and verify the text. Recheck the title after scrolling. In one run a scroll with the title focused left extra text in that field.
+- For a weekly reminder, verify the start weekday and `Every week` together. If tapping an existing reminder leaves the editor unchanged, use `Add notification` to add the requested offset. Verify both offsets before removing anything. Each row has an identically labeled `Remove notification` button. Use the current ref and sequence for the button in the old offset's row. Stop if the pairing is unclear. Verify the requested offset appears once and unrelated reminders remain unchanged.
+
+## RMX3868 real-phone evaluation (phone-cli 0.7.7)
+
+Tested on a real RMX3868 running Android 16 over USB ADB.
+
+### Adaptive element targeting
+- Explicitly open com.google.android.calendar at the beginning of the task, even if Calendar is already visible.
+- Read the screen after opening Calendar and verify that the expected app is active before interacting.
+- If an app interaction is refused, do not repeatedly tap or swipe. Inspect the reported restriction and use the supported app launch action when appropriate.
+- Respect all app restrictions and human confirmation requirements. Never bypass a safety gate.
+- Read the current screen before selecting a control. Element references can change even when the visible dialog appears unchanged.
+- On a stale_ref error, refresh the screen and resolve the intended control by its semantic label. Never reuse an old reference blindly.
+- If references remain unstable during safe navigation, use a unique visible text selector. Verify the resulting screen immediately.
+- Weekly recurrence selection succeeded using the visible text Every week after repeated stale reference errors.
+- Text targeting may fail for accessibility-labelled icon buttons such as Cancel. Refresh the screen and use the current accessibility reference instead.
+- Ignore background elements marked as occluded while an editor or modal is open.
+- Never retry Save blindly or use fallback targeting to bypass permission gates.
+
+### Navigate to a date
+
+1. Open the month selector from the calendar header.
+2. Verify the displayed year and select the requested month.
+3. Inspect the requested date and its item count.
+4. Avoid tapping an empty date for a read-only query when the visible information is sufficient. Tapping it can open an event editor.
+5. If a blank editor opens accidentally, cancel only the editor opened by the current task.
+6. Use Jump to Today when the task requires returning to the current date.
+
+Date item counts alone do not establish meeting availability.
+
+### Search for an existing event
+
+1. Open Search from the calendar toolbar.
+2. Inspect the search input. If it is already focused, enter the requested query.
+3. Wait for results to populate. A separate submission action may not be necessary.
+4. Match the requested event title and date. Do not assume the first result is correct.
+5. Open the matching event and verify its title, date and calendar.
+6. Close the event details without modifying the event.
+7. If system Back only dismisses the keyboard, use the search screen's Back control to return to Calendar.
+
+Do not disclose unrelated private events or account details.
+
+### Prepare an event draft
+
+1. Open Creation menu and select Event.
+2. Inspect the title input and enter the requested title when focused.
+3. Open the start date picker, select the requested date and confirm.
+4. Inspect both dates before changing the end date. Calendar may automatically adjust the end date.
+5. Open the start time picker and change only the required hour, minute and AM or PM values.
+6. Verify both start and end times. Calendar may preserve the existing event duration automatically.
+7. Dismiss the keyboard and swipe upward within the editor to reveal additional fields.
+8. Enter the requested description if applicable and verify the resulting text.
+9. Verify title, date, start time, end time, time zone, recurrence and calendar before presenting the draft.
+
+Do not save, invite guests or add conferencing without explicit user approval. Stop if any required field cannot be verified.
+
+### Configure weekly recurrence
+
+1. Prepare the event title, date and time using the event draft workflow.
+2. Dismiss the keyboard and reveal the recurrence setting.
+3. Open Does not repeat using its current interactive control.
+4. Select Every week from the recurrence dialog.
+5. If repeated stale references prevent selection, target the unique visible text Every week.
+6. Read the editor again and verify that Every week is displayed.
+7. Present the configured draft for approval before saving.
+
+Do not infer that other recurrence patterns work identically without inspecting their controls.
+
+### Check an event across midnight and configure reminders
+
+Tested on an Infinix HOT 60 Pro+ with Android 16 and Calendar 2026.48.0. Use this flow for unsaved timed drafts.
+
+1. Set the start date and time first. Read both date rows again. In the test, setting December 31 to 11:30 PM moved the end to January 1 at 1:00 AM.
+2. Open the end time and switch to text input if needed. Enter the minute value and verify the hour and checked AM or PM option. Confirm the picker, then read the end date and time. For 1:15 AM on January 1, the tested duration was 105 minutes.
+3. If the end date is wrong, open its date picker and select the requested date. Verify both rows again. Stop if the date or time zone is ambiguous.
+4. Reveal the notification rows by swiping up within the editor. Tap Add notification and select the requested interval. Repeat for each additional interval. In the test, 1 hour before and 15 minutes before were available.
+5. To remove an unwanted default in your own draft, match its label to the Remove notification button on the same row. Check the remaining labels after removal. Do not remove reminders from an existing event without authorization.
+6. After a picker closes, read the editor again before targeting another field. If a reference is stale, resolve the control from a fresh snapshot. If the title is offscreen, scroll toward the top of the editor. Press Back to dismiss the keyboard only after confirming it is visible.
+7. Verify the title, both dates and times, recurrence and reminder labels. Leave the draft unsaved unless the user explicitly authorizes saving.
+
+### Safe draft cleanup
+
+For a test draft created by the current task, select Cancel and inspect the confirmation dialog. Select Discard only after confirming that it refers to the test draft. Verify that Calendar returns to its normal view.
+
+Never discard an unrelated existing draft or delete an existing event without explicit authorization.
+## SM-S711B real-phone notes (Samsung Galaxy S23 FE, phone-cli)
+- Device: Samsung Galaxy S23 FE (`SM-S711B`) over USB ADB (`com.google.android.calendar`).
+- First-launch package check: On Samsung devices, `com.google.android.calendar` may not be preinstalled (only `com.samsung.android.calendar` and `com.google.android.syncadapters.calendar` are present by default), causing `phone-cli open com.google.android.calendar` to fail with `android-dex remote error (open): failed to launch package`. Additionally, `adb shell pm list packages` can print a `SecurityException` for secondary profiles (for example, Secure Folder / `user 152`). Install Google Calendar in the main profile (`user 0`) before evaluating.
+- Occlusion in Month view: The floating `Creation menu` button overlaps the bottom-right day cell (for example, `Saturday 06 February: 0 items [occluded by e92]`). Avoid tapping occluded day cells directly.
+- Shifting element refs: Expanding `Creation menu` shifts its own ref (for example, `e92` to `e100`) and exposes `Birthday`, `Task`, and `Event` as `text` elements paired with unlabeled `view` containers. Always run a fresh `snapshot` after expanding the menu.
+- Unlabeled wrapper controls on the New Event sheet: The `All-day` toggle is an unlabeled `switch` paired with a sibling `text` label (`All-day`) inside `all_day_tile`, and rows such as `Does not repeat`, `Add video conferencing`, `Add location`, and `Add notification` pair unlabeled `button` parents with sibling `text` labels. Date and time pickers expose `desc=` attributes (`Start date:`, `Start time:`, `End date:`, `End time:`). Match by visible text, `desc=`, or resource ID rather than expecting a label on the button/switch itself.
+- CLI text input syntax: Passing the target ref as a positional argument fails with `error [bad_request]: type requires a single <text> argument`. Pass the ref option explicitly when typing text, or focus the field with `tap` first and then call `type "text"`.
+- Privacy: The New Event sheet displays the signed-in account email address in a `text` node above the calendar selector; redact emails and personal event titles before committing logs or screenshots.
+
+"
+"
+
+
+## SM-A125M / Android 12 real-phone notes (phone-cli 0.7.8)
+- Device: Samsung SM-A125M (a12ub), Android 12, SDK 31, USB via adb or Direct ADB fallback.
+- View persistence: after pressing back from an agenda, the app can return to the launcher; reopening Calendar then opens in Schedule view by default. The selected view is not restored across process exit. Choose the view again from the drawer after reopening.
+- Back handling: use press back (there is no back subcommand). From the day agenda, press back closed the app to the launcher instead of returning to month view.
+- Stale refs: refs shift on every transition (drawer open/close, month to week). Re-run snapshot and use refs from the current seq only. Do not retry a ref from a previous snapshot; on stale_ref, re-snapshot and resolve once.
+- Occlusion: while the drawer or the Create menu is open, day cells and toolbar controls remain in the tree with [occluded by ...]. Ignore them and interact only with visible controls.
+- Event detail: opening an event shows a bottom overlay with Close, Edit, More options, the title, date, recurrence and account. Close returns to the day view. Read only; do not tap Edit or delete unless explicitly asked and confirmed.
+- Privacy: redact account email and personal event details before committing logs or screenshots.

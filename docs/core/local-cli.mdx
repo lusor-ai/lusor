@@ -149,7 +149,7 @@ Set `LUSOR_API_URL` to target a different API origin, and `LUSOR_USER_AGENT` if 
 - **Read modes (`--read`).** Local runs default to `--read tree` (UI tree only). `--read hybrid` sends both the UI tree and screenshots to your configured model, and `--read screen` sends screenshots only; both require a vision-capable model.
 - **Artifacts and `--record`.** Local commands save screen trees and `interact` state under `./lusor-artifacts/sessions/<session id>/` (override with `--artifacts <dir>`). Pass `--record` on local `run`, `scrape`, `crawl`, or the first `interact` turn to save `recording.mp4` and `steps.json` locally. Recording files stay on your computer and are never uploaded to Lusor, while your configured model, vision, and transcription providers receive the screen data, frames, and audio you send them.
 - **Custom model config.** Local runs read model and thinking defaults from `config.toml`. Set `MOBILE_USE_CONFIG_PATH` to point at your own TOML file.
-- **Exit codes.** `0` means the command completed, `1` means the run failed, and `2` means the request was refused before running. Failure JSON puts `<code>: <detail>` in `error`.
+- **Exit codes.** `0` means the command completed, `1` means the run failed, and `2` means the request was refused before running. `130` and `143` mean Ctrl-C (SIGINT) or SIGTERM stopped a local run, which saves its recording and steps first; a second Ctrl-C quits at once. Failure JSON puts `<code>: <detail>` in `error`.
 
 ## Common failures and recovery
 

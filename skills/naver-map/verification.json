@@ -8,6 +8,15 @@
       "device": "Samsung SM-A166B",
       "os_version": "Android 15",
       "app_version": "6.14.1.5"
+    },
+    {
+      "date": "2027-01-02",
+      "result": "pass",
+      "task": "Signed-out read-only verification of Terms WebView, permission prompts, native autocomplete place search for Gyeongbokgung Palace, lifted detail wrapper hours and pricing, and Seoul Station to Gyeongbokgung Palace Public transit and Car route previews",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "6.14.2.3"
     }
   ]
 }

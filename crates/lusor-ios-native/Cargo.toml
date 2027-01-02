@@ -33,6 +33,7 @@ idevice = { version = "=0.1.69", default-features = false, features = [
 ] }
 jktcp = { version = "=0.1.8", default-features = false }
 flate2.workspace = true
+lusor-format.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 plist = "1.8"

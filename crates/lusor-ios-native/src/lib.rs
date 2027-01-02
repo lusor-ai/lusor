@@ -2558,6 +2558,7 @@ impl Session {
             Box::pin(self.reopen_uhid()).await?;
         }
         self.note_input();
+        self.ax.invalidate_cache();
         let out = guarded(&mut self.uhid, &mut self.poisoned, what, VERB_TIMEOUT, f).await;
         self.note_input();
         if out.is_err() {
@@ -2582,6 +2583,7 @@ impl Session {
             Box::pin(self.reopen_indigo()).await?;
         }
         self.note_input();
+        self.ax.invalidate_cache();
         let out = guarded(&mut self.indigo, &mut self.poisoned, what, limit, f).await;
         self.note_input();
         if out.is_err() {
@@ -3002,6 +3004,7 @@ impl Session {
         )
         .await?;
         self.front.launched(bundle_id, pid);
+        self.ax.invalidate_cache();
         Ok(pid as i64)
     }
 
@@ -3024,6 +3027,7 @@ impl Session {
         .await?;
         if let Some(pid) = pid {
             self.front.killed(pid);
+            self.ax.invalidate_cache();
         }
         Ok(pid)
     }
@@ -3256,6 +3260,7 @@ impl Session {
             ));
         }
         let ax = &mut self.ax;
+        ax.note_last_input(last_input);
         let r = guarded(
             &mut self.conn,
             &mut self.poisoned,

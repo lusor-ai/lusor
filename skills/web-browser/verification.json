@@ -26,6 +26,24 @@
       "device": "iPhone 16",
       "os_version": "iOS 27.0.1",
       "app_version": "Safari (iOS 27.0.1)"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Verify signed-out Chrome Android controls: com.android.chrome:id/tab_switcher_button and menu_button, top-row Bookmark and Download actions vs lower-row History, Delete browsing data, Downloads, Bookmarks, and Recent tabs, Mobile bookmarks and Reading list folders, History Search and title/site rows, Downloads toolbar, and Back closing a URL-opened first page back to Home",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "150.0.7871.124"
+    },
+    {
+      "date": "2027-01-02",
+      "result": "pass",
+      "task": "Signed-out read-only Safari check covering bottom bar layout, Address leading LRM, Page Menu Find on Page, Add to Bookmarks split toast, Reading List signed-out behavior, Bookmarks vs History row formats, Tab Overview, and Private Tab Group",
+      "platform": "ios",
+      "device": "iPhone 16",
+      "os_version": "iOS 27.3.0",
+      "app_version": "Safari (iOS 27.3.0)"
     }
   ]
 }

@@ -8,10 +8,12 @@ import type {
 import { resolveDeviceProfile } from "@lusor/local/device-profile";
 import { TREE_READS_NO_PICTURE, type ReadMode } from "@lusor/local/read-gate";
 import { registerEngine } from "../src/extensions/mobile-use/engine.js";
+import { ScreenLockedError } from "../src/extensions/mobile-use/screen.js";
 import type { MobileSession } from "../src/extensions/mobile-use/session.js";
 import { createReadPolicy } from "../src/read-policy.js";
 import {
   createGuardedScreenDriver,
+  PHONE_LOCKED,
   SCREENSHOT_EXPOSURE_ERROR,
 } from "../src/screen-guard.js";
 
@@ -36,6 +38,7 @@ type CaptureOpts = {
   newerThanMs?: number;
   probe?: true;
   nonTerminal?: true;
+  throwOnLocked?: true;
 };
 
 type CapturedFrame = {
@@ -273,7 +276,7 @@ describe("InteractEngine takeScreenshot universal fallback", () => {
       takeScreenshotCalls: 0,
       latestScreenshotCalls: 0,
     });
-    expect(harness.captureOptsLog).toEqual([{ settle: true, probe: true, nonTerminal: true }]);
+    expect(harness.captureOptsLog).toEqual([{ settle: true, probe: true, nonTerminal: true, throwOnLocked: true }]);
     expect(harness.infoLogs).toEqual([]);
   });
 
@@ -504,7 +507,7 @@ describe("InteractEngine takeScreenshot universal fallback", () => {
       takeScreenshotCalls: 0,
       latestScreenshotCalls: 0,
     });
-    expect(harness.captureOptsLog).toEqual([{ settle: true, probe: true, nonTerminal: true }]);
+    expect(harness.captureOptsLog).toEqual([{ settle: true, probe: true, nonTerminal: true, throwOnLocked: true }]);
   });
 
   test("stream miss on iOS falls back to native take_screenshot (inline and latest_screenshot)", async () => {
@@ -533,7 +536,7 @@ describe("InteractEngine takeScreenshot universal fallback", () => {
       latestScreenshotCalls: 0,
     });
     expect(inlineHarness.takeScreenshotRequests).toEqual([{ sessionId: "sess-shot-fallback", native: true }]);
-    expect(inlineHarness.captureOptsLog).toEqual([{ settle: true, probe: true, nonTerminal: true }]);
+    expect(inlineHarness.captureOptsLog).toEqual([{ settle: true, probe: true, nonTerminal: true, throwOnLocked: true }]);
 
     const latestHarness = makeHarness({
       platform: "ios",
@@ -606,5 +609,58 @@ describe("InteractEngine takeScreenshot universal fallback", () => {
       takeScreenshotCalls: 0,
       latestScreenshotCalls: 0,
     });
+  });
+
+  test("screen_locked rejects immediately with PHONE_LOCKED and zero native fallback calls while non-locked stream miss still falls back", async () => {
+    for (const platform of ["android", "ios"] as const) {
+      const lockedHarness = makeHarness({
+        platform,
+        captureForScreen: async () => {
+          throw new ScreenLockedError();
+        },
+        takeScreenshot: {
+          answered: true,
+          reply: {
+            ok: true,
+            capture: { mime_type: "image/png", png_base64: FALLBACK_PNG_B64 },
+          },
+        },
+      });
+
+      await expect(lockedHarness.interactEngine.screenshot()).rejects.toThrow(PHONE_LOCKED);
+      expect(lockedHarness.captureOptsLog).toEqual([
+        { settle: true, probe: true, nonTerminal: true, throwOnLocked: true },
+      ]);
+      expect(lockedHarness.counts()).toEqual({
+        captureCalls: 1,
+        takeScreenshotCalls: 0,
+        latestScreenshotCalls: 0,
+      });
+
+      const nonLockedHarness = makeHarness({
+        platform,
+        captureForScreen: async () => null,
+        takeScreenshot: {
+          answered: true,
+          reply: {
+            ok: true,
+            capture: { mime_type: "image/png", png_base64: FALLBACK_PNG_B64 },
+          },
+        },
+      });
+
+      const recovered = await nonLockedHarness.interactEngine.screenshot();
+      expect(recovered).toEqual({
+        data: FALLBACK_PNG_B64,
+        mimeType: "image/png",
+        width: 720,
+        height: 1600,
+      });
+      expect(nonLockedHarness.counts()).toEqual({
+        captureCalls: 1,
+        takeScreenshotCalls: 1,
+        latestScreenshotCalls: 0,
+      });
+    }
   });
 });

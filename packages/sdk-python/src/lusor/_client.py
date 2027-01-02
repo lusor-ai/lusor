@@ -725,6 +725,10 @@ class Lusor(_Resources):
             except ValueError:
                 response.close()
                 raise
+            media_type = response.headers.get("content-type", "").partition(";")[0]
+            if media_type.strip().lower() != "text/event-stream":
+                response.close()
+                raise LusorError("Expected text/event-stream from the event endpoint.")
             return Response(
                 status_code=status,
                 content=b"",
@@ -757,10 +761,8 @@ class Lusor(_Resources):
     ) -> UUID:
         """The API key's workspace, read once from `GET /v1/me`, for a device handle made without one."""
         if self._workspace_id is None:
-            response = (
-                self._send(lambda: _me(self._rest))
-                if deadline is None
-                else self._read(lambda rest: _me(rest, deadline), deadline, timed_out)
+            response = self._read(
+                lambda rest: _me(rest, deadline), deadline, timed_out
             )
             workspace = (
                 response.get("data", {}).get("workspaceId")

@@ -27,10 +27,11 @@ bundle_id: com.apple.Preferences
 - 일부 페이지는 확인 대화상자(Forget network, Reset, Clear storage)를 띄웁니다. 이는 변경 작업으로 취급하며, 작업에서 정확히 그 변경을 요청한 경우에만 확인합니다.
 
 ## iPhone
+- 페이지에서 값을 읽거나, 기본 목록 아래의 행을 열거나, 스위치를 토글하기 전에 [iPhone 설정을 안정적으로 읽고 변경하기](references/ios-settings.ko.md)를 참고합니다.
 - 기본 목록은 그룹별로 구성됩니다(위에서 아래): Apple Account 카드; Wi-Fi, Bluetooth, Cellular, Battery; General, Accessibility, Camera, Appearance 또는 Display & Brightness(화면에 표시되는 쪽), 그 밖의 기기 페이지; Notifications, Sounds & Haptics, Focus, Screen Time; Face ID & Passcode, Privacy & Security; 이어서 Wallet & Apple Pay 같은 Apple 서비스.
 - Dark와 Light 모양 사이를 전환하려면 라벨에 `"09:41, Dark"`처럼 시각이 포함된 Dark 또는 Light 행을 탭합니다. Automatic은 토글하지 않으며, 변경 후 체크 표시를 다시 읽어 확인합니다.
 - iOS 18 이상에서는 설치된 각 앱의 설정이 기본 목록 맨 아래 행인 Apps 안에 모여 있습니다. 이전 버전에서는 기본 목록 하단에 앱들이 직접 나열됩니다.
-- 검색창은 기본 목록 맨 위에 있습니다. 숨겨져 있으면 목록 상단에서 아래로 끌어 내려 표시합니다.
+- 검색창의 위치는 버전에 따라 다릅니다. iOS 26에서는 화면 하단에 고정된 플로팅 바이며 모든 스크롤 위치에서 트리에 있고 목록의 마지막 행들과 겹치므로, 화면으로 스크롤해 끌어올 필요가 없습니다. 이전 빌드에서는 기본 목록 맨 위에 있으며 상단에서 아래로 스크롤해야 보일 수 있습니다. 어느 쪽이라고 단정하지 말고 화면을 읽습니다.
 - General > About에서 모델, iOS 버전, 일련번호, 저장 공간 총량을, General > Software Update에서 업데이트 상태를, General > iPhone Storage에서 앱별 용량을 확인합니다.
 - General > Transfer or Reset iPhone은 기기를 초기화하거나 데이터를 지웁니다. 작업에서 정확히 해당 작업을 요청하지 않았다면 절대 Reset이나 Erase All Content and Settings를 열지 않으며, 확인 전에는 반드시 멈추고 사용자에게 묻습니다.
 - Battery에서는 배터리 잔량(%), Low Power Mode, Battery Health & Charging을 확인할 수 있습니다.

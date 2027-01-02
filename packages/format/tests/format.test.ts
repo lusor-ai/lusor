@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { APP_NAMES, appIdFor, formatElements, isEditable, isValidAppId, type NodeFlags, type StructuredNode } from "../src/index.js";
+import {
+  APP_NAMES, appIdFor, formatElements, isEditable, isValidAppId, STATE_MARKERS_SOURCE, type NodeFlags, type StructuredNode,
+} from "../src/index.js";
 
 const FLAGS: NodeFlags = {
   clickable: false, focusable: false, checkable: false, scrollable: false, long_clickable: false, focused: false, enabled: true,
@@ -80,6 +82,123 @@ describe("formatElements", () => {
     expect(out[0]).toStartWith("    [1]<TextView />");
     expect(out[0]).not.toContain("[9]<Button");
   });
+
+  test("falls back to content_desc when text is whitespace-only", () => {
+    const back = node("back", "android.widget.Button", 100, {
+      text: "   ", content_desc: "Back", flags: { ...FLAGS, clickable: true },
+    });
+    const blankBoth = node("blank", "android.widget.Button", 200, {
+      text: "\n\t", content_desc: "   ", flags: { ...FLAGS, clickable: true },
+    });
+    const padded = node("padded", "android.widget.TextView", 300, {
+      text: "  Hello  ", content_desc: "Ignored",
+    });
+    const result = formatElements([back, blankBoth, padded]);
+    expect(result.elements).toBe([
+      '    [1]<Button /> "Back"  [0,100][1080,200]',
+      '    [2]<Button />  [0,200][1080,300]',
+      '    <TextView /> "  Hello  "  [0,300][1080,400]',
+    ].join("\n"));
+    expect(result.elements).not.toContain("Text escapes:");
+  });
+
+  test("displayText uses exact ECMAScript whitespace trim (U+FEFF vs U+0085)", () => {
+    const bomText = node("bom_text", "android.widget.Button", 100, {
+      text: "\uFEFF", content_desc: "Back", flags: { ...FLAGS, clickable: true },
+    });
+    const nelText = node("nel_text", "android.widget.Button", 200, {
+      text: "\u0085", content_desc: "Ignored", flags: { ...FLAGS, clickable: true },
+    });
+    const bomBoth = node("bom_both", "android.widget.Button", 300, {
+      text: "\uFEFF\u00A0\u2028", content_desc: "\uFEFF", flags: { ...FLAGS, clickable: true },
+    });
+    const nelDesc = node("nel_desc", "android.widget.Button", 400, {
+      text: "   ", content_desc: "\u0085", flags: { ...FLAGS, clickable: true },
+    });
+    const result = formatElements([bomText, nelText, bomBoth, nelDesc]);
+    expect(result.elements).toBe([
+      '    [1]<Button /> "Back"  [0,100][1080,200]',
+      '    [2]<Button /> "\u0085"  [0,200][1080,300]',
+      '    [3]<Button />  [0,300][1080,400]',
+      '    [4]<Button /> "\u0085"  [0,400][1080,500]',
+    ].join("\n"));
+    expect(result.elements).not.toContain("Text escapes:");
+  });
+
+  test("escapes double quotes in resource_id so id attributes remain parseable", () => {
+    const quoted = node("quoted", "android.widget.Button", 200, {
+      resource_id: 'com.app:id/btn"1',
+      text: 'Say "Hi"',
+      flags: { ...FLAGS, clickable: true },
+    });
+    expect(lines(formatElements([quoted]).elements)).toEqual([
+      '    [1]<Button id="btn&quot;1" /> "Say \\"Hi\\""  [0,200][1080,300]',
+    ]);
+    expect(lines(formatElements([quoted], { verbosity: "full" }).elements)[0]).toContain(
+      'id="btn&quot;1"',
+    );
+  });
+});
+
+describe("state markers", () => {
+  const TAP: NodeFlags = { ...FLAGS, clickable: true };
+  const SWITCH: NodeFlags = { ...TAP, checkable: true };
+  const id = (name: string) => `com.android.settings:id/${name}`;
+
+  // A made-up Settings screen: one node per marker, plus the cases that must stay unmarked.
+  const SETTINGS: StructuredNode[] = [
+    node("root", "android.widget.FrameLayout", 0, { depth: 0, bounds: { left: 0, top: 0, right: 1080, bottom: 2400 } }),
+    node("wifi", "android.widget.Switch", 300, { text: "Wi-Fi", resource_id: id("wifi_switch"), flags: { ...SWITCH, checked: true } }),
+    node("bt", "android.widget.Switch", 400, { text: "Bluetooth", resource_id: id("bt_switch"), flags: { ...SWITCH, checked: false } }),
+    // Checkable, but the device did not report `checked`: absent must not read as off.
+    node("nfc", "android.widget.Switch", 500, { text: "NFC", resource_id: id("nfc_switch"), flags: SWITCH }),
+    node("save", "android.widget.Button", 600, { text: "Save", resource_id: id("save"), flags: { ...TAP, enabled: false } }),
+    // Disabled but not actionable: a plain label gets no Disabled marker.
+    node("note", "android.widget.TextView", 700, { text: "Managed by your organization", flags: { ...FLAGS, enabled: false } }),
+    node("tab", "android.widget.TextView", 800, { text: "Display", resource_id: id("tab_display"), flags: { ...TAP, selected: true } }),
+    node("bright", "android.widget.SeekBar", 900, {
+      content_desc: "Brightness", resource_id: id("brightness"), flags: { ...FLAGS, focusable: true }, range: { current: 40, min: 0, max: 100 },
+    }),
+  ];
+
+  test("renders each on/off marker before the bounds", () => {
+    const { elements, interactive } = formatElements(SETTINGS);
+    expect(lines(elements)).toEqual([
+      "<FrameLayout />  [0,0][1080,2400]",
+      '    [1]<Switch id="wifi_switch" /> "Wi-Fi" Checked  [0,300][1080,400]',
+      '    [2]<Switch id="bt_switch" /> "Bluetooth" Unchecked  [0,400][1080,500]',
+      '    [3]<Switch id="nfc_switch" /> "NFC"  [0,500][1080,600]',
+      '    <Button id="save" /> "Save" Disabled  [0,600][1080,700]',
+      '    <TextView /> "Managed by your organization"  [0,700][1080,800]',
+      '    [4]<TextView id="tab_display" /> "Display" Selected  [0,800][1080,900]',
+      '    [5]<SeekBar id="brightness" /> "Brightness" Value 40 (min 0, max 100)  [0,900][1080,1000]',
+    ]);
+    // The disabled button is shown but not numbered.
+    expect(interactive.map((e) => e.stable_id)).toEqual(["wifi", "bt", "nfc", "tab", "bright"]);
+  });
+
+  test("compact keeps the markers and drops the disabled button", () => {
+    expect(lines(formatElements(SETTINGS, { verbosity: "compact" }).elements)).toEqual([
+      '[1] Switch "Wi-Fi" Checked @540,350',
+      '[2] Switch "Bluetooth" Unchecked @540,450',
+      '[3] Switch "NFC" @540,550',
+      '[4] TextView "Display" Selected @540,850',
+      '[5] SeekBar "Brightness" Value 40 (min 0, max 100) @540,950',
+    ]);
+  });
+
+  test("STATE_MARKERS_SOURCE matches exactly the markers each line shows", () => {
+    // Every marker on one node, in the order stateMarkers writes them.
+    const all = node("all", "android.widget.CheckBox", 1000, {
+      text: "Sync", range: { current: 1, min: 0, max: 2 }, flags: { ...SWITCH, checked: true, selected: true, enabled: false },
+    });
+    const line = new RegExp(String.raw`^ *(?:\[\d+\])?<[^>]+ />(?: "[^"]*")?(${STATE_MARKERS_SOURCE})  \[\d+,\d+\]\[\d+,\d+\]$`);
+    const shown = lines(formatElements([...SETTINGS, all]).elements).map((l) => line.exec(l)?.[1]);
+    expect(shown).toEqual([
+      "", " Checked", " Unchecked", "", " Disabled", "", " Selected", " Value 40 (min 0, max 100)",
+      " Checked Selected Disabled Value 1 (min 0, max 2)",
+    ]);
+  });
 });
 
 describe("isValidAppId", () => {
@@ -139,4 +258,17 @@ describe("APP_NAMES and appIdFor", () => {
     expect(appIdFor("com.cjmall.iphone-oliveyoung", "ios")).toBe("com.cjmall.iphone-oliveyoung");
     expect(appIdFor("unknown-korean-app", "android")).toBeNull();
   });
+});
+
+test("zero-width spaces cannot hide a button description", () => {
+  const button = (text: string, content_desc: string) => formatElements([
+    node("back", "android.widget.Button", 250, {
+      text, content_desc, flags: { ...FLAGS, clickable: true },
+    }),
+  ]).elements;
+
+  expect(button("\u200B", "Back")).toContain('"Back"');
+  expect(button(" \u200B\t", "Back")).toContain('"Back"');
+  expect(button("\u200B", "\u200B")).not.toContain('"');
+  expect(button(" Go\u200B ", "Back")).toContain('" Go\u200B "');
 });

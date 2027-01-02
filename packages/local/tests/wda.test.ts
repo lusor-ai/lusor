@@ -61,10 +61,12 @@ describe("WdaDriver gestures", () => {
     expect(sent).toEqual([{ method: "POST", path: "/gestures/tap", headers: { "Content-Type": "application/json" }, body: { rect: "{{120,300},{0,0}}", count: 1, long_press: false } }]);
   });
 
-  test("turns a tap with hold_ms into a long press", async () => {
+  test("turns a tap with hold_ms > 0 into a long press and keeps hold_ms: 0 as a tap", async () => {
+    await send("tap", { x: 10, y: 20, hold_ms: 0 });
     await send("tap", { x: 10, y: 20, hold_ms: 800 });
     await send("long_press", { x: 10, y: 20 });
     expect(sent.map((s) => [s.path, s.body])).toEqual([
+      ["/gestures/tap", { rect: "{{10,20},{0,0}}", count: 1, long_press: false }],
       ["/gestures/longPress", { rect: "{{10,20},{0,0}}", duration_ms: 800 }],
       ["/gestures/longPress", { rect: "{{10,20},{0,0}}", duration_ms: 1000 }],
     ]);
@@ -265,12 +267,13 @@ describe("WdaDriver failures", () => {
     expect(await send("tap", { x: 1, y: 2 })).toEqual({ answered: true, reply: { ok: false, verb: "tap", exit_code: 400, error: "no_app: no foreground application" } });
   });
 
-  test("reports an unreachable driver and a timed-out type", async () => {
+  test("reports an unreachable driver and a timed-out type or type_secret", async () => {
     const down = new WdaDriver("http://127.0.0.1:1", dir, { fetch: (async () => { throw new TypeError("connection refused"); }) as unknown as typeof fetch });
     expect(await down.dispatch({ verb: "home", params: {} })).toEqual({ answered: false, status: 503, error: "driver_unreachable: connection refused", failure: "driver_unreachable" });
     const hung = (async (_: unknown, init?: RequestInit) => new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as typeof fetch;
     const slow = new WdaDriver("http://127.0.0.1:1", dir, { fetch: hung, timeoutMs: 20 });
     expect(await slow.dispatch({ verb: "type", params: { text: "hi" } })).toMatchObject({ answered: false, status: 503, failure: "timed_out" });
+    expect(await slow.dispatch({ verb: "type_secret", params: { text: "hunter2" }, sessionId: "s1" })).toMatchObject({ answered: false, status: 503, failure: "timed_out" });
   });
 });
 

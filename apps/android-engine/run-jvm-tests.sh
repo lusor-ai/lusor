@@ -32,7 +32,7 @@ JAVA_BIN="$(dirname "$JAVAC")/java"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/classes" "$WORK/test-classes"
+mkdir -p "$WORK/classes" "$WORK/test-classes" "$WORK/shim-classes"
 
 SRC_FILES=()
 while IFS= read -r -d '' f; do
@@ -44,8 +44,14 @@ while IFS= read -r -d '' f; do
   TEST_FILES+=("$f")
 done < <(find test -name '*.java' -print0 | LC_ALL=C sort -z)
 
+SHIM_FILES=()
+while IFS= read -r -d '' f; do
+  SHIM_FILES+=("$f")
+done < <(find test-shims -name '*.java' -print0 | LC_ALL=C sort -z)
+
 "$JAVAC" -encoding UTF-8 -source 11 -target 11 -cp "$ANDROID_JAR" -d "$WORK/classes" "${SRC_FILES[@]}"
 "$JAVAC" -encoding UTF-8 -source 11 -target 11 -cp "$WORK/classes:$ANDROID_JAR" -d "$WORK/test-classes" "${TEST_FILES[@]}"
+"$JAVAC" -encoding UTF-8 -source 11 -target 11 -cp "$ANDROID_JAR" -d "$WORK/shim-classes" "${SHIM_FILES[@]}"
 
 echo "Running HumanizedMotionTest..."
 "$JAVA_BIN" -cp "$WORK/test-classes:$WORK/classes:$ANDROID_JAR" com.lusor.agent.HumanizedMotionTest
@@ -55,6 +61,9 @@ echo "Running LocalDaemonTest..."
 
 echo "Running UiCaptureScreenSizeTest..."
 "$JAVA_BIN" -cp "$WORK/test-classes:$WORK/classes:$ANDROID_JAR" com.lusor.agent.UiCaptureScreenSizeTest
+
+echo "Running UiCaptureWalkerTest..."
+"$JAVA_BIN" -cp "$WORK/test-classes:$WORK/classes:$WORK/shim-classes:$ANDROID_JAR" com.lusor.agent.UiCaptureWalkerTest
 
 echo "Running LocalMain --serve --stdio subprocess smoke..."
 python3 - "$JAVA_BIN" "$WORK/classes:$ANDROID_JAR" <<'PY'

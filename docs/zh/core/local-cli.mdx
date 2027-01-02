@@ -149,7 +149,7 @@ npx lusor-ai run "Open Settings and read the OS version." --cloud
 - **读取模式（`--read`）。** 本地运行默认使用 `--read tree`（仅 UI 树）。`--read hybrid` 将 UI 树和截图都发送给你配置的模型，`--read screen` 仅发送截图；两者都需要支持视觉的模型。
 - **产物和 `--record`。** 本地命令将屏幕树和 `interact` 状态保存在 `./lusor-artifacts/sessions/<session id>/` 下（可用 `--artifacts <dir>` 覆盖）。在本地 `run`、`scrape`、`crawl` 或首个 `interact` 轮次传入 `--record`，可在本地保存 `recording.mp4` 和 `steps.json`。录制文件保留在你的电脑上，绝不会上传到 Lusor，而你配置的模型、视觉和转录提供商会收到你发送给它们的屏幕数据、帧和音频。
 - **自定义模型配置。** 本地运行从 `config.toml` 读取模型和思考默认值。设置 `MOBILE_USE_CONFIG_PATH` 可指向你自己的 TOML 文件。
-- **退出码。** `0` 表示命令完成，`1` 表示运行失败，`2` 表示请求在运行前被拒绝。失败 JSON 在 `error` 中放入 `<code>: <detail>`。
+- **退出码。** `0` 表示命令完成，`1` 表示运行失败，`2` 表示请求在运行前被拒绝。`130` 和 `143` 表示本地运行被 Ctrl-C（SIGINT）或 SIGTERM 停止，退出前会先保存录制和步骤；再按一次 Ctrl-C 会立即退出。失败 JSON 在 `error` 中放入 `<code>: <detail>`。
 
 ## 常见故障与恢复
 

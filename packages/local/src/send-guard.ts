@@ -43,14 +43,39 @@ const SEND_CJK_SHARE = [
 const SEND_CJK = new RegExp([...SEND_CJK_CORE, ...SEND_CJK_SHARE].join("|"), "u");
 const SEND_CONTROL_CJK = new RegExp(SEND_CJK_CORE.join("|"), "u");
 
+const DEVANAGARI = /\p{Script=Devanagari}/u;
+const HINDI_LABEL_MAX_WORDS = 6;
+const HI_START = "(?<![\\p{L}\\p{M}\\p{N}_])";
+const HI_END = "(?![\\p{L}\\p{M}\\p{N}_])";
+// INVARIANT: match the verb, not the noun. "भुगतान करें" pays, but "भुगतान इतिहास" is payment history and "भेजे गए" is the Sent folder.
+const SEND_HINDI_CORE = [
+  "(?:भेजें|भेजिए|भेजो)",
+  "(?<!कॉल\\s+का\\s+)(?:जवाब|उत्तर)\\s+दें",
+  "(?:पोस्ट|ट्वीट|प्रकाशित|सबमिट|भुगतान|पेमेंट|पे|ट्रांस(?:फ\\u093C?|\\u095E)र|ऑर्डर|दान)\\s+करें",
+  "ऑर्डर\\s+दें",
+  "(?:ख\\u093C?|\\u0959)रीदें",
+];
+const SEND_HINDI_SHARE = ["(?:शेयर|साझा)\\s+करें"];
+const hindiWords = (parts: readonly string[]) => new RegExp(`${HI_START}(?:${parts.join("|")})${HI_END}`, "iu");
+const SEND_HINDI = hindiWords([...SEND_HINDI_CORE, ...SEND_HINDI_SHARE]);
+const SEND_CONTROL_HINDI = hindiWords(SEND_HINDI_CORE);
+const MESSAGE_FIELD_HINDI = hindiWords(["संदेश", "मैसेज", "जवाब", "उत्तर", "टिप्पणी", "कमेंट", "चैट", "कैप्शन"]);
+const PAY_SCREEN_HINDI = hindiWords([
+  "(?:भुगतान|पेमेंट|पे)\\s+करें", "(?:भुगतान|पेमेंट|ऑर्डर)\\s+की\\s+पुष्टि\\s+करें", "अभी\\s+(?:ख\\u093C?|\\u0959)रीदें",
+  "कार्ड\\s+(?:नंबर|संख्या)", "(?:यूपीआई|UPI)\\s+पिन", "चेकआउट",
+]);
+const PAY_CONFIRM_HINDI = hindiWords(["पुष्टि\\s+करें", "जारी\\s+रखें", "आगे\\s+ब(?:ढ\\u093C?|\\u095D)ें", "पूरा\\s+करें"]);
+const PAY_NAV_HINDI = new RegExp(`^(?:वापस|रद्द|बंद|बदलें|हटाएं|हटाएँ|सहायता|मदद|विवरण|मेन्यू|मेनू)${HI_END}`, "u");
+
 const SMS_SEND_LABEL = /^\s*(?:(?:sim|slot)\s*\d+\s*[-:·/]?\s*)?(?:sms|mms)(?:\s*(?:\(\s*(?:sim|slot)\s*\d+\s*\)|[-:·/]?\s*(?:sim|slot)?\s*\d+))?\s*$/i;
 const isCjkSendText = (t: string, re: RegExp) => CJK_OR_HANGUL.test(t) && nonSpaceLen(t) <= CJK_SENTENCE_MAX_CHARS && re.test(t);
-const isSendWord = (t: string) => SEND_LATIN.test(t) || isCjkSendText(t, SEND_CJK);
-const isSendControlWord = (t: string) => SEND_CONTROL_LATIN.test(t) || isCjkSendText(t, SEND_CONTROL_CJK);
+const isHindiSendText = (t: string, re: RegExp) => DEVANAGARI.test(t) && wordCount(t) <= HINDI_LABEL_MAX_WORDS && re.test(t);
+const isSendWord = (t: string) => SEND_LATIN.test(t) || isCjkSendText(t, SEND_CJK) || isHindiSendText(t, SEND_HINDI);
+const isSendControlWord = (t: string) => SEND_CONTROL_LATIN.test(t) || isCjkSendText(t, SEND_CONTROL_CJK) || isHindiSendText(t, SEND_CONTROL_HINDI);
 const isSendText = (t: string) => isSendWord(t) || SMS_SEND_LABEL.test(t);
 const SEND_ID = /send/i;
 const DONE_LABEL = /^\s*(?:done|완료|完了|完成|listo|terminé|fertig|concluído|pronto)\s*$/iu;
-const EDITABLE = /edittext|textfield|textview\b.*editable|searchfield|securetextfield|textarea/i;
+const EDITABLE = /edittext|autocompletetextview|textfield|textview\b.*editable|searchfield|securetextfield|textarea/i;
 const ENTER_KEYCODES = new Set([66, 160]);
 const ENTER_KEYS = new Set(["enter", "return"]);
 const ICON = /^\s*(?:\[\d+\]\s*)?(?:<[\w.$]*(?:Image|Button|Icon)[\w.$]*[\s/>]|(?:Button|Image|Icon)\b)/;
@@ -164,9 +189,10 @@ const indexedIndex = (all: Line[], idx: number) => all.findIndex((l) => new RegE
 const browserToolbarButton = (l: Line | undefined, all: Line[]) => Boolean(l?.box && isAndroidLine(l) && BROWSER_TOOLBAR_BUTTON.test(l.id) &&
   all.some((m) => m.box && BROWSER_TOOLBAR.test(m.id) && inside(l.box!, m.box)) &&
   !all.some((m) => m.box && /<[\w.$]*WebView\b/.test(m.raw) && inside(l.box!, m.box)));
-const payScreen = (all: Line[]) => all.some((l) => l.texts.some((t) => PAY_SCREEN.test(t)));
-const composerScreen = (all: Line[]) => all.some((l) => EDITABLE.test(l.raw) ? MESSAGE_FIELD.test(l.raw.replace(/_/g, " ")) : iosMessageTextView(l));
-const iosMessageTextView = (l: Line) => /^\s*(?:\[\d+\]\s*)?TextView\b/.test(l.raw) && MESSAGE_FIELD.test(inputField(l)?.signals ?? "");
+const payScreen = (all: Line[]) => all.some((l) => l.texts.some((t) => PAY_SCREEN.test(t) || PAY_SCREEN_HINDI.test(t)));
+const isMessageField = (t: string) => MESSAGE_FIELD.test(t) || MESSAGE_FIELD_HINDI.test(t);
+const composerScreen = (all: Line[]) => all.some((l) => EDITABLE.test(l.raw) ? isMessageField(l.raw.replace(/_/g, " ")) : iosMessageTextView(l));
+const iosMessageTextView = (l: Line) => /^\s*(?:\[\d+\]\s*)?TextView\b/.test(l.raw) && isMessageField(inputField(l)?.signals ?? "");
 /** Enter: key 66 / 160, enter or return, or typed text with a line break. */
 export const isEnter = (verb: string, params: Record<string, unknown>) => verb === "key"
   ? ENTER_KEYCODES.has(Number(params.keyCode)) || (typeof params.key === "string" && ENTER_KEYS.has(params.key.trim().toLowerCase()))
@@ -228,7 +254,7 @@ function unlabelledIcon(params: Record<string, unknown>, tree: string, treeIndex
   return l;
 }
 
-const editableNode = (l: Line) => EDITABLE.test(l.raw) || /AutoCompleteTextView/i.test(role(l));
+const editableNode = (l: Line) => EDITABLE.test(l.raw);
 const isControl = (l: Line) => clickable(l) && !CONTAINER_ROLE.test(role(l)) && !editableNode(l) && !NOT_ACTION.test(l.raw);
 const isOverlayRole = (l: Line) => !CONTAINER_ROLE.test(role(l)) && !TEXT_ROLE.test(role(l)) && !IMAGE_ROLE.test(role(l));
 const hasMeaningfulText = (l: Line) =>
@@ -612,8 +638,8 @@ export function sendLikeCall(
     const named = [...labels, ...pointLabels, ...wrapperLabels].map((t) => t.trim()).filter((t) => t && !SYMBOL_NAME.test(t) && t !== element?.resource_id);
     const tappedIdx = tappedLineIndex(params, treeIndex);
     const tapped = tappedIdx !== -1 ? all[tappedIdx] : undefined;
-    if (pay && !named.some((t) => PAY_NAV.test(t)) && !browserToolbarButton(tapped, all)) {
-      const confirm = named.find((t) => PAY_CONFIRM.test(t));
+    if (pay && !named.some((t) => PAY_NAV.test(t) || PAY_NAV_HINDI.test(t)) && !browserToolbarButton(tapped, all)) {
+      const confirm = named.find((t) => PAY_CONFIRM.test(t) || PAY_CONFIRM_HINDI.test(t));
       if (confirm) return confirm;
       if (!tapped || ICON.test(tapped.raw) && !EDITABLE.test(tapped.raw) && !NOT_ACTION.test(tapped.raw)) return named[0] ?? `${verb} on a payment screen`;
     }
@@ -633,7 +659,7 @@ const enterFieldIndex = (all: Line[]) => {
   const inputs: number[] = [];
   for (let i = 0; i < all.length; i++) if (EDITABLE.test(all[i]!.raw)) inputs.push(i);
   return inputs.find((i) => /focused/i.test(all[i]!.raw))
-    ?? inputs.find((i) => MESSAGE_FIELD.test(all[i]!.raw.replace(/_/g, " ")))
+    ?? inputs.find((i) => isMessageField(all[i]!.raw.replace(/_/g, " ")))
     ?? inputs[0]
     ?? -1;
 };
@@ -655,7 +681,7 @@ function inputField(l: Line): { identity: string; signals: string; focused: bool
   const identity = words(`${i[2] ?? ""} ${i[1]} ${i[4] ?? ""}`);
   return { identity, signals: `${identity} ${words(i[3] ?? "")}`, focused: /Focused/.test(i[5] ?? "") };
 }
-const navigationField = (f: NonNullable<ReturnType<typeof inputField>>) => NAV_FIELD.test(f.identity) && !MESSAGE_SIGNAL.test(f.signals);
+const navigationField = (f: NonNullable<ReturnType<typeof inputField>>) => NAV_FIELD.test(f.identity) && !MESSAGE_SIGNAL.test(f.signals) && !MESSAGE_FIELD_HINDI.test(f.signals);
 const navigationEnter = (all: Line[]) => {
   const inputs = all.filter((l) => EDITABLE.test(l.raw)).map(inputField);
   if (!inputs.length || inputs.some((f) => f === null)) return false;
@@ -873,6 +899,24 @@ function samePhone(a: string, b: string): boolean {
   const [explicit, national] = x.explicit ? [x, y] : [y, x];
   return explicit.digits === DEFAULT_COUNTRY_CODE + national.digits;
 }
+/** No country code is the start of another, so a number in international form has exactly one. */
+const COUNTRY_CODE_RE = /^(?:1|7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|[2-9]\d{2})/;
+/**
+ * Whether two numbers differ only by a missing country code or the 0 dialed before a local number. Two countries can
+ * share the same local digits, so this never proves a match. It only means the numbers cannot be called different.
+ */
+function maybeSamePhone(a: string, b: string): boolean {
+  const split = (raw: string) => {
+    const { digits } = phoneParts(raw);
+    // Only "+" or "00" proves a country code: a Chinese mobile number is also 11 digits starting with 1.
+    const code = /^(?:\+|00)/.test(raw.trim()) ? COUNTRY_CODE_RE.exec(digits)?.[0] ?? "" : "";
+    return { digits, code, national: digits.slice(code.length).replace(/^0/, "") };
+  };
+  const [x, y] = [split(a), split(b)];
+  if (x.digits.length < 7 || y.digits.length < 7) return false;
+  if (x.digits === y.digits) return true;
+  return x.national.length >= 6 && x.national === y.national && (!x.code || !y.code || x.code === y.code);
+}
 const phonesIn = (s: string) => [...s.matchAll(PHONE_RE)].map((m) => m[0]).filter((p) => p.replace(/\D/g, "").length >= 7);
 const emailsIn = (s: string) => [...s.matchAll(EMAIL_RE)].map((m) => m[0].toLowerCase());
 
@@ -891,7 +935,8 @@ export function compareDestination(task: string | null, screen: string | null): 
   const [tp, sp] = [phonesIn(task), phonesIn(screen)];
   if (tp.length || sp.length) {
     if (!tp.length || !sp.length) return { result: "unknown", kind: "mixed" };
-    return { result: tp.some((a) => sp.some((b) => samePhone(a, b))) ? "match" : "mismatch", kind: "phone" };
+    const anyPair = (same: (a: string, b: string) => boolean) => tp.some((a) => sp.some((b) => same(a, b)));
+    return { result: anyPair(samePhone) ? "match" : anyPair(maybeSamePhone) ? "unknown" : "mismatch", kind: "phone" };
   }
   const [a, b] = [nameWords(task), nameWords(screen)];
   if (!a.length || !b.length) return { result: "unknown", kind: "none" };
@@ -933,18 +978,22 @@ const CONSENT_CORE_PHRASES: readonly string[] = [
   "oui", "envoyer", "envoie", "continuer", "vas-y", "confirmer",
   "ja", "senden", "schick", "schicken", "weiter", "fortfahren", "bestätigen",
   "sim", "pode enviar",
+  "हाँ", "हां", "जी हाँ", "जी हां", "ठीक है",
+  "भेजें", "भेजो", "भेजिए", "भेज दो", "भेज दें", "भेज दीजिए",
+  "जारी रखें", "पुष्टि करें", "भुगतान करें", "ऑर्डर करें",
 ];
 
 const CONSENT_MODIFIER_PHRASES: readonly string[] = [
   "and", "&", "then", "please", "pls", "plz", "now", "anyway",
   "그리고", "하고",
   "よ", "ね",
+  "कृपया", "और",
   "y", "et", "und", "e",
   "por favor", "s'il te plaît", "s'il vous plaît", "s'il te plait", "s'il vous plait", "bitte",
 ];
 
 const LATIN_WORD_CHAR_RE = /[\p{Script=Latin}\p{N}_']/u;
-const CONSENT_CLAUSE_SPLIT_RE = /[,;.!、。！，~]+/u;
+const CONSENT_CLAUSE_SPLIT_RE = /[,;.!、。！，।~]+/u;
 
 const CONSENT_PHRASES: readonly ConsentPhrase[] = [
   ...CONSENT_CORE_PHRASES.map((text) => ({

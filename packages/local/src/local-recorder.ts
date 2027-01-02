@@ -380,6 +380,7 @@ function startScreenRecord(options: LocalRecordingOptions, serial: string, onEar
   const finished = (failure: string | undefined) => {
     if (exited) return;
     exited = true;
+    process.off("exit", onProcessExit);
     pidSeen();
     exitSeen();
     if (stopping || failure === undefined) return;
@@ -387,7 +388,14 @@ function startScreenRecord(options: LocalRecordingOptions, serial: string, onEar
     onEarlyExit();
   };
 
-  const child = spawn(adbPath, ["-s", serial, "shell", "sh", "-c", script, "_", remotePath], { stdio: ["ignore", "pipe", "pipe"] });
+  // A terminal sends Ctrl-C to its whole foreground group. In a group of its own, adb stays connected until the phone
+  // has written the MP4 index. On Windows `detached` would open a console window instead.
+  const child = spawn(adbPath, ["-s", serial, "shell", "sh", "-c", script, "_", remotePath], {
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: process.platform !== "win32",
+  });
+  const onProcessExit = () => void child.kill();
+  process.once("exit", onProcessExit);
   let stdout = "";
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
     if (stdout.includes("\n")) return;
@@ -902,28 +910,48 @@ interface Redaction {
   values: Set<string>;
 }
 
+function isSecretFlag(value: unknown): boolean {
+  return value === true || (typeof value === "string" && value.trim().toLowerCase() === "true");
+}
+
+function isSecretToolName(value: unknown): boolean {
+  return typeof value === "string" && SECRET_TOOLS.has(value.trim().toLowerCase());
+}
+
+function recordSecretValue(value: unknown, redaction: Redaction): void {
+  if (typeof value === "string" && value !== "") {
+    redaction.values.add(value);
+  } else if ((typeof value === "number" && Number.isFinite(value)) || typeof value === "bigint") {
+    const text = String(value);
+    if (text.length >= 3) redaction.values.add(text);
+  }
+}
+
 function redacts(key: string, value: unknown, secretCall: boolean): boolean {
   if (value === undefined || value === null || typeof value === "boolean") return false;
   if (key === "secret" && typeof value === "string" && /^(?:true|false)$/i.test(value)) return false;
   return SECRET_KEY.test(key) || (secretCall && SECRET_TEXT_KEYS.has(key));
 }
 
-function clean(value: Record<string, unknown>, redaction: Redaction, depth: 0): Record<string, unknown>;
-function clean(value: unknown, redaction: Redaction, depth: number): unknown;
-function clean(value: unknown, redaction: Redaction, depth: number): unknown {
+function clean(value: Record<string, unknown>, redaction: Redaction, depth: 0, scopeSecret?: boolean): Record<string, unknown>;
+function clean(value: unknown, redaction: Redaction, depth: number, scopeSecret?: boolean): unknown;
+function clean(value: unknown, redaction: Redaction, depth: number, scopeSecret = redaction.secretCall): unknown {
   if (typeof value === "string") return boundText(value);
   if (typeof value === "bigint") return String(value);
   if (typeof value !== "object" || value === null) return value;
   if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return `[binary ${value.byteLength} bytes]`;
   if (depth >= MAX_DEPTH) return "[nested]";
   if (Array.isArray(value)) {
-    const items = value.slice(0, MAX_ITEMS).map((item) => clean(item, redaction, depth + 1));
+    const items = value.slice(0, MAX_ITEMS).map((item) => clean(item, redaction, depth + 1, scopeSecret));
     return value.length > MAX_ITEMS ? [...items, `[${value.length - MAX_ITEMS} more]`] : items;
   }
+  const record = value as Record<string, unknown>;
+  const objectSecret = scopeSecret || isSecretFlag(record.secret) || isSecretToolName(record.verb) || isSecretToolName(record.tool);
+  if (objectSecret) redaction.secretCall = true;
   return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => {
-      if (!redacts(key, item, redaction.secretCall)) return [key, clean(item, redaction, depth + 1)];
-      if (typeof item === "string" && item !== "") redaction.values.add(item);
+    Object.entries(record).map(([key, item]) => {
+      if (!redacts(key, item, objectSecret)) return [key, clean(item, redaction, depth + 1, objectSecret)];
+      recordSecretValue(item, redaction);
       return [key, REDACTED];
     }),
   );
@@ -931,10 +959,9 @@ function clean(value: unknown, redaction: Redaction, depth: number): unknown {
 
 function cleanArgs(tool: string, args: unknown): { args: Record<string, unknown>; redaction: Redaction } {
   const record = isRecord(args) ? args : args === undefined ? {} : { value: args };
-  const flag = record.secret;
-  const secretCall = SECRET_TOOLS.has(tool) || flag === true || (typeof flag === "string" && flag.toLowerCase() === "true");
+  const secretCall = isSecretToolName(tool) || isSecretFlag(record.secret);
   const redaction: Redaction = { secretCall, values: new Set() };
-  return { args: clean(record, redaction, 0), redaction };
+  return { args: clean(record, redaction, 0, secretCall), redaction };
 }
 
 function redactText(text: string, redaction: Redaction): string {

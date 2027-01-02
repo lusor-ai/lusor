@@ -36,6 +36,22 @@ describe("repeat-cycle phone_* and legacy device_* support", () => {
     const third = detector.observe({ toolName: "phone_tap", args, before: "fp1", after: "fp1" });
     expect(third.kind).toBe("steer");
   });
+
+  test("distinguishes swipe coordinate aliases and key_code values", () => {
+    const camel = canonicalDeviceAction("swipe", { startX: 100, startY: 500, endX: 100, endY: 100 });
+    const short = canonicalDeviceAction("swipe", { x1: 100, y1: 500, x2: 100, y2: 100 });
+    const snake = canonicalDeviceAction("swipe", { start_x: 100, start_y: 500, end_x: 100, end_y: 100 });
+    expect(short?.key).toBe(camel?.key);
+    expect(snake?.key).toBe(camel?.key);
+
+    expect(canonicalDeviceAction("key", { key_code: 4 })?.key).toBe("key|4");
+    expect(canonicalDeviceAction("key", { key_code: 66 })?.key).toBe("key|66");
+
+    const detector = new RepeatCycleDetector();
+    expect(detector.observe({ toolName: "swipe", args: { x1: 100, y1: 700, x2: 100, y2: 200 }, before: "fp1", after: "fp1" }).kind).toBe("none");
+    expect(detector.observe({ toolName: "swipe", args: { x1: 100, y1: 200, x2: 100, y2: 700 }, before: "fp1", after: "fp1" }).kind).toBe("none");
+    expect(detector.observe({ toolName: "swipe", args: { start_x: 50, start_y: 400, end_x: 350, end_y: 400 }, before: "fp1", after: "fp1" }).kind).toBe("none");
+  });
 });
 
 describe("failed-call-judge phone_snapshot and phone_open support", () => {

@@ -55,3 +55,4 @@ bundle_id: com.airbnb.app
 
 ## 참고 가이드
 - [references/sign-in-and-signup.ko.md](references/sign-in-and-signup.ko.md): 요청에 따라 iPhone에서 로그인하거나 계정을 생성할 때 이메일 코드 입력 칸, 생년월일 휠, 두 개의 동의 화면, 본인 확인 절차를 다루는 안내입니다.
+- [references/android-stays-search.ko.md](references/android-stays-search.ko.md): Android에서 날짜, 인원, 필터, 가격으로 숙소를 검색하고 숙소가 제공하는 항목을 읽을 때 사용하는 안내입니다. Android에서 검색하기 전에 먼저 엽니다.

@@ -15,6 +15,8 @@ bundle_id: com.nhncorp.NaverMap
 - The bottom navigation bar holds visible tabs such as 지도 (Map), 주변 (Nearby), 저장 (Saved), 대중교통 (Transit), 내비게이션 (Navigation), and MY. Pick controls by label, not position.
 - Close any open place card left from a prior session before starting a new search.
 
+For detailed Android 17 notes covering the first-launch Terms WebView, half-expanded results sheet offset recovery, Compose desc-only selectors, place tabs, ad filtering, and the Public Transit countdown stale-ref workaround, open [`references/android-search-and-directions.md`](references/android-search-and-directions.md).
+
 ## Core tasks
 1. Tap the search field, type the place name, address, or station, and submit.
 2. Select the matching entry and verify the place sheet header matches the requested location. Skip ads marked 광고 (Ad).

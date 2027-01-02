@@ -9,6 +9,8 @@ bundle_id: com.burbn.instagram
 
 # Instagram 앱 탐색 및 자동화
 
+최신 Android 빌드(검색 탭과 Meta AI 알약, 프로필 탭 4개, 고정 게시물, 협업 게시물 Likes 시트, 댓글 시트 키보드/가림 문제, 릴스 뷰어)에서는 먼저 [references/android-search-reels-comments.ko.md](references/android-search-reels-comments.ko.md)를 읽습니다.
+
 ## 앱 실행
 - 패키지: `com.instagram.android`
 - 실행 호출: `open_app({ app: "com.instagram.android", activity: ".activity.MainTabActivity" })` (LAUNCHER 인텐트를 쓰려면 `activity`를 생략합니다.)
@@ -32,6 +34,13 @@ bundle_id: com.burbn.instagram
 4. `key({ keyCode: 66 })`으로 Enter를 눌러 제출합니다.
 5. 결과는 Top, Accounts, Audio, Tags, Places 탭으로 나뉩니다.
 6. 결과에서 원하는 계정이나 태그를 탭합니다.
+
+### Android: 공개 계정 검색 복구
+
+- 제출하기 전에 상단 Search 칸의 값을 확인합니다. 검색어를 바꿀 때는 먼저 기존 값과 포커스를 확인합니다. 칸이 핸들을 바꾸면(예: "natgeo"가 "nat Geo"로 바뀜) 지우고 같은 핸들을 @ 접두사와 함께 한 번 시도합니다. 그래도 값이 다르면 중단합니다.
+- 탭이 오래된 참조(stale reference)를 보고하면 화면을 다시 읽습니다. 대상 화면이 이미 열려 있으면 다시 탭하지 않고 계속합니다. 그렇지 않으면 Home에서는 "Search and explore" 설명을 사용합니다. 결과에서는 정확한 핸들과 계정 이름을 맞춥니다. 인증된 대상은 고유 설명(예: "natgeo, verified")이 있으면 그것을 사용합니다. 프로필 헤더를 확인합니다. 모호하면 중단합니다.
+- 사진 캐러셀은 그리드 타일의 작성자와 사진 수를 맞춥니다. 연 게시물의 위치 표시기가 같은 총수를 보여 주는지 확인합니다. 뒤로 가서 Grid가 선택되어 있는지 확인합니다.
+- 프로필 Reels는 Reels가 선택되어 있고 릴스 타일이 있는지 확인합니다. 결과로 돌아가 검색어를 확인합니다. 조회는 읽기 전용으로 유지합니다. 참여가 필요하면 먼저 질문합니다.
 
 ## 프로필 페이지
 - **팔로워/팔로잉 수**는 탭 가능하며, 누르면 팔로워 또는 팔로잉 목록이 열립니다.

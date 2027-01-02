@@ -10,8 +10,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 final class UiCapture {
 
@@ -157,39 +160,33 @@ final class UiCapture {
         if (root == null) throw new IllegalStateException("null root (no interactive window)");
 
         List<ImeWindow> imes = new ArrayList<>();
-        List<AccessibilityNodeInfo> overlays = new ArrayList<>();
-        Walker walker;
+        // INVARIANT: Keep every visited node alive until all roots finish so older Android pools cannot mutate keys.
+        Set<AccessibilityNodeInfo> toRecycle = Collections.newSetFromMap(new IdentityHashMap<>());
+        toRecycle.add(root);
+        Walker walker = null;
         long overlayRootsMs;
         long mergeFrom;
         String rootPkg = null;
         try {
-            try {
-                try { rootPkg = normalizePackageName(root.getPackageName()); } catch (Throwable ignored) {}
-                long overlayFrom = SystemClock.uptimeMillis();
-                overlays = overlayRoots(root, ph, opts.imeWindow, imes);
-                overlayRootsMs = SystemClock.uptimeMillis() - overlayFrom;
-                ph.overlays = overlays.size();
-                if ("on".equals(ph.mode)) lastHadOverlays = !overlays.isEmpty() || !imes.isEmpty();
-                walker = new Walker(opts, readDisplaySize());
-                walker.walk(root);
-            } finally {
-                try { root.recycle(); } catch (Throwable ignored) {}
+            try { rootPkg = normalizePackageName(root.getPackageName()); } catch (Throwable ignored) {}
+            long overlayFrom = SystemClock.uptimeMillis();
+            List<AccessibilityNodeInfo> overlays = overlayRoots(root, ph, opts.imeWindow, imes);
+            for (AccessibilityNodeInfo extra : overlays) {
+                if (extra != null) toRecycle.add(extra);
             }
+            overlayRootsMs = SystemClock.uptimeMillis() - overlayFrom;
+            ph.overlays = overlays.size();
+            if ("on".equals(ph.mode)) lastHadOverlays = !overlays.isEmpty() || !imes.isEmpty();
+            walker = new Walker(opts, readDisplaySize(), toRecycle);
+            walker.walk(root);
             mergeFrom = SystemClock.uptimeMillis();
-            for (int i = 0; i < overlays.size(); i++) {
-                AccessibilityNodeInfo extra = overlays.set(i, null);
-                if (extra == null) continue;
-                try {
-                    walker.visitRoot(extra);
-                } finally {
-                    try { extra.recycle(); } catch (Throwable ignored) {}
-                }
+            for (AccessibilityNodeInfo extra : overlays) {
+                if (extra != null) walker.visitRoot(extra);
             }
         } finally {
-            for (AccessibilityNodeInfo extra : overlays) {
-                if (extra != null) {
-                    try { extra.recycle(); } catch (Throwable ignored) {}
-                }
+            if (walker != null) walker.clearVisited();
+            for (AccessibilityNodeInfo node : toRecycle) {
+                try { if (node != null) node.recycle(); } catch (Throwable ignored) {}
             }
         }
         for (ImeWindow ime : imes) walker.emitIme(ime);
@@ -475,11 +472,12 @@ final class UiCapture {
         return Math.max(0, Math.min(100, pct));
     }
 
-    private static final class Walker {
+    static final class Walker {
         private final Opts opts;
         private final int[] displaySize;
         private final JSONArray nodes = new JSONArray();
-        private final HashSet<Integer> visited = new HashSet<>();
+        private final HashSet<AccessibilityNodeInfo> visited = new HashSet<>();
+        private final Set<AccessibilityNodeInfo> toRecycle;
         private int nextId = 0;
         int screenWidth = 0;
         int screenHeight = 0;
@@ -488,12 +486,17 @@ final class UiCapture {
         private final SrText sr;
         private final SrDebug srDebug;
 
-        Walker(Opts opts, int[] displaySize) {
+        Walker(Opts opts, int[] displaySize, Set<AccessibilityNodeInfo> toRecycle) {
+            this.toRecycle = toRecycle;
             this.opts = opts;
             this.displaySize = displaySize;
             this.rows = new OffscreenRows(opts.offscreenRows);
             this.sr = new SrText(opts.srText);
             this.srDebug = (DebugFlags.current() & DebugFlags.SR_DEBUG) != 0 ? new SrDebug(UiCapture::log) : null;
+        }
+
+        void clearVisited() {
+            visited.clear();
         }
 
         void flushSrDebug() {
@@ -560,7 +563,7 @@ final class UiCapture {
 
         private void visit(AccessibilityNodeInfo node, int depth, boolean parentEmitted) {
             if (node == null) return;
-            if (!visited.add(node.hashCode())) return;
+            if (!visited.add(node)) return;
 
             Integer cap = opts.maxDepth;
             if (cap != null && depth > cap) return;
@@ -672,19 +675,17 @@ final class UiCapture {
                     for (int i = 0; i < childCount; i++) {
                         AccessibilityNodeInfo child;
                         try { child = node.getChild(i); } catch (Throwable t) { child = null; }
-                        try {
-                            if (axis != null && child != null) {
-                                try {
-                                    Rect cb = new Rect();
-                                    child.getBoundsInScreen(cb);
-                                    axis.child(bounds.left, bounds.top, bounds.right, bounds.bottom,
-                                            cb.left, cb.top, cb.right, cb.bottom, child.isVisibleToUser());
-                                } catch (Throwable ignored) {}
-                            }
-                            visit(child, depth + 1, emitted);
-                        } finally {
-                            try { if (child != null) child.recycle(); } catch (Throwable ignored) {}
+                        if (child == null) continue;
+                        toRecycle.add(child);
+                        if (axis != null) {
+                            try {
+                                Rect cb = new Rect();
+                                child.getBoundsInScreen(cb);
+                                axis.child(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                                        cb.left, cb.top, cb.right, cb.bottom, child.isVisibleToUser());
+                            } catch (Throwable ignored) {}
                         }
+                        visit(child, depth + 1, emitted);
                     }
                 }
                 if (axis != null) {

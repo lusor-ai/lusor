@@ -23,7 +23,10 @@ Uber가 필요한 작업에서 이 화면이 보이면 멈추고 사용자에게
 
 ## 로그인된 상태
 - 홈 화면에는 "Where to?" 검색창과 Ride 같은 서비스 바로가기가 있습니다. 하단 바에는 Home, Services, Activity, Account가 있으며 위치가 아니라 라벨로 탭을 선택합니다.
-- 요금을 확인하려면 "Where to?"를 탭하고 출발지와 목적지를 입력해 일치하는 추천 항목을 선택합니다. 차량 목록에 각 차량 유형의 요금과 도착 시간이 표시됩니다.
+- 요금을 확인하려면 검색창을 탭하고 출발지와 목적지를 입력한 뒤 일치하는 추천 항목을 선택합니다. 검색창에는 "Where to?"가 표시되며, 기기 위치가 꺼져 있으면 "Enter pick-up location"이 표시됩니다. 입력하기 전에 어느 입력 칸에 커서가 있는지 확인합니다.
+- 차량 목록에는 각 차량 유형의 요금과 도착 시간이 표시됩니다. 행 라벨에 화면에 표시된 요금이 빠질 수 있으므로, 차량에 요금이 없다고 보고하기 전에 스크린샷을 찍습니다.
+- Android에서는 요금을 비교하거나, 전체 차량 목록을 읽거나, Auto 또는 Bike를 찾거나, 목적지를 변경하기 전에 [references/ride-list-and-prices.ko.md](references/ride-list-and-prices.ko.md)를 읽습니다.
+- Android에서는 경유지를 추가하거나 제거하거나, 출발지를 변경하거나, 나중 시간의 요금을 확인하기 전에 [references/stops-pickup-and-schedule.ko.md](references/stops-pickup-and-schedule.ko.md)를 읽습니다.
 - Activity에는 지난 여정과 예정된 여정이 나열됩니다. 여정을 열면 날짜, 경로, 요금을 볼 수 있습니다.
 
 ## 명시적 요청 없이 차량 호출 금지

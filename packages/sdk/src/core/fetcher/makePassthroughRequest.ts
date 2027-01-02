@@ -68,21 +68,22 @@ export async function makePassthroughRequest(
     let effectiveInit: RequestInit | undefined = init;
     if (input instanceof Request) {
         url = input.url;
-        // If no explicit init provided, extract properties from the Request object
-        if (init == null) {
-            effectiveInit = {
-                method: input.method,
-                headers: Object.fromEntries(input.headers.entries()),
-                body: input.body,
-                signal: input.signal,
-                credentials: input.credentials,
-                cache: input.cache as RequestCache,
-                redirect: input.redirect,
-                referrer: input.referrer,
-                integrity: input.integrity,
-                mode: input.mode,
-            };
-        }
+        // Modified by Lusor: as in fetch(), init overrides the Request one property at a time.
+        // An undefined property counts as absent, and init.headers replaces the Request's headers.
+        const overrides = Object.fromEntries(Object.entries(init ?? {}).filter(([, value]) => value !== undefined));
+        effectiveInit = {
+            method: input.method,
+            headers: Object.fromEntries(input.headers.entries()),
+            signal: input.signal,
+            credentials: input.credentials,
+            cache: input.cache as RequestCache,
+            redirect: input.redirect,
+            referrer: input.referrer,
+            integrity: input.integrity,
+            mode: input.mode,
+            ...overrides,
+            body: init?.body ?? (await readRequestBody(input)),
+        };
     } else {
         url = input instanceof URL ? input.toString() : input;
     }
@@ -97,7 +98,32 @@ export async function makePassthroughRequest(
     if (url.startsWith("http://") || url.startsWith("https://")) {
         fullUrl = url;
     } else if (baseUrl != null) {
-        fullUrl = join(baseUrl, url);
+        // Compose path, query, and fragment separately so join() does not encode delimiters or collide with baseUrl's suffix.
+        const splitUrl = (value: string) => {
+            const hashIndex = value.indexOf("#");
+            const withoutHash = hashIndex === -1 ? value : value.slice(0, hashIndex);
+            const fragment = hashIndex === -1 ? undefined : value.slice(hashIndex);
+            const queryIndex = withoutHash.indexOf("?");
+            const path = queryIndex === -1 ? withoutHash : withoutHash.slice(0, queryIndex);
+            const query = queryIndex === -1 ? undefined : withoutHash.slice(queryIndex + 1);
+            return { path, query, fragment };
+        };
+        const baseParts = splitUrl(baseUrl);
+        const relParts = splitUrl(url);
+        const joinedPath = relParts.path ? join(baseParts.path, relParts.path) : baseParts.path;
+        let queryString = "";
+        if (baseParts.query && relParts.query) {
+            const sep = baseParts.query.endsWith("&") || relParts.query.startsWith("&") ? "" : "&";
+            queryString = `?${baseParts.query}${sep}${relParts.query}`;
+        } else if (baseParts.query) {
+            queryString = `?${baseParts.query}`;
+        } else if (relParts.query) {
+            queryString = `?${relParts.query}`;
+        } else if (baseParts.query != null || relParts.query != null) {
+            queryString = "?";
+        }
+        const fragment = relParts.fragment ?? baseParts.fragment ?? "";
+        fullUrl = `${joinedPath}${queryString}${fragment}`;
     } else {
         fullUrl = url;
     }
@@ -188,6 +214,7 @@ export async function makePassthroughRequest(
                       : undefined,
             ),
         maxRetries,
+        abortSignal,
     );
 
     if (logger.isDebug()) {
@@ -199,6 +226,18 @@ export async function makePassthroughRequest(
     }
 
     return response;
+}
+
+/**
+ * Reads a Request's body into memory. Node rejects a streamed body without the duplex option,
+ * and a stream cannot be sent again on a retry or a redirect.
+ */
+async function readRequestBody(request: Request): Promise<ArrayBuffer | undefined> {
+    if (request.method === "GET" || request.method === "HEAD") {
+        return undefined;
+    }
+    const body = await request.arrayBuffer();
+    return body.byteLength > 0 ? body : undefined;
 }
 
 /**

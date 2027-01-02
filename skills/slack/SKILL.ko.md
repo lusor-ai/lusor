@@ -22,6 +22,7 @@ bundle_id: com.tinyspeck.chatlyio
 ## 로그인된 상태
 - 내용을 읽기 전에 상단의 워크스페이스 이름이 작업과 일치하는지 확인합니다. 사용자가 여러 워크스페이스에 속해 있을 수 있습니다.
 - 탭하기 전에 화면에서 탭 라벨과 채널 목록을 먼저 읽습니다. 스레드는 메시지 아래의 답글 수를 탭해 엽니다.
+- Android에서는 채널 하나를 검색하거나, 스레드를 열거나, 답글 초안을 유지 또는 지우거나, 저장한 항목을 저장 및 해제하기 전에 [references/android-search-threads-saved.ko.md](references/android-search-threads-saved.ko.md)를 먼저 읽습니다.
 - 메시지를 보고할 때는 화면에 표시된 발신자, 채널, 시간을 함께 적습니다.
 
 ## 사용자 대신 임의 행동 금지

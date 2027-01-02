@@ -464,7 +464,8 @@ function advanceTomlScanState(line: string, state: TomlScanState): TomlScanState
   return { multilineString, bracketDepth, braceDepth };
 }
 
-const LUSOR_TOML_HEADER_RE = /^\s*\[\s*mcp_servers\.(?:lusor|"lusor"|'lusor')\s*\](?:\s*#.*)?$/;
+const LUSOR_TOML_HEADER_RE =
+  /^\s*\[\s*(?:mcp_servers|"mcp_servers"|'mcp_servers')\s*\.\s*(?:lusor|"lusor"|'lusor')\s*\](?:\s*#.*)?$/;
 const ANY_TOML_HEADER_RE = /^\s*\[/;
 const SINGLE_TOML_KEY_ASSIGN_RE = /^(\s*)(?:([A-Za-z0-9_-]+)|"([^"\\]*)"|'([^']*)')\s*=/;
 const CODEX_HEADER_TABLE_KEYS = ["http_headers", "env_http_headers"] as const;

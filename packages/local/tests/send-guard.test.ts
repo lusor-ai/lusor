@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { sendCheckTaskFits } from "../src/judge-steering.js";
 import {
   combineSendCheckTask,
+  compareDestination,
+  destinationRefuses,
   isBareUserSendConfirmation,
   isUserSendConfirmation,
   refusedSendRetry,
@@ -813,6 +815,60 @@ describe("sendLikeCall multilingual backstop and irreversible flag", () => {
     expect(sendLikeCall("tap_element", { index: 3 }, dePayTree)).toBe("Zahlen");
   });
 
+  test("classifies Hindi send, reply, post, share, and payment actions while excluding read-only labels", () => {
+    const button = (label: string) => `<FrameLayout />  [0,0][1080,2400]\n    [1]<Button /> "${label}"  [40,2100][1040,2240]`;
+    const tapLabel = (label: string) => sendLikeCall("tap_element", { index: 1 }, button(label));
+
+    for (const label of [
+      "भेजें", "संदेश भेजें", "फिर भी भेजें", "फिर से भेजें या हटाएं", "जवाब दें", "SMS के द्वारा उत्तर दें",
+      "पोस्ट करें", "ट्वीट करें", "प्रकाशित करें", "सबमिट करें", "शेयर करें", "साझा करें",
+      "भुगतान करें", "₹1,499.00 का भुगतान करें", "पे करें", "पैसे ट्रांसफ़र करें", "अभी खरीदें", "ऑर्डर करें", "दान करें",
+    ]) {
+      expect(tapLabel(label)).toBe(label);
+    }
+    expect(tapLabel("अभी \u0916\u093C\u0930\u0940\u0926\u0947\u0902")).not.toBeNull();
+    expect(tapLabel("अभी \u0959\u0930\u0940\u0926\u0947\u0902")).not.toBeNull();
+
+    for (const label of [
+      "भेजे गए", "भेजा जा रहा है...", "संदेश नहीं भेजा गया", "जवाब", "फ़ोन कॉल का जवाब दें", "पोस्ट", "भुगतान इतिहास",
+      "भुगतान का तरीका", "ऑर्डर ट्रैक करें", "मेरे ऑर्डर", "खरीदारी का इतिहास", "शेयर बाज़ार", "रद्द करें",
+      "कल शाम को मुझे याद दिलाना कि दुकान वाले को पैसे भेजें",
+    ]) {
+      expect(tapLabel(label)).toBeNull();
+    }
+  });
+
+  test("guards Enter and unlabelled icons in Hindi composers but not in Hindi search fields", () => {
+    const composer = (hint: string) => [
+      `<FrameLayout />  [0,0][1080,2400]`,
+      `    [1]<EditText id="input" focused="true" /> "${hint}"  [40,2200][900,2320]`,
+      `    [2]<ImageButton />  [920,2200][1060,2320]`,
+    ].join("\n");
+    for (const hint of ["संदेश", "मैसेज लिखें", "टिप्पणी जोड़ें", "जवाब लिखें"]) {
+      expect(sendLikeCall("key", { keyCode: 66 }, composer(hint))).toBe("Enter");
+      expect(sendLikeCall("tap_element", { index: 2 }, composer(hint))).toContain("unlabelled icon");
+    }
+    expect(sendLikeCall("key", { keyCode: 66 }, composer("खोजें"))).toBeNull();
+    expect(sendLikeCall("tap_element", { index: 2 }, composer("खोजें"))).toBeNull();
+  });
+
+  test("guards the confirm button on Hindi payment screens while leaving navigation free", () => {
+    const screen = (title: string, label: string) => [
+      `<FrameLayout />  [0,0][1080,2400]`,
+      `    <TextView /> "${title}"  [320,140][900,220]`,
+      `    [1]<Button /> "${label}"  [40,2100][1040,2240]`,
+    ].join("\n");
+    for (const title of ["कार्ड नंबर", "यूपीआई पिन डालें", "upi पिन", "Upi पिन", "भुगतान की पुष्टि करें"]) {
+      for (const label of ["जारी रखें", "पुष्टि करें", "आगे ब\u095Dें", "आगे ब\u0922\u093Cें"]) {
+        expect(sendLikeCall("tap_element", { index: 1 }, screen(title, label))).toBe(label);
+      }
+      for (const label of ["वापस जाएं", "रद्द करें", "बंद करें", "बदलें", "सहायता"]) {
+        expect(sendLikeCall("tap_element", { index: 1 }, screen(title, label))).toBeNull();
+      }
+    }
+    expect(sendLikeCall("tap_element", { index: 1 }, screen("सेटिंग", "जारी रखें"))).toBeNull();
+  });
+
   test("excludes Korean Restore Purchases while keeping Korean purchase buttons send-like", () => {
     const koStoreTree = [
       `<FrameLayout />  [0,0][1080,2400]`,
@@ -1016,6 +1072,15 @@ describe("isUserSendConfirmation", () => {
     }
   });
 
+  test("accepts Hindi confirmations and rejects Hindi refusals, questions, and redirects", () => {
+    for (const reply of ["हाँ", "हां", "जी हाँ", "ठीक है", "भेजें", "भेज दो", "हाँ, भेज दीजिए", "कृपया भेज दें", "जारी रखें", "हाँ। भेजो।"]) {
+      expect(isUserSendConfirmation(reply)).toBe(true);
+    }
+    for (const reply of ["नहीं", "जी नहीं", "मत भेजो", "भेज दो मत", "हाँ लेकिन अभी नहीं", "भेजें?", "रवि को भेजो", "कृपया"]) {
+      expect(isUserSendConfirmation(reply)).toBe(false);
+    }
+  });
+
   test("distinguishes bare confirmations from confirmations carrying extra destination detail", () => {
     expect(isBareUserSendConfirmation("yes")).toBe(true);
     expect(isBareUserSendConfirmation("Yes, continue")).toBe(true);
@@ -1137,5 +1202,98 @@ describe("combineSendCheckTask", () => {
     expect(sendCheckTaskFits(bothTrimmed)).toBe(true);
     expect(bothTrimmed.startsWith('Send "Hello" to Alex at +1 555-0101.')).toBe(true);
     expect(bothTrimmed).toContain("\nUser reply: Confirming destination +1 555-0102.");
+  });
+});
+
+describe("compareDestination phone numbers", () => {
+  test("matches a US number with or without its country code", () => {
+    for (const task of ["415 555 0123", "1 415 555 0123", "+1 415 555 0123"]) {
+      expect(compareDestination(task, "+1 (415) 555-0123"), task).toEqual({ result: "match", kind: "phone" });
+    }
+  });
+
+  test("does not refuse a number that only lacks its country code or leading 0", () => {
+    const same = [
+      ["98765 43210", "+91 98765 43210"],
+      ["098765 43210", "0091 98765 43210"],
+      ["919876543210", "+91 98765 43210"],
+      ["098765 43210", "98765 43210"],
+      ["138 0013 8000", "+86 138 0013 8000"],
+      ["07700 900123", "+44 7700 900123"],
+      ["+44 (0)7700 900123", "+44 7700 900123"],
+      ["010-1234-5678", "+82 10-1234-5678"],
+      ["06 1234 5678", "+39 06 1234 5678"],
+      ["050 123 4567", "+971 50 123 4567"],
+    ] as const;
+    for (const [a, b] of same) {
+      for (const [task, screen] of [[a, b], [b, a]] as const) {
+        const compare = compareDestination(task, screen);
+        expect(compare, `${task} / ${screen}`).toEqual({ result: "unknown", kind: "phone" });
+        expect(destinationRefuses(compare)).toBe(false);
+      }
+    }
+  });
+
+  test("still refuses a different number", () => {
+    const different = [
+      ["415 555 0123", "+1 415-555-0199"],
+      ["415 555 0123", "+1 212-555-0123"],
+      ["98765 43210", "+91 98765 43211"],
+      ["07700 900123", "+44 7700 900124"],
+      ["138 0013 8000", "+86 138 0013 8001"],
+      ["+1 987-654-3210", "+91 98765 43210"],
+      ["4567 8901", "+1 234 567 8901"],
+      ["+012 3456789", "3456789"],
+    ] as const;
+    for (const [a, b] of different) {
+      for (const [task, screen] of [[a, b], [b, a]] as const) {
+        const compare = compareDestination(task, screen);
+        expect(compare, `${task} / ${screen}`).toEqual({ result: "mismatch", kind: "phone" });
+        expect(destinationRefuses(compare)).toBe(true);
+      }
+    }
+  });
+
+  test("still refuses numbers too short to compare", () => {
+    for (const [task, screen] of [["0012345", "00 12345"], ["+376 01234", "+376 1234"]] as const) {
+      const compare = compareDestination(task, screen);
+      expect(compare, `${task} / ${screen}`).toEqual({ result: "mismatch", kind: "phone" });
+      expect(destinationRefuses(compare)).toBe(true);
+    }
+  });
+});
+
+describe("send-guard AutoCompleteTextView support", () => {
+  test("allows Enter in an AutoCompleteTextView search bar even when a Send result is visible", () => {
+    const tree = [
+      '<ViewGroup id="search_toolbar" />  [0,78][1080,303]',
+      '    [1]<ImageView id="search_back_btn" /> "Navigate up"  [45,151][113,275]',
+      '    [2]<AutoCompleteTextView id="search_src_text" /> "Search"  [147,173][793,252]',
+      '    [3]<TextView id="title" /> "Send"  [100,600][300,660]',
+    ].join("\n");
+    expect(sendLikeCall("key", { key: "enter" }, tree)).toBeNull();
+  });
+
+  test("blocks Enter in an AutoCompleteTextView message composer", () => {
+    const tree = [
+      '<LinearLayout />  [0,1800][1080,2200]',
+      '    [1]<AutoCompleteTextView id="message_input" /> "Write a message"  [40,1900][900,2020]',
+    ].join("\n");
+    expect(sendLikeCall("key", { key: "enter" }, tree)).toBe("Enter");
+  });
+
+  test("does not treat a top-bar AutoCompleteTextView search query as a destination header", () => {
+    const makeTree = (query: string) => [
+      '<Toolbar id="toolbar" />  [0,40][1080,120]',
+      '    <TextView id="toolbar_title" /> "Alex"  [140,50][400,110]',
+      `[1]<AutoCompleteTextView id="search_src_text" /> "${query}"  [147,140][793,210]`,
+      '<TextView /> "Line one"  [40,400][800,460]',
+      '<TextView /> "Line two"  [40,520][800,580]',
+      '<TextView /> "Line three"  [40,640][800,700]',
+      '<TextView /> "Line four"  [40,760][800,820]',
+      '<TextView /> "Line five"  [40,900][800,960]',
+      '<TextView /> "Line six"  [40,1100][800,1200]',
+    ].join("\n");
+    expect(sameSendScreen(makeTree("Search"), makeTree("Wi-Fi"))).toBe(true);
   });
 });

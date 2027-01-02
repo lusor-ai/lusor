@@ -523,6 +523,50 @@ describe("AdbDriver shell command failures", () => {
     const adb = failing("adb-offline", ["adb: device offline", "second line"], 1);
     expect(await errorOf(adb, "type", { text: "hi" })).toBe("adb: device offline");
   });
+
+  test("skips monkey argument echo lines to report the real abort reason", async () => {
+    const adb = makeArgvAdbStub("adb-monkey-abort", `if [ "$4" = "cmd" ]; then exit 1; fi
+cat <<'EOF'
+  bash arg: -p
+  bash arg: com.example.Error
+  bash arg: -c
+  bash arg: android.intent.category.LAUNCHER
+  bash arg: 1
+args: [-p, com.example.Error, -c, android.intent.category.LAUNCHER, 1]
+ arg: "-p"
+ arg: "com.example.Error"
+data="com.example.Error"
+** No activities found to run, monkey aborted.
+EOF
+exit 252`).driver;
+    expect(await errorOf(adb, "start_app", { package: "com.example.Error" })).toBe(
+      "** No activities found to run, monkey aborted.",
+    );
+  });
+
+  test("skips am start echo and Error type lines to report the real error", async () => {
+    const adb = failing("adb-am-missing", [
+      "Starting: Intent { cmp=com.android.settings/.DoesNotExist }",
+      "Error type 3",
+      "Error: Activity class {com.android.settings/com.android.settings.DoesNotExist} does not exist.",
+    ], 0);
+    expect(await errorOf(adb, "start_app", { package: "com.android.settings", activity: ".DoesNotExist" })).toBe(
+      "Error: Activity class {com.android.settings/com.android.settings.DoesNotExist} does not exist.",
+    );
+  });
+
+  test("preserves exception header and reason when preceded by Starting: Intent", async () => {
+    const reason = "java.lang.SecurityException: Permission Denial: starting Intent";
+    const adb = failing("adb-am-security", [
+      "Starting: Intent { cmp=com.example.app/.PrivateActivity }",
+      "Exception occurred while executing 'start':",
+      reason,
+      "\tat com.android.server.wm.ActivityTaskSupervisor.checkStartAnyActivityPermission(ActivityTaskSupervisor.java:100)",
+    ], 255);
+    expect(await errorOf(adb, "start_app", { package: "com.example.app", activity: ".PrivateActivity" })).toBe(
+      `Exception occurred while executing 'start': ${reason}`,
+    );
+  });
 });
 
 describe("AdbDriver capture", () => {
@@ -566,6 +610,14 @@ describe("AdbDriver capture", () => {
     expect(activeWindowXml(`<displays><display id="0">${win(1, 0, single, true)}</display>`)).toBeUndefined();
     const broken = win(1, 0, single, true).replace("<hierarchy rotation=\"0\">", "");
     expect(activeWindowXml(`<displays><display id="0">${broken}</display></displays>`)).toBeUndefined();
+  });
+
+  test("keeps attached popups when window or root node attributes contain literal '>'", () => {
+    const popupXml = `<hierarchy rotation="0"><node text="Popup > item" package="demo.editor" bounds="[0,0][400,200]" /></hierarchy>`;
+    const popup = `<window id="12" layer="2" title="Menu > options" type="TYPE_APPLICATION">${popupXml}</window>`;
+    const activeXml = `<hierarchy rotation="0"><node text="Compare A > B" package="demo.editor" bounds="[0,0][1080,2400]" /></hierarchy>`;
+    const dump = `<displays><display id="0"><window id="11" layer="1" active="true" title="Editor > main" type="TYPE_APPLICATION">${popup}${activeXml}</window></display></displays>`;
+    expect(activeWindowXml(dump)).toBe(activeXml + popupXml);
   });
 
   test("uses the single-window dump when the window list has no active window", async () => {

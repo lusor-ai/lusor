@@ -8,6 +8,15 @@
       "device": "Samsung SM-A166P",
       "os_version": "Android 15",
       "app_version": "8.6.0"
+    },
+    {
+      "date": "2027-01-01",
+      "result": "pass",
+      "task": "Verify signed-out Etsy Android search, Filter icon panel, Physical items and Price filter controls, applied filter chips, and listing real price, option selector, and review details without adding to cart or favoriting",
+      "platform": "android",
+      "device": "Samsung SM-S9310",
+      "os_version": "Android 15",
+      "app_version": "8.10.0"
     }
   ]
 }

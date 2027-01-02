@@ -258,6 +258,7 @@ Each command prints one JSON document on stdout, in the shapes of the [Lusor API
 | 0 | The command completed |
 | 1 | The run failed |
 | 2 | The request was refused before anything ran |
+| 130, 143 | Ctrl-C (SIGINT) or SIGTERM stopped a local run. Its recording and steps are saved first; a second Ctrl-C quits at once |
 
 ## License
 

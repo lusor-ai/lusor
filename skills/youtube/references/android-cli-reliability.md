@@ -114,3 +114,38 @@ actions were used during this wireless evaluation.
 These results are specific to the tested device and app version.
 They do not establish universal compatibility or independently
 confirm a phone-cli driver defect.
+
+## Additional physical-device validation: iQOO Z6
+
+Tested on a physical iQOO Z6 (I2203), Android 14,
+YouTube 21.51.370 and phone-cli 0.7.7.
+
+### Search suggestions and changing references
+
+- Opening the focused search field exposed the current query
+  and a list of suggested searches in the accessibility tree.
+- Element references became stale between CLI invocations
+  when the snapshot sequence advanced.
+- Retrying with an older sequence did not work.
+- Selecting a suggestion by its visible text while targeting
+  Android succeeded. The text-based selector must not be combined
+  with a snapshot sequence constraint.
+- The following snapshot confirmed that the search query
+  had changed to the selected suggestion.
+- The results area was still loading in that observation.
+  A sponsored result was visible, but organic result loading
+  was not independently verified.
+
+### Shorts navigation
+
+- The Shorts tab was selected successfully using a fresh
+  accessibility reference.
+- A vertical swipe succeeded and the displayed Short
+  duration changed from 0:34 to 2:10.
+- The playback position was 0:24 in both observations,
+  supporting that a different Short had loaded.
+- Android Back returned to the previous search screen.
+
+These observations are specific to this device and app version.
+A successful command exit alone does not establish that the
+intended destination loaded. Verify the next screen.

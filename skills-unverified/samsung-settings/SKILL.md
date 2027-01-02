@@ -3,7 +3,7 @@ name: samsung-settings
 description: Navigate and scrape Samsung One UI Settings (`com.android.settings`) on a real Android device via ADB.
 platform: android
 package: com.android.settings
-author: <sumit-2304>
+author: sumit-2304
 ---
 
 # Samsung Settings (One UI)

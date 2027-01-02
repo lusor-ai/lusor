@@ -64,3 +64,8 @@ Use this skill for signed-out restaurant discovery, availability inspection and 
 - Tapping an available time slot can open seating selection (`Select your seating option` on Android, for example `Standard` or `Cancel`), phone-number entry (`phone_input_field` or `Use email instead`), email sign-in or final reservation confirmation depending on platform and sign-in state.
 - Android: a time slot on a result card can open the restaurant profile instead of the booking flow, with no error. Tap the same time again on the profile. If the restaurant has a set menu or experience, `Select your dining option` comes first, with `Continue with standard reservation` and the priced menus; `Select your seating option` follows.
 - Stop at seating selection, phone or email verification, or final confirmation. Never enter contact details, bypass OTP or sign-in, tap a final reserve or confirm button, or complete a booking without explicit user confirmation.
+
+## phone-cli notes (Android emulator)
+Seen on Android 17, OpenTable 26.51.2, phone-cli 0.7.10.
+- `snapshot -i` did not list `search_results_header_field`. It listed `search_results_header_text` with no label, and tapping that ref opened search.
+- A Brunch search changed the time to 11:00 AM and showed `Revert search`. Check the time button before reporting slots.

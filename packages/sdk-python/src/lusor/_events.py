@@ -95,7 +95,10 @@ def _events(lines: Iterable[str]) -> Iterator[ServerSentEvent]:
     name = ""
     data: list[str] = []
     last_id: str | None = None
-    for line in lines:
+    for index, line in enumerate(lines):
+        if index == 0:
+            # SSE permits one leading UTF-8 byte order mark (WHATWG HTML).
+            line = line.removeprefix("\ufeff")
         if not line:
             if data:
                 yield ServerSentEvent(

@@ -25,6 +25,16 @@ def _read(*chunks: bytes) -> list[ServerSentEvent]:
 
 
 class EventStreamTest(unittest.TestCase):
+    def test_ignores_one_leading_utf8_bom(self) -> None:
+        body = "\ufeffdata: 1\n\ndata: 2\n\n".encode()
+        expected = [ServerSentEvent("message", 1), ServerSentEvent("message", 2)]
+        self.assertEqual(_read(body), expected)
+        self.assertEqual(_read(*(body[i:i+1] for i in range(len(body)))), expected)
+
+    def test_does_not_remove_other_boms(self) -> None:
+        body = "\ufeff\ufeffdata: ignored\n\ndata: \ufeffkept\n\n\ufeffdata: ignored\n\n".encode()
+        self.assertEqual(_read(body), [ServerSentEvent("message", "\ufeffkept")])
+
     def test_keeps_unicode_line_separators_inside_data(self) -> None:
         payload = {"text": "a\u2028b\u2029c\x85d"}
         body = f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode()

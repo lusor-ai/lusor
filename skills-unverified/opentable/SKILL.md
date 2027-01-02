@@ -1,59 +1,39 @@
 ---
 name: opentable
-author: NoureddinBakir
-description: Search restaurants by city or cuisine, set party size and time, apply filters, read menus, reviews and availability, and stop before reservation confirmation in the OpenTable Android and iPhone apps.
-keywords: [opentable, restaurant, dining, reservation, table, booking, menu, reviews, filters]
-platform: [android, ios]
+description: Search OpenTable on Android, filter by cuisine, set party size, date and time, and read restaurant ratings, time slots, address and hours. Use for restaurant lookup and availability checks. Does not book without permission.
+keywords: [opentable, restaurant, reservation, availability, dining, hours, address]
+platform: android
 app_package: com.opentable
-bundle_id: com.contextoptional.OpenTable
 ---
 
 # OpenTable
 
-Use this skill for signed-out restaurant discovery, availability inspection and pre-booking checks. Stay signed out unless the user explicitly asks to use an account. Never enter a phone number, email, verification code or payment detail, and never complete a reservation without explicit user approval; when in doubt, stop before confirmation.
+## Safety
+- Never tap a time slot unless the user asked to start a booking. A slot begins the reservation flow.
+- Ask before booking, changing or cancelling anything, and before saving a favorite.
 
-## Launch and permissions
-- Android: open with `phone_open({app: "com.opentable"})`. iPhone: open with `phone_open({app: "com.contextoptional.OpenTable"})`; prefer the exact bundle id because it was the reliable launch identifier in testing.
-- Wait 3 to 4 seconds for the splash screen or a permission prompt. An interactive-only snapshot can briefly report no elements on iPhone; wait, then use a full snapshot or `phone_read`.
-- On Android, tap `Next` if onboarding appears. On iPhone, answer the App Tracking Transparency prompt according to the user's choice. Tracking is not needed for restaurant discovery.
-- Follow the user's location permission choice. If precise GPS is not needed, deny location and use a manually entered city. On Android the permission label is `Don’t allow` with a curly apostrophe; if location is not granted, ask the user for a city or neighborhood instead of guessing. On iPhone, denying location can show a blocking dialog that mentions Settings; tap `Cancel`, not `Settings`, then continue with manual city entry. On Android, a location fallback may require confirmation.
-- Decline notification permission unless the user explicitly asks for alerts.
+## Opening the app
+- An intro overlay with a NEXT button may appear. Dismiss it first.
+- A location permission prompt may follow. Choose only what the user has allowed, and ask if unsure.
 
-## Search and city selection
-- The bottom bar holds `Home`, `Search`, `Rewards` and `Profile`. Browsing, filtering and checking time slots work signed out. Do not tap `Profile` for a signed-out run; it opens phone-number sign-in.
-- Android: the Search tab loads a map and half-expanded bottom sheet asynchronously. Target stable resource IDs (`search_results_header_field`, `search_results_dtp_pill`, `search_results_header_contextual_all`) rather than early snapshot refs to avoid `stale_ref` shifts while pins load. To change city or neighborhood, tap `search_results_header_field`, wait for the soft keyboard to settle, tap `location_input_wrapper`, type the city, select the matching autocomplete row, and confirm the `"See tables available for ...?"` modal with `YES` if prompted.
-- iPhone: the Search tab can restore a previous result list or restaurant profile instead of a blank search form. Use `Back` to return to the result list, then tap the search field. The form has a natural-language query field and a separate `Location` pill below it. Do not type the city only into the query field, because that leaves the prior location active. Tap the `Location` pill even though it can appear as a plain text node. If it already contains a city, tap `Clear text` before typing; otherwise the new city is inserted into the old text. Type the city and tap the matching autocomplete row. Autocomplete rows can also appear as plain text nodes rather than buttons, but they are tappable.
-- iPhone: for an all-restaurants search, clear the natural-language query before applying. After clearing, the field's accessibility value can incorrectly repeat the placeholder `e.g. Italian Dinner on Thursday`; treat that placeholder as an empty query. Use the top-right `Search` button to apply. A live text selector for `Search` can be ambiguous with the keyboard's lowercase `search` key, so use the first match or a fresh ref. Verify the results header or search field contains the selected city, for example `San Francisco, CA, United States`.
-- Use a fresh snapshot after applying search. Restaurant names appear both as map pins and as result cards, so target the detailed result card rather than a bare restaurant-name pin. Pick a card whose text and photo are fully visible in the bottom sheet. A card clipped by the bottom navigation can report a successful tap without opening the profile; scroll the sheet or choose the fully visible card instead.
-- Android: the query field (`com.opentable:id/search`) keeps the last search, and new text is added to the end of it, so clear it before typing. For a cuisine or dish with no chip, type it and tap `Search` at the top right. After a text search the location can change to `Current Location`; check the header and set the city again if needed. An interactive-only snapshot can leave out the autocomplete rows, so use a full snapshot or `phone_read` to see them.
-
-## Filtering results
-- Quick cuisine and occasion chips sit above the result list. On Android they are in `search_results_header_contextual_recycler` (for example `Romantic`, `Italian`, `Brunch`, `Mexican`, `Pizza`); tap a chip by label or tap `Clear filters` to reset. On iPhone the quick chips can be exposed as state-bearing plain text such as `Italian (not applied)` or `Italian (applied)`. Match the full state-bearing label or use a current ref, and do not confuse the chip with the cuisine text inside a restaurant card.
-- Android nested filters: tap `search_results_header_contextual_all` for `Sort`, `Distance`, `Price`, `Neighborhood`, `Offers` and `Seating Options`. Every selection updates the footer count (`Apply (1)`, `Apply (2)`) and invalidates prior refs, so use labels or fresh snapshots.
-- Android: applying a chip scrolls the row so that chip sits at the left. A chip pushed under the sliders button stays in the tree as a narrow sliver, and tapping it opens `Sort` and `Filters` instead of applying it. Tap `Cancel`, and only tap a chip whose frame is full width. The Android panel has no cuisine section. `Clear all` in the panel resets panel filters only and needs `Apply`. The line `Showing you restaurants for ...` lists chip and panel filters together (for example `$$$, Mexican`); check it before reporting results.
-- iPhone full filters: tapping `Full filter panel (not applied)` opens a sheet with `Reservations`, `Experiences`, sort, distance and expandable sections such as `Price`, `Neighborhoods`, `Offers`, `Special features`, `Seating options`, `Award-winning` and `Accessibility`. The iPhone sheet did not expose a cuisine section in the tested flow; use the quick cuisine chips instead.
-- In the iPhone full-filter sheet, `scroll down` can leave the tree unchanged. Use a short upward swipe inside the sheet to reveal lower sections, then read fresh state. Tap `Cancel` to leave without applying.
-- Android cards live in `search_results_recycler_view`; target a card there rather than a generic restaurant-name match that can be an occluded map pin. Some cards show `Tap to see availability` instead of inline slots, and unavailable Android inline slots render as `timeslot_empty`. Only inspect slots with explicit time labels such as `5:00 PM` or `9:30 PM`. Do not tap a time unless the task is allowed to enter the pre-booking flow.
-- Android: read the first card before scrolling. The results sheet opens half height and the first card can slide under the header. If `Half expanded. handle` is still listed after a scroll, scroll again, and use small scrolls (0.3 to 0.4) so cards are not skipped. An interactive-only snapshot leaves out review count, distance, price and cuisine; use a full snapshot or `phone_read`. Pressing Back on the results page leaves the app, and on reopening the party, date, city and filters were back to their defaults.
+## Search results
+- Open the Search tab in the bottom bar.
+- Read results from the list, not the map. Map pins repeat restaurant names, and some are hidden behind other items.
+- The search bar may appear in the interactive snapshot with no text, identified only as search_results_header_text. Tapping it opens search.
+- Cuisine chips such as Italian sit above the list. Confirm the line "Showing you restaurants for" names the cuisine.
+- Choosing Brunch can change the reservation time automatically. Check the time button afterwards.
+- Check the location shown before reporting. The label and the map may disagree.
 
 ## Party size, date and time
-- Android: tap `search_results_dtp_pill` (labeled like `2 • Tonight at 7:00 PM`) to open `bottom_sheet_dtp`, pick party size from `party_size_horizontal_scroll_view` (`radio "1"` through `radio "7"`), adjust date or time, and tap `Done`.
-- Android date and time wheels (`com.opentable:id/date`, `com.opentable:id/time`): each shows five rows, so one row is a fifth of the wheel's height, and time moves in 30 minute steps. The default time changes between launches, so read it before counting rows. Near dates read Today, Tomorrow, then weekday names with no date. To move one row, tap the row just below the centre, or just above it to go back. To move up to three rows, swipe up slowly inside the wheel by the row count plus about a third of a row, over 1 to 1.5 seconds; a swipe of exactly one row may not move it. The tree lists only the centred value, an interactive-only snapshot leaves it out, and after a row tap it can be missing from the tree. Read both wheels with a full snapshot or `phone_read` before `Done`, because swipes can stop a row or two short, then check the pill (for example `4 • Fri, Jan 8 at 7:30 PM`).
-- iPhone: the party/date pill on a result or restaurant page is labeled like `2 people at 7:00 PM Tonight.` Tap it to open a sheet. The plain accessibility tree exposes only three sliders: `Party size`, `Day` and `Time`; individual party numbers and wheel rows are missing, and live selectors such as `phone_tap({text: "2"})` cannot find them.
-- iPhone slider limitation: `phone_type` on any of those sliders currently fails with `unsupported: snapshot ref ... points to a slider and requires a screen checker; nothing was tapped`. Do not retry it in a loop. Instead, take `phone_snapshot({read: "hybrid"})` after opening the sheet. Hybrid vision exposes the drawn party numbers and wheel rows as extra refs such as `view "4"` or `button "Tomorrow"`. Tap the wanted vision ref immediately with its matching `seq`, then read the slider values back. If the tap returns `stale_ref`, retake the hybrid snapshot instead of reusing the ref; the status-bar clock and small OCR changes can advance the generation.
-- If hybrid vision is unavailable or too unstable, use the visible control layout as a fallback: party circles are numbers 1 through 7 left to right, and date rows are visible in the wheel. Tap the wanted party number once. For the date wheel, tap the adjacent visible row once and read the slider back; tapping a row can step the wheel rather than jumping directly to that row, so repeat only after verifying. Confirm values such as `4 people` and `Tomorrow` before tapping `Done`.
-- After `Done`, verify the pill text and the available slots both updated. A reported tap success only means input was sent, not that the app accepted it.
+- Tap the button that shows party size, date and time.
+- Party size is a row of numbered buttons.
+- Date and time are two scrolling wheels. Their options are not listed in the snapshot.
+- Tap the row just below the highlighted row to move a wheel forward by one step. Time moves in half hours.
+- The text reading may stop showing the selected date after it changes. Take a screenshot to confirm both wheels.
+- Tap Done, then confirm the button at the top shows the requested party size, date and time.
 
-## Restaurant profile, menus, reviews and availability
-- A restaurant profile shows rating, review count, price tier, cuisine, address, saved/share actions, the party/date pill (`rest_profile_dtp` on Android), available time slots, possible `Notify me`, and `View full availability`.
-- Android: the stars at the top of the profile have no number in the tree; take the rating from the result card or the `Reviews` section further down. The profile gives a price range such as `$30 and under` where the card shows `$$`. `Hours of operation` is under Details near the bottom, several large scrolls down. After you change the profile's pill, Back asks `Update your search?`; `YES` carries the change to the results.
-- iPhone result cards and photo links can be plain text nodes in the tree. They are still tappable, but use fresh refs with `seq` because pins, cards and filter chips rewrite the tree after every query change.
-- On iPhone, a short generic upward swipe may leave the first profile screen unchanged. Use one long upward swipe inside the profile content, then read again. Scrolling reveals `Ask a question`, `Menu`, `Popular dishes`, `See full menu` and a `Reviews` section with rating distribution. Use one long downward swipe to return to the top; do not run blind swipe loops.
-- Android scrolling reveals AI Q&A prompts (`Ask a question`), popular dishes (`dishes_list`), `See full menu`, and `review_header_summary` (`Food`, `Service`, `Ambiance`, `Noise`). `See full menu` can open an in-app web screen with unlabeled nodes on Android; press back if it cannot be parsed.
-- `View full availability` opens a sheet or page showing the current party size, selected date and explicit time slots. Read those values and stop there unless the task explicitly asks to inspect pre-booking details.
-- Android, a day with no tables: the profile's message about no online availability `within 3.5 hours of` your time covers only those hours, and the times under `Next available is ...` belong to that other date, not yours. To check the whole day, set the date with the profile's pill first, then tap `View full availability`; the calendar opens on that day and says so if it has no online availability. Tapping a day with no tables inside the calendar reports ok but can leave the heading and the slots on the earlier day, so do not retry it and do not report those slots. Report no online availability only when the heading above the slots shows the requested day and the calendar says there is none.
-- Off-network restaurants can show `Call restaurant` or `Email me when available` instead of slots, followed on Android by nearby recommended restaurants with slots. Do not call, email or notify without explicit user approval.
-
-## Booking gate
-- Tapping an available time slot can open seating selection (`Select your seating option` on Android, for example `Standard` or `Cancel`), phone-number entry (`phone_input_field` or `Use email instead`), email sign-in or final reservation confirmation depending on platform and sign-in state.
-- Stop at seating selection, phone or email verification, or final confirmation. Never enter contact details, bypass OTP or sign-in, tap a final reserve or confirm button, or complete a booking without explicit user confirmation.
+## Restaurant page
+- Tap the restaurant name in the list.
+- The address and rating are near the top.
+- Scroll down several times for Phone, then "Hours of operation". It comes after reviews, dining areas, description, price and cuisine.
+- The page can list more time slots than the results list. Report which screen the slots came from.

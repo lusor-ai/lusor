@@ -72,6 +72,7 @@ const TRANSIENT_RID_RE =
 const TRANSIENT_CLS_RE = /ProgressBar|ProgressIndicator|ActivityIndicator/i;
 
 const HEADER_BAR_CLS_RE = /Toolbar|NavigationBar/i;
+const HEADER_BAR_RID_RE = /(?:^|_)(?:toolbar|action_?bar|app_?bar)$/i;
 const BOTTOM_NAV_EXCL_RE = /NavigationBarView|BottomNavigation/i;
 const EXPLICIT_HEADER_CLS_RE = /Toolbar|NavigationBar|Heading/i;
 const EXPLICIT_TITLE_RID_RE =
@@ -262,7 +263,13 @@ function isNavTabBarElement(el: GeomElement): boolean {
 }
 
 function isHeaderBarElement(el: GeomElement): boolean {
-  return HEADER_BAR_CLS_RE.test(el.cls) && !BOTTOM_NAV_EXCL_RE.test(el.cls);
+  if (BOTTOM_NAV_EXCL_RE.test(el.cls)) return false;
+  if (HEADER_BAR_CLS_RE.test(el.cls)) return true;
+  return (
+    HEADER_BAR_RID_RE.test(el.rawTail)
+    && !BUTTON_CLS_RE.test(el.cls)
+    && !STATIC_TEXT_CLS_RE.test(el.cls)
+  );
 }
 
 function isExcluded(el: GeomElement, screenHeight: number): boolean {
@@ -435,11 +442,19 @@ export function stableChromeFingerprint(input: FingerprintInput): StableChromeFi
   );
   const bottomBarSet = new Set(bottomBarContainers);
 
+  const headerBarCandidates = valid.filter(
+    (g) => isHeaderBarElement(g) && g.y <= 0.35 * screenHeight,
+  );
+  const chromeBars = [...headerBarCandidates, ...bottomBarContainers];
+
+  // A CoordinatorLayout often reports class ScrollView while wrapping the entire
+  // screen including its app bar or bottom bar; do not hide screen chrome inside it.
   const scrollContainers = valid.filter(
     (g) =>
       (g.el.scrollable === true || SCROLL_CLS_RE.test(g.cls))
       && g.h >= 0.15 * screenHeight
-      && !isNavTabBarElement(g),
+      && !isNavTabBarElement(g)
+      && !chromeBars.some((bar) => bar !== g && bar.area < g.area && centerWithin(bar, g)),
   );
   const scrollContainerSet = new Set(scrollContainers);
 
@@ -450,9 +465,7 @@ export function stableChromeFingerprint(input: FingerprintInput): StableChromeFi
     if (isInsideAny(g, bottomBarContainers)) inBottomBar.add(g);
   }
 
-  const headerBars = valid.filter(
-    (g) => isHeaderBarElement(g) && g.y <= 0.35 * screenHeight && !inScroll.has(g),
-  );
+  const headerBars = headerBarCandidates.filter((g) => !inScroll.has(g));
 
   const tier1: Array<{ g: GeomElement; title: string }> = [];
   const tier2: Array<{ g: GeomElement; title: string }> = [];

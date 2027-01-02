@@ -485,6 +485,7 @@ final class UiCapture {
         private final OffscreenRows rows;
         private final SrText sr;
         private final SrDebug srDebug;
+        private final ClickableSpans.ReadBudget linkReads = new ClickableSpans.ReadBudget();
 
         Walker(Opts opts, int[] displaySize, Set<AccessibilityNodeInfo> toRecycle) {
             this.toRecycle = toRecycle;
@@ -669,6 +670,8 @@ final class UiCapture {
                             safeString(node.getClassName()), safeFlag(node, "visibleToUser"), depth, screenWidth, screenHeight);
                 }
 
+                if (standard && (cap == null || depth < cap)) emitLinks(node, bounds, depth + 1);
+
                 if (cap == null || depth < cap) {
                     int childCount;
                     try { childCount = node.getChildCount(); } catch (Throwable t) { childCount = 0; }
@@ -703,6 +706,52 @@ final class UiCapture {
                         if (srDebug != null) srDebug.fold(emittedNode.optString("stable_id"), fold);
                     }
                 }
+            }
+        }
+
+        /** Emits each link inside a text node as its own clickable node, so it can be tapped by ref. */
+        private void emitLinks(AccessibilityNodeInfo node, Rect bounds, int depth) {
+            try {
+                CharSequence text = node.getText();
+                if (!(text instanceof android.text.Spanned)) return;
+                if (node.isPassword() || node.isEditable() || node.isShowingHintText()) return;
+                boolean enabled = safeFlag(node, "enabled");
+                int windowId = -1;
+                try { windowId = node.getWindowId(); } catch (Throwable ignored) {}
+                boolean clickable = safeFlag(node, "clickable");
+                for (ClickableSpans.Link link : ClickableSpans.of(node, text, bounds, clickable, linkReads)) {
+                    Rect r = link.bounds;
+                    int visibilityPct = computeVisibilityPct(r, r.width(), r.height());
+                    if (visibilityPct == 0 && !opts.includeOffscreen) continue;
+                    if (opts.minSizePx > 0 && (r.width() < opts.minSizePx || r.height() < opts.minSizePx)) continue;
+                    nextId += 1;
+                    JSONObject o = new JSONObject();
+                    o.put("stable_id", String.format("node_%03d", nextId));
+                    o.put("class_name", ClickableSpans.CLASS_NAME);
+                    o.put("resource_id", JSONObject.NULL);
+                    o.put("text", link.text);
+                    o.put("content_desc", JSONObject.NULL);
+                    JSONObject b = new JSONObject();
+                    b.put("left", r.left);
+                    b.put("top", r.top);
+                    b.put("right", r.right);
+                    b.put("bottom", r.bottom);
+                    o.put("bounds", b);
+                    o.put("depth", depth);
+                    o.put("visibility_pct", visibilityPct);
+                    JSONObject flags = new JSONObject();
+                    for (String f : new String[] {"focusable", "checkable", "scrollable", "long_clickable",
+                            "focused", "checked", "selected"}) {
+                        flags.put(f, false);
+                    }
+                    flags.put("clickable", true);
+                    flags.put("enabled", enabled);
+                    o.put("flags", flags);
+                    nodes.put(o);
+                    windowIdList.add(windowId);
+                }
+            } catch (Throwable t) {
+                log("link nodes failed: " + t.getMessage());
             }
         }
 

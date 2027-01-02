@@ -74,8 +74,7 @@ export async function waitForAgentTask<S extends { status: string } = Lusor.Agen
                   );
         if (STOP_POLLING.has(status.status)) return status;
         lastStatus = status.status;
-        if (deadlineMs !== null && Date.now() + intervalMs > deadlineMs) throw timedOut();
-        await pause(intervalMs, requestOptions.abortSignal);
+        await pauseUntilDeadline(intervalMs, deadlineMs, timedOut, requestOptions.abortSignal);
     }
 }
 
@@ -106,7 +105,12 @@ export async function readBefore<T>(
     callerSignal?: AbortSignal,
 ): Promise<T> {
     const remainingMs = deadlineMs - Date.now();
-    if (remainingMs <= 0) throw timedOut();
+    // A wait that slept until the deadline still gets one final status read.
+    // Bound it with the caller's abort and the request's own timeout, not a
+    // zero-ms wait deadline that would cancel a real network read at once.
+    if (remainingMs <= 0) {
+        return await read(callerSignal ?? new AbortController().signal);
+    }
     const controller = new AbortController();
     const forwardAbort = () => controller.abort(callerSignal?.reason);
     if (callerSignal?.aborted) forwardAbort();
@@ -146,4 +150,24 @@ export function pause(ms: number, signal: AbortSignal | undefined): Promise<void
         const timer = setTimeout(done, ms);
         signal?.addEventListener("abort", done, { once: true });
     });
+}
+
+/**
+ * Sleep until the next status read, using only the time left before the
+ * deadline. When less than one poll interval remains, sleep that leftover
+ * time so the wait can still do a final status read before timing out.
+ */
+export async function pauseUntilDeadline(
+    intervalMs: number,
+    deadlineMs: number | null,
+    timedOut: () => Error,
+    signal: AbortSignal | undefined,
+): Promise<void> {
+    if (deadlineMs === null) {
+        await pause(intervalMs, signal);
+        return;
+    }
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs <= 0) throw timedOut();
+    await pause(Math.min(intervalMs, remainingMs), signal);
 }

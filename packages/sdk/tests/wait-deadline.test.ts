@@ -55,8 +55,17 @@ afterEach(async () => {
 const metadata = { scrapeId: "task-1" };
 const waits = [
     {
+        name: "agent",
+        readWith: 'getAgentStatus("task-1")',
+        stillRunning: "after 0.5s (last status: processing)",
+        run: (lusor: LusorClient, options: object) => lusor.agent({ prompt: "check version" }, options),
+        completed: { status: "completed", data: "ios 18" },
+        expected: { status: "completed", data: "ios 18" },
+    },
+    {
         name: "scrape",
         readWith: 'getScrapeStatus("task-1")',
+        stillRunning: "is still processing after 0.5s",
         run: (lusor: LusorClient, options: object) => lusor.scrape("app://settings", {}, options),
         completed: { status: "completed", markdown: "# Settings", metadata },
         expected: { markdown: "# Settings", metadata },
@@ -64,13 +73,14 @@ const waits = [
     {
         name: "crawl",
         readWith: 'getCrawlStatus("task-1")',
+        stillRunning: "is still processing after 0.5s",
         run: (lusor: LusorClient, options: object) => lusor.crawl("app://settings", {}, options),
         completed: { status: "completed", data: [] },
         expected: { status: "completed", data: [] },
     },
 ];
 
-describe.each(waits)("$name() waiting", ({ run, readWith, completed, expected }) => {
+describe.each(waits)("$name() waiting", ({ run, readWith, stillRunning, completed, expected }) => {
     test("a stalled status read ends at timeoutSeconds and is cancelled, not abandoned", async () => {
         const { lusor, reads } = client(stalled);
         const { error, ms } = await failure(run(lusor, { timeoutSeconds: 0.3, timeoutInSeconds: 1.5, maxRetries: 0 }));
@@ -87,13 +97,34 @@ describe.each(waits)("$name() waiting", ({ run, readWith, completed, expected })
         expect(ms).toBeLessThan(1_000);
     });
 
-    test("a wait that runs out between reads still names the last status", async () => {
+    test("a wait that runs out between reads sleeps the leftover time, reads once more, then names the last status", async () => {
         const { lusor, reads } = client(answers({ status: "processing" }));
-        const { error } = await failure(run(lusor, { timeoutSeconds: 0.5 }));
+        const { error, ms } = await failure(run(lusor, { timeoutSeconds: 0.5, pollIntervalSeconds: 2 }));
         expect(error).toBeInstanceOf(LusorTimeoutError);
-        expect(error.message).toContain("is still processing after 0.5s");
+        expect(error.message).toContain(stillRunning);
         expect(error.message).toContain(readWith);
-        expect(reads.length).toBe(1);
+        expect(reads.length).toBe(2);
+        expect(ms).toBeGreaterThanOrEqual(450);
+        expect(ms).toBeLessThan(2_000);
+    });
+
+    test("when less than one poll interval remains, the wait sleeps that leftover time and returns a completion on the final status read", async () => {
+        let completedAt = 0;
+        const { lusor, reads } = client(async (signal, read) => {
+            if (read === 1) {
+                completedAt = performance.now() + 120;
+                return answers({ status: "processing" })(signal, read);
+            }
+            const waitMs = Math.max(completedAt - performance.now(), 0);
+            if (waitMs > 0) await Bun.sleep(waitMs);
+            return answers(completed)(signal, read);
+        });
+        const started = performance.now();
+        expect(await run(lusor, { timeoutSeconds: 0.4, pollIntervalSeconds: 2 })).toMatchObject(expected);
+        expect(reads.length).toBe(2);
+        expect(performance.now() - started).toBeGreaterThanOrEqual(350);
+        expect(performance.now() - started).toBeLessThan(2_000);
+        expect(reads.some((signal) => signal.aborted)).toBe(false);
     });
 
     test("an answer that arrives before the deadline is returned", async () => {

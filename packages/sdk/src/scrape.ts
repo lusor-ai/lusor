@@ -1,4 +1,4 @@
-import { checkWaitOptions, pause, readBefore } from "./agent.js";
+import { checkWaitOptions, pauseUntilDeadline, readBefore } from "./agent.js";
 import type * as Lusor from "./api/index.js";
 import type { ScrapeTasksClient } from "./api/resources/scrapeTasks/client/Client.js";
 import type { BaseRequestOptions } from "./BaseClient.js";
@@ -73,8 +73,7 @@ export async function waitForScrape(
             });
         }
         lastStatus = status.status;
-        if (deadlineMs !== null && Date.now() + intervalMs > deadlineMs) throw timedOut();
-        await pause(intervalMs, requestOptions.abortSignal);
+        await pauseUntilDeadline(intervalMs, deadlineMs, timedOut, requestOptions.abortSignal);
     }
 }
 

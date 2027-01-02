@@ -72,3 +72,26 @@ the Overflow menu and tap "Edit stops".
 3. Read the order again, then tap Done.
 
 Tap Preview only when the task asks to step through the route.
+
+## Preview individual route steps
+
+When the task asks for turn-by-turn instructions without starting navigation:
+
+1. Open the computed route and select the requested travel mode.
+2. Tap "Steps" to open the route preview.
+3. Read the current instruction and step number from the accessibility tree, when exposed.
+4. Use "Show next" and "Show previous" to inspect adjacent instructions. After each action, verify that both the instruction and step number have changed.
+5. Report the instruction, distance and step position when available.
+6. Do not tap Start or enable location services just to inspect the preview.
+
+### Lusor interaction note
+
+Verified on Google Maps 26.50.01.1037654286, Android 15, Realme RMX3750:
+
+- Lusor exposed "Show next" and "Show previous" in the accessibility `desc` field rather than the `text` field.
+- A direct tap using `text: "Show next"` failed because the text selector did not match the description.
+- A nested `selector` property on a direct tap action was rejected by the CLI schema.
+- A coordinate-based tap on the visible "Show next" control succeeded, advancing the preview from step 1 to step 2 of 34.
+- Always inspect a fresh state or screenshot before using coordinates. The tested coordinates are device- and layout-specific and must not be reused blindly.
+
+The route preview was tested with a manually selected origin and destination while device location services remained disabled.

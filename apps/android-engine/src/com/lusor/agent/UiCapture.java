@@ -923,6 +923,29 @@ final class UiCapture {
         }
     }
 
+    /** The node with input focus in the active window, or null when no node has it. */
+    synchronized TapFocus.Node inputFocus() throws Exception {
+        ensureConnected();
+        TreeSource.Bridge u = source.current();
+        u.clearCache();
+        AccessibilityNodeInfo root = u.getRootInActiveWindow();
+        if (root == null) return null;
+        try {
+            AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (focused == null) return null;
+            try {
+                android.graphics.Rect r = new android.graphics.Rect();
+                focused.getBoundsInScreen(r);
+                long id = ((long) focused.getWindowId() << 32) | (focused.hashCode() & 0xffffffffL);
+                return new TapFocus.Node(new int[]{r.left, r.top, r.right, r.bottom}, id);
+            } finally {
+                try { focused.recycle(); } catch (Throwable ignored) {}
+            }
+        } finally {
+            try { root.recycle(); } catch (Throwable ignored) {}
+        }
+    }
+
     private static void log(String m) {
         EngineLog.log(m);
     }

@@ -1562,14 +1562,21 @@ fn android_chord_keycode(key: &str) -> Option<u32> {
     Some(code)
 }
 
-/// Character count of the focused single-line `EditText` in a `UIAutomator` XML dump, or `None`
-/// when it cannot be trusted (no focused `EditText`, password field, or multi-line text).
+fn is_android_editable_class(class_name: &str) -> bool {
+    let simple = class_name.rsplit(['.', '$']).next().unwrap_or(class_name);
+    simple.ends_with("EditText")
+        || simple.ends_with("AutoCompleteTextView")
+        || simple.ends_with("SearchAutoComplete")
+}
+
+/// Character count of the focused single-line editable field in a `UIAutomator` XML dump, or
+/// `None` when it cannot be trusted (no focused editable field, password field, or multi-line text).
 #[must_use]
 pub fn focused_edit_text_len(xml: &str) -> Option<usize> {
     let node = parse_uiautomator_hierarchy(xml, None)
         .nodes
         .into_iter()
-        .find(|n| n.flags.focused && n.class_name == "android.widget.EditText")?;
+        .rfind(|n| n.flags.focused && is_android_editable_class(&n.class_name))?;
     if node.flags.password == Some(true) {
         return None;
     }
@@ -6787,5 +6794,108 @@ exit 0"#,
         assert!(msg.contains("rejected `input keycombination`"), "{msg}");
         assert!(msg.contains("API 34"), "{msg}");
         assert!(!msg.contains("Android 13 (API 33) or newer"), "{msg}");
+    }
+
+    #[test]
+    fn focused_edit_text_len_matches_android_editable_subclasses_safely() {
+        let wrap = |class: &str, text: &str, password: bool| {
+            format!(
+                r#"<hierarchy rotation="0"><node class="{class}" text="{text}" focused="true" password="{password}" bounds="[0,0][400,100]" /></hierarchy>"#
+            )
+        };
+        assert_eq!(
+            focused_edit_text_len(&wrap("android.widget.EditText", "hello", false)),
+            Some(5)
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "android.widget.AutoCompleteTextView",
+                "Search",
+                false
+            )),
+            Some(6)
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "android.widget.MultiAutoCompleteTextView",
+                "tags",
+                false
+            )),
+            Some(4)
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "androidx.appcompat.widget.AppCompatEditText",
+                "test",
+                false
+            )),
+            Some(4)
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "androidx.appcompat.widget.AppCompatAutoCompleteTextView",
+                "query",
+                false
+            )),
+            Some(5)
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "com.google.android.material.textfield.TextInputEditText",
+                "billing",
+                false
+            )),
+            Some(7)
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "androidx.appcompat.widget.SearchView$SearchAutoComplete",
+                "maps",
+                false
+            )),
+            Some(4)
+        );
+
+        // Non-editable wrappers under textfield package and buttons must return None.
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "com.google.android.material.textfield.TextInputLayout",
+                "",
+                false
+            )),
+            None
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "com.google.android.material.textfield.StartCompoundLayout",
+                "",
+                false
+            )),
+            None
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap(
+                "com.google.android.material.textfield.CheckableImageButton",
+                "",
+                false
+            )),
+            None
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap("android.widget.Button", "Submit", false)),
+            None
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap("android.widget.AutoCompleteTextView", "secret", true)),
+            None
+        );
+        assert_eq!(
+            focused_edit_text_len(&wrap("android.widget.EditText", "a&#10;b", false)),
+            None
+        );
+
+        // Outer focused editable/container must not shadow the inner focused input.
+        let nested = r#"<hierarchy rotation="0"><node class="com.google.android.material.textfield.TextInputLayout" text="" focused="true" bounds="[0,0][400,120]"><node class="android.widget.EditText" text="outer" focused="true" bounds="[0,0][400,120]"><node class="com.google.android.material.textfield.TextInputEditText" text="inner!" focused="true" bounds="[0,0][400,120]" /></node></node></hierarchy>"#;
+        assert_eq!(focused_edit_text_len(nested), Some(6));
     }
 }

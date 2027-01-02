@@ -43,3 +43,7 @@ For detailed Android 16 notes covering guest-mode Compose quirks, calendar check
 ## Interruptions
 - Sign-in prompts: close them with the X. If the task needs the person's account, stop and ask.
 - A dismissible banner about how payments affect listing order can be closed.
+
+
+
+For flights on Android, see [`references/android-flights.md`](references/android-flights.md).

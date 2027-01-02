@@ -3614,7 +3614,8 @@ impl AdbClient {
 
     /// Performs a centered directional swipe scaled by `amount` of the display dimension.
     ///
-    /// Reads display dimensions from [`Self::wm_size`], clamps `amount` to `0.1..=0.9`
+    /// Reads rotated display dimensions from [`Self::current_display_size`] (falling back to
+    /// [`Self::wm_size`]), clamps `amount` to `0.1..=0.9`
     /// (default `0.55`), and computes centered start and end points clamped to `[0.15, 0.85]`
     /// along the swipe axis so gestures stay clear of status-bar, navigation-bar, and edge insets:
     /// - [`SwipeDirection::Up`] drags from a lower `y` to an upper `y` (scrolls content down).
@@ -3632,7 +3633,7 @@ impl AdbClient {
         amount: Option<f32>,
         duration_ms: Option<u32>,
     ) -> Result<(), AdbError> {
-        let screen = self.wm_size()?;
+        let screen = self.current_display_size()?;
         let (x1, y1, x2, y2) = swipe_direction_points(screen, direction, amount)?;
         self.swipe(
             x1,
@@ -4156,6 +4157,49 @@ esac"#,
         assert_eq!(
             client.current_display_size().expect("size"),
             ScreenSize::new(720, 1600)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn swipe_direction_uses_rotated_current_display_size_in_landscape() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let log = dir.path().join("calls.log");
+        let stub = write_stub_adb(
+            dir.path(),
+            &format!(
+                r#"printf '%s\n' "$*" >> "{}"
+case "$*" in
+*"dumpsys window displays"*) printf '  Display: mDisplayId=0 rootTasks=1\n    init=1080x2400 450dpi cur=2400x1080 app=2187x1080\n' ;;
+*"wm size"*) echo "Physical size: 1080x2400" ;;
+esac
+exit 0"#,
+                log.display()
+            ),
+        );
+        let client = AdbClient::new("emulator-5554").with_adb_path(stub.to_str().expect("utf8"));
+        client
+            .swipe_direction(SwipeDirection::Up, None, Some(300))
+            .expect("landscape swipe up");
+        client
+            .swipe_direction(SwipeDirection::Left, None, Some(300))
+            .expect("landscape swipe left");
+
+        let calls = std::fs::read_to_string(&log).expect("read log");
+        let swipes: Vec<&str> = calls
+            .lines()
+            .filter(|l| l.contains("input swipe"))
+            .collect();
+        assert_eq!(swipes.len(), 2, "calls: {calls}");
+        assert!(
+            swipes[0].contains("input swipe 1200 837 1200 243 300"),
+            "expected centered landscape Up swipe within 2400x1080, got: {}",
+            swipes[0]
+        );
+        assert!(
+            swipes[1].contains("input swipe 1860 540 540 540 300"),
+            "expected centered landscape Left swipe within 2400x1080, got: {}",
+            swipes[1]
         );
     }
 

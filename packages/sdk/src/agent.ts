@@ -1,7 +1,7 @@
 import type * as Lusor from "./api/index.js";
 import type { AgentTasksClient } from "./api/resources/agentTasks/client/Client.js";
 import type { BaseRequestOptions } from "./BaseClient.js";
-import { LusorTimeoutError } from "./errors/index.js";
+import { LusorError, LusorTimeoutError } from "./errors/index.js";
 
 const STOP_POLLING: ReadonlySet<string> = new Set<Lusor.AgentTaskStatus.Status | Lusor.InteractStatus.Status>([
     "completed",
@@ -25,6 +25,17 @@ export interface TaskStatusReader<S extends { status: string }> {
     get(task: Lusor.GetAgentTasksRequest, requestOptions?: BaseRequestOptions): Promise<S>;
 }
 
+/** Reject wait options that would otherwise turn into an unbounded wait or a busy poll loop. */
+export function checkWaitOptions(options: { pollIntervalSeconds?: number; timeoutSeconds?: number }): void {
+    if (options.pollIntervalSeconds !== undefined && !Number.isFinite(options.pollIntervalSeconds)) {
+        throw new LusorError({ message: "pollIntervalSeconds must be a finite number of seconds." });
+    }
+    const timeoutSeconds = options.timeoutSeconds;
+    if (timeoutSeconds !== undefined && (typeof timeoutSeconds !== "number" || Number.isNaN(timeoutSeconds) || timeoutSeconds < 0)) {
+        throw new LusorError({ message: "timeoutSeconds must be 0, Infinity, or a positive number of seconds." });
+    }
+}
+
 /**
  * Wait for the task to stop changing status. `task.workspaceId` scopes every
  * status read to the workspace the task was started in. `readWith` names the
@@ -36,6 +47,7 @@ export async function waitForAgentTask<S extends { status: string } = Lusor.Agen
     options: AgentWaitOptions = {},
     readWith = "getAgentStatus",
 ): Promise<S> {
+    checkWaitOptions(options);
     const { pollIntervalSeconds = 2, timeoutSeconds = 900, ...requestOptions } = options;
     const intervalMs = Math.max(pollIntervalSeconds, 1) * 1000;
     const deadlineMs = timeoutSeconds > 0 ? Date.now() + timeoutSeconds * 1000 : null;
@@ -73,6 +85,7 @@ export async function runAgentTask(
     request: Lusor.AgentTaskInput,
     options: AgentWaitOptions = {},
 ): Promise<Lusor.AgentTaskStatus> {
+    checkWaitOptions(options);
     const started = await tasks.create(request, options);
     return waitForAgentTask(tasks, { id: started.id, workspaceId: request.workspaceId }, options);
 }

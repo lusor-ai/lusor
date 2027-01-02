@@ -2,7 +2,7 @@ import type * as Lusor from "./api/index.js";
 import type { InteractTasksClient } from "./api/resources/interactTasks/client/Client.js";
 import type { BaseRequestOptions } from "./BaseClient.js";
 import type { ScrapeTasksClient } from "./api/resources/scrapeTasks/client/Client.js";
-import { waitForAgentTask, type AgentWaitOptions } from "./agent.js";
+import { checkWaitOptions, waitForAgentTask, type AgentWaitOptions } from "./agent.js";
 import { LusorError } from "./errors/index.js";
 import { waitForScrape, type ScrapeDocument, type ScrapeWaitOptions } from "./scrape.js";
 
@@ -77,6 +77,7 @@ export async function runInteract(
     request: InteractRequest,
     options: AgentWaitOptions = {},
 ): Promise<InteractResult> {
+    checkWaitOptions(options);
     const started = await startInteractTurn(turns, target, request, options);
     const status = await waitForAgentTask(
         turns,
@@ -95,6 +96,7 @@ export async function runInteractScrape(
     request: Omit<Lusor.InteractStartInput, "url">,
     options: ScrapeWaitOptions = {},
 ): Promise<ScrapeDocument> {
+    checkWaitOptions(options);
     const started = await turns.createFromAddress({ ...request, url }, options);
     return waitForScrape(scrape, started.id, options);
 }

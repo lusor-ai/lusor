@@ -1,4 +1,4 @@
-import { pause, readBefore } from "./agent.js";
+import { checkWaitOptions, pause, readBefore } from "./agent.js";
 import type * as Lusor from "./api/index.js";
 import type { CrawlTasksClient } from "./api/resources/crawlTasks/client/Client.js";
 import type { BaseRequestOptions } from "./BaseClient.js";
@@ -22,6 +22,7 @@ export async function waitForCrawl(
     id: string,
     options: CrawlWaitOptions = {},
 ): Promise<Lusor.CrawlTaskStatus> {
+    checkWaitOptions(options);
     const { pollIntervalSeconds = 5, timeoutSeconds = 3600, ...requestOptions } = options;
     const intervalMs = Math.max(pollIntervalSeconds, 1) * 1000;
     const deadlineMs = timeoutSeconds > 0 ? Date.now() + timeoutSeconds * 1000 : null;
@@ -55,6 +56,7 @@ export async function runCrawl(
     request: Omit<Lusor.CrawlTaskInput, "url"> = {},
     options: CrawlWaitOptions = {},
 ): Promise<Lusor.CrawlTaskStatus> {
+    checkWaitOptions(options);
     const started = await crawl.create({ ...request, url }, options);
     return waitForCrawl(crawl, started.id, options);
 }

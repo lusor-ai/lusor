@@ -1,4 +1,4 @@
-import { pause, readBefore } from "./agent.js";
+import { checkWaitOptions, pause, readBefore } from "./agent.js";
 import type * as Lusor from "./api/index.js";
 import type { ScrapeTasksClient } from "./api/resources/scrapeTasks/client/Client.js";
 import type { BaseRequestOptions } from "./BaseClient.js";
@@ -33,6 +33,7 @@ export async function waitForScrape(
     id: string,
     options: ScrapeWaitOptions = {},
 ): Promise<ScrapeDocument> {
+    checkWaitOptions(options);
     const { pollIntervalSeconds = 2, timeoutSeconds = 900, ...requestOptions } = options;
     const intervalMs = Math.max(pollIntervalSeconds, 1) * 1000;
     const deadlineMs = timeoutSeconds > 0 ? Date.now() + timeoutSeconds * 1000 : null;
@@ -84,6 +85,7 @@ export async function runScrape(
     request: Omit<Lusor.ScrapeTaskInput, "url"> = {},
     options: ScrapeWaitOptions = {},
 ): Promise<ScrapeDocument> {
+    checkWaitOptions(options);
     const started = await scrape.create({ ...request, url }, options);
     return waitForScrape(scrape, started.id, options);
 }

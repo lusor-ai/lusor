@@ -191,3 +191,29 @@ Never discard an unrelated existing draft or delete an existing event without ex
 - Occlusion: while the drawer or the Create menu is open, day cells and toolbar controls remain in the tree with [occluded by ...]. Ignore them and interact only with visible controls.
 - Event detail: opening an event shows a bottom overlay with Close, Edit, More options, the title, date, recurrence and account. Close returns to the day view. Read only; do not tap Edit or delete unless explicitly asked and confirmed.
 - Privacy: redact account email and personal event details before committing logs or screenshots.
+
+## Android 13 real-phone evaluation (2201117SI, phone-cli 0.7.10)
+
+Tested with Google Calendar 2026.48.0-1037621101-release over USB ADB.
+
+### Calendar view verification
+
+- Count distinct visible date headers after closing the navigation drawer.
+- Week view can expose seven dates labeled Open Day View or Open Schedule View.
+- Verify dates across month and year boundaries.
+- Confirm the selected view through the checked drawer option when ambiguous.
+
+### Search result recovery
+
+- Preserve the year from the search result heading because event details may omit it.
+- After closing event details, verify the original query and matching results before pressing Back.
+- If results are temporarily unavailable, retry the snapshot up to twice. Use a full snapshot on the final attempt.
+
+### Multiple notification verification
+
+- Interactive snapshots may expose Remove notification without showing the reminder interval.
+- Read the full snapshot before adding notifications.
+- An existing 30-minute reminder was omitted from the notification picker.
+- Add only missing intervals and verify each requested reminder appears exactly once.
+- Verify weekly recurrence and separate removal controls before finishing.
+- Keep test drafts unsaved and discard only the draft created during the current authorized test.

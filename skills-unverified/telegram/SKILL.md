@@ -1,7 +1,7 @@
 ---
 name: telegram
 description: Read and navigate Telegram on Android. Use to find a chat, channel or contact, open it, read its messages, search inside it, read a channel's profile page, or read a value under Settings. Also write a note, set a reminder, post a poll, mute, archive or make a folder when the person asks for it. Chat rows have no names at first, so search is the reliable way in. Never sends, joins, forwards or deletes anything without a yes.
-keywords: [telegram, chat, message, read, search, contact, channel, group, inbox, saved messages, folder, subscribers, settings, storage, language, note, reminder, poll, mute, archive]
+keywords: [telegram, chat, message, read, search, contact, channel, group, inbox, saved messages, folder, subscribers, settings, storage, language, note, reminder, poll, mute, archive, power saving]
 platform: android
 app_package: org.telegram.messenger
 author: KentBrian054
@@ -28,7 +28,6 @@ One row can be read without OCR. Long press it and read the screen. The selected
 
 Stop scrolling up as soon as the "Search Chats" input shows. At the top of the list one more upward scroll can open the first story, and its owner can see who viewed it. If a story opens, press back.
 
-So:
 - Never try to pick a conversation by name from the chat list, and never scroll it looking for one.
 - Never report that the person has no chats, or that the inbox is empty, because the rows look blank. Use the folder unread counts instead.
 
@@ -85,7 +84,6 @@ Below the description and invite link, profile content tabs use text labels (unl
 - **Gifts** includes a "Send Gifts to Channel" button. Leave it alone.
 
 ### Viewing a shared photo in a public channel
-
 1. Tap **Media** by its text label. Take a snapshot and confirm **Media** is selected.
 2. Several thumbnails can share the label `Photo`. Identify the intended grid position and tap its reference from the current snapshot.
 3. In the viewer, confirm the channel title and identify the photo by its caption or date when available. Use **Go back** to close the viewer. Leave **Forward** and other action buttons untouched.
@@ -101,11 +99,26 @@ The bottom bar tabs can be tapped by their text. A tap on the text "Settings" op
 ## Settings, read only
 The Settings tab lists Account, Chat Settings, Privacy & Security, Notifications, Data and Storage, Chat Folders, Devices, Power Saving and Language, each with a one line summary under it, plus a **QR Code** button in the top bar. Tap a row by its title.
 
-- **Data and Storage** shows the totals as single rows, for example "Storage Usage: 10.4 MB" and "Data Usage: 14.6 MB", so both sizes can be read without going deeper. The inner title text may be flagged as occluded by the right-aligned size value; read the combined row label instead. Every row under "Automatic media download" and "Save to Gallery" is a switch that flips on one tap. Do not tap them.
+- **Data and Storage** shows the totals as single rows, for example "Storage Usage: 10.4 MB" and "Data Usage: 14.6 GB", so both sizes can be read without going deeper. The inner title text may be flagged as occluded by the right-aligned size value; read the combined row label instead. Every row under "Automatic media download" and "Save to Gallery" is a switch that flips on one tap. Do not tap them.
 - **Storage Usage** shows "Telegram uses <0.1% of your device storage." and a size per category. Each category exposes both a checkbox and a switch (with double spaces in labels such as "Miscellaneous  33%"), and the page has a **Clear Cache** button carrying the total size (for example "Clear Cache 10.4 MB"). Read only.
 - To find a setting by name, tap **Search** in the top bar of the Settings tab, matched by description, and type the name. Each hit shows its path, for example "Languages" under "Chat Settings > Transcription" and "Language" on its own.
 - After typing "language", a tap on the text "Language" fails as ambiguous with two matches, because the search box matches case-insensitively. Tap the hit by its ref, or take the first match by index (index 0). The hit is listed before the box.
 - On a list of choices such as Language, the current value is the radio button that reports checked. Read it and do not tap another one or the translate switches above it.
+
+### Power Saving
+- Open **Power Saving** from Settings. It may be below Devices, so scroll until the row is fully visible.
+- Read **Power Saving Mode** and its activation choices: Off, When below 10%, and On. Do not touch the slider or choices.
+- Inspect these switches without changing them:
+  - Animated Stickers
+  - Animated Emoji
+  - Effects in Chats
+  - Animations in Calls
+  - Autoplay Videos
+  - Autoplay GIFs
+  - Particles
+  - Enable Smooth Transitions
+- Preserve displayed counts such as 2/2, 1/3 or 2/7 when reporting.
+- Treat every switch and slider as a setting control. Never change it during a read-only task.
 
 ## Do not act for the person
 These hold unless the person asked for that exact action and said yes to the details.

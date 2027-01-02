@@ -2,6 +2,9 @@
 
 Use this on iPhone when the task mentions Private Browsing, closing tabs, finding text on a page, or saving and finding a bookmark, a Reading List item or a history entry in Safari. Tested signed out of iCloud on Safari in iOS 26.5 (iPhone 17 Pro Simulator, English UK) and verified on iOS 27.3 (iPhone 16).
 
+## Naming a control
+A text selector matches an element's whole label, ignoring case. A prefix, a suffix or any interior fragment finds nothing, so shortening a name to avoid a longer one turns a hit into a miss: on this layout "Bookmarks" does not match "Add Bookmark", and "Bookmark" matches an icon named "bookmark" instead. Every ambiguous result below is several elements carrying one exact name at the same time, never one name matching inside another. Where that happens, take a snapshot and tap the ref.
+
 ## The bottom bar and the More menu (iOS 26.5)
 On the iOS 26.5 layout below, Safari's bottom bar holds only Back, "Page Menu", the "Address" field, "refresh" and "More". There is no separate tab switcher button on the bar, so share, bookmarks, new tabs and the tab switcher live behind "More". If the bottom bar shows "Tabs" instead of "More" (iOS 27.3), read [iOS 27.3 differences](#ios-273-differences) first before tapping:
 
@@ -47,7 +50,7 @@ On iOS 26.5, Safari does not expose a control named "Find on Page" (a selector f
 - To save: "More" then "Add to Bookmarks". It saves at once, with no dialog to confirm.
 - The confirmation is a short lived overlay split across two text nodes, "Added to" and "Bookmarks". Matching the whole phrase as one string fails. It also disappears on its own, so read the snapshot straight away or verify in the list instead.
 - To verify or to find one: "More" then "Bookmarks", and read the saved page as a cell carrying the page title. Bookmarks carry the title only, never the address.
-- In the More menu a text selector for "Bookmarks" also matches "Add to Bookmarks", because it matches on part of the label. The icon next to "Add Bookmark to..." reports its own name as "bookmark" in some snapshots and "Bookmarks" in others, so the same selector is unique on one run and ambiguous on the next. Open the bookmarks sheet by ref.
+- A selector for "Bookmarks" does not reach the bookmarks row reliably, but not because it matches part of a longer label. The icon beside that row is itself named "bookmark" on some snapshots and "Bookmarks" on others, so the same selector lands on an icon rather than the row, and is unique on one run and ambiguous on the next. In the bookmarks sheet three separate elements are named exactly "Bookmarks": the heading, the selected tab button and a folder row. Open the bookmarks sheet by ref.
 
 ## Reading List and History
 The bookmarks sheet has three buttons across the top: "Bookmarks", "Reading List" and "History". The sheet's heading reads "Bookmarks" whichever of the three is open, so the heading tells you nothing. Read which button carries selected.
@@ -58,7 +61,7 @@ The bookmarks sheet has three buttons across the top: "Bookmarks", "Reading List
 - History entries carry the title and the full address in one label, like "Example Domain, https://example.com/?from=lusor". Bookmarks carry the title alone. So to find a page by its address, read History, not Bookmarks.
 
 ## Reading the address
-The "Address" field's value begins with an invisible left to right mark before the first character, so its value is not the plain address. An exact match on the address finds nothing. Read the value and compare it ignoring that first character, or match on part of it.
+The "Address" field's value begins with an invisible left to right mark before the first character, so its value is not the plain address. Read the value from a snapshot and compare it yourself, ignoring that first character. A selector cannot stand in for that comparison: matching is on whole labels, so "example.com" and "example" both report not found on a page whose address is example.com.
 
 ## iOS 27.3 differences
 Verified on iPhone 16 running iOS 27.3.0 (signed out of iCloud). Most traps above still apply (leading left to right mark on "Address", single ellipsis on "Add Bookmark to...", immediate "Add to Bookmarks" with the split "Added to" / "Bookmarks" toast, signed-out Reading List staying empty after "Add to Reading List", title-only bookmark rows vs title+URL history rows, "Quickly Access All Tabs" first-run notice, singular "1 Tab, Tab Group" vs plural "2 Tabs, Tab Group", and find-bar ref shifts when typing). Key control differences on iOS 27.3:

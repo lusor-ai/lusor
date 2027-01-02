@@ -37,6 +37,8 @@ class EventStream:
         if self._response is None:
             return
         try:
+            # SSE is always UTF-8, regardless of any Content-Type charset.
+            self._response.encoding = "utf-8"
             yield from _events(_lines(self._response.iter_text()))
         except httpx2.TimeoutException as error:
             failure: LusorError = LusorTimeoutError(

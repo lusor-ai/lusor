@@ -20,6 +20,15 @@ Where a row shows its current setting, the name is the label, a comma, then the 
 ## The search field is pinned to the bottom on iOS 26
 On iOS 26 the main list's search field is a floating bar at the bottom of the screen with a Dictate button beside it, not a field at the top of the list. It is in the tree at every scroll position, including the very top, so there is nothing to scroll into view. It also sits over the end of the list, so the last row can be behind it. On older builds the field is at the top instead, so read the screen rather than assuming either layout.
 
+## Reaching that search field, and why naming it fails
+Two elements on the main list are named "Search": the floating field and a real settings row that opens Search and Look Up. On iOS 26.5 both are in the tree at every scroll position, the row at the middle of the list when scrolled to the top and just under the navigation bar when scrolled to the bottom, so this is not only a scrolled-down condition.
+
+The trap is that naming it does not fail. A selector for "Search" reports success and opens the Search settings page, landing an agent on Show Recent Searches and Show Related Content while it believes it is typing a query. Reach the field by the ref of the element whose role is `search`, never by its name. Tapping that ref focuses it, and the field then carries the query as its own value.
+
+While the search overlay is open the whole main list stays in the tree behind it and every row is still addressable, so check that you are reading the overlay and not the list underneath. An empty result reads as a single text node, and the term inside it is wrapped in curly quotation marks rather than straight ones, so build any comparison from the value of the search field instead.
+
+On a Simulator, do not use this field at all. Search returned "No Results" for "General", which is the second row of the main list, and for "Accessibility", "Motion" and "Reduce Motion", all of which exist and were opened by hand in the same session. The index is empty there, so a search result can never show that a setting is missing. Navigate the list instead and scroll before concluding anything.
+
 ## Getting back, and what the occlusion hint means here
 The Settings app reopens on the page and scroll position it was last left on, so opening the app is not the same as being on the main list. Walk back with the first element on the page, which is a button named after the parent page ("Settings", "General", "Accessibility") rather than "Back". Once a list has scrolled under the navigation bar that button is reported as occluded by whichever cell is behind it. The hint is not accurate for this button: tapping it by reference works normally.
 

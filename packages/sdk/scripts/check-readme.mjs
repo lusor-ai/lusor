@@ -1,11 +1,18 @@
 //   node scripts/check-readme.mjs
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+const tscBin = require.resolve("typescript/bin/tsc", { paths: [pkg] });
+const npmCli = [
+    process.env.npm_execpath,
+    join(dirname(process.execPath), "node_modules/npm/bin/npm-cli.js"),
+].find((candidate) => candidate && /\.[cm]?js$/i.test(candidate) && existsSync(candidate));
 const READMES = [join(pkg, "README.md"), join(pkg, "../../README.md")];
 
 const IMPORTS = [
@@ -111,12 +118,17 @@ function moduleOf(block) {
     return [...ownImports, ...shared, ...prelude, "", body, "export {};", ""].join("\n");
 }
 
-const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+const run = (cmd, args, cwd, shell = false) =>
+    execFileSync(cmd, args, { cwd, encoding: "utf8", shell, stdio: ["ignore", "pipe", "inherit"] });
+const runNpm = (args, cwd) =>
+    npmCli
+        ? run(process.execPath, [npmCli, ...args], cwd)
+        : run(process.platform === "win32" ? "npm.cmd" : "npm", args, cwd, process.platform === "win32");
 
 const work = mkdtempSync(join(tmpdir(), "lusor-sdk-readme-"));
 try {
-    run("npm", ["run", "--silent", "build"], pkg);
-    const tarball = run("npm", ["pack", "--silent", "--pack-destination", work], pkg).trim().split("\n").at(-1);
+    runNpm(["run", "--silent", "build"], pkg);
+    const tarball = runNpm(["pack", "--silent", "--pack-destination", work], pkg).trim().split(/\r?\n/).at(-1);
     const installed = join(work, "node_modules/@lusor/sdk");
     mkdirSync(installed, { recursive: true });
     run("tar", ["-xzf", join(work, tarball), "-C", installed, "--strip-components=1"], work);
@@ -125,7 +137,7 @@ try {
     mkdirSync(src);
     let count = 0;
     for (const readme of READMES) {
-        const blocks = [...readFileSync(readme, "utf8").matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]);
+        const blocks = [...readFileSync(readme, "utf8").replace(/\r\n/g, "\n").matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]);
         for (const block of blocks) writeFileSync(join(src, `block-${String(++count).padStart(2, "0")}.ts`), moduleOf(block));
     }
     writeFileSync(join(src, "removed.ts"), REMOVED);
@@ -150,7 +162,7 @@ try {
                 include: ["src/*.ts"],
             }),
         );
-        execFileSync(join(pkg, "node_modules/.bin/tsc"), ["-p", config], { cwd: work, stdio: "inherit" });
+        execFileSync(process.execPath, [tscBin, "-p", config], { cwd: work, stdio: "inherit" });
         console.log(`${count} README block(s) and the removed calls type-check against ${tarball} (${resolution})`);
     }
 } finally {

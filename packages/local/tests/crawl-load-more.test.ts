@@ -99,6 +99,33 @@ function makeListScreen(labels: readonly string[]): string {
 }
 
 describe("walkIosList pagination with persistent Load more row", () => {
+  test("stops without tapping when two explicit pagination rows are visible", async () => {
+    const full = makeListScreen(["Item 1", "Load more", "Load more"]);
+    let taps = 0;
+    const io: IosWalkIo = {
+      size: () => ({ width: 400, height: 900 }),
+      platform: ANDROID_TREE,
+      treeOnly: true,
+      read: async () => ({ tree: full, full, app: "com.example.app" }),
+      shot: async () => ({ error: "treeOnly" }),
+      send: async (verb) => {
+        if (verb === "tap") taps++;
+        return { ok: true, body: {} };
+      },
+      sleep: async () => false,
+      checker: async () => { throw new Error("unexpected checker"); },
+      halt: () => null,
+      texts: () => [],
+      topTap: () => null,
+      progress: () => {},
+    };
+    const result = await walkIosList(io, { levels: 1, maxLast: Infinity, pagination: true, childCap: 0 });
+    expect(taps).toBe(0);
+    if ("error" in result) throw new Error(result.error);
+    expect(result.endProven).toBe(false);
+    expect(result.stopped?.reason).toContain("multiple load-more rows");
+  });
+
   test("maps rows inserted above a persistent Load more row without skipping them or duplicating the button", async () => {
     const pages = [
       ["Item 1", "Item 2", "Load more"],

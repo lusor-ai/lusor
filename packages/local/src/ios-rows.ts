@@ -1,3 +1,4 @@
+import { parseIosTreeValue } from "./ios-value.js";
 import { parseTree } from "./element-ids.js";
 import { Guard } from "typebox/guard";
 import type { IosScrollTarget, IosSpan } from "./ios-scroll-areas.js";
@@ -76,7 +77,6 @@ const FRAME = /\{\{(-?[\d.]+), (-?[\d.]+)\}, \{(-?[\d.]+), (-?[\d.]+)\}\}/;
 const FIELD_END = String.raw`'(?=, [A-Za-z][\w ]*(?:[:,]|$)| · e\d+\s*$|\s*$)`;
 const LABEL = new RegExp(String.raw`label: '((?:\\.|[^\\])*?)` + FIELD_END);
 const IDENT = new RegExp(String.raw`identifier: '((?:\\.|[^\\])*?)` + FIELD_END);
-const VALUE = /value: ([^,]*)/;
 const PLACEHOLDER = new RegExp(String.raw`placeholderValue: '((?:\\.|[^\\])*?)` + FIELD_END);
 
 let parsedTree: string | undefined, parsedNodes: readonly TNode[] = [];
@@ -87,9 +87,9 @@ export function treeNodes(tree: string): readonly TNode[] {
     const m = LINE.exec(raw);
     if (!m) continue;
     const rest = m[3] ?? "";
-    const f = FRAME.exec(rest), lab = LABEL.exec(rest), ident = IDENT.exec(rest), val = VALUE.exec(rest), ph = PLACEHOLDER.exec(rest);
+    const f = FRAME.exec(rest), lab = LABEL.exec(rest), ident = IDENT.exec(rest), val = parseIosTreeValue(f ? rest.slice(f.index + f[0].length) : rest), ph = PLACEHOLDER.exec(rest);
     out.push(Object.freeze({ depth: m[1]!.length, role: m[2]!, frame: f ? Object.freeze([Number(f[1]), Number(f[2]), Number(f[3]), Number(f[4])] as const) : null,
-      label: lab ? lab[1]! : null, id: ident ? ident[1]! : null, value: val ? val[1]!.trim() : null, placeholder: ph ? ph[1]! : null }));
+      label: lab ? lab[1]! : null, id: ident ? ident[1]! : null, value: val ?? null, placeholder: ph ? ph[1]! : null }));
   }
   parsedTree = tree; parsedNodes = out;
   return out.slice();

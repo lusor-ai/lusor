@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { parseIosTreeValue } from "./ios-value.js";
 import { STATE_MARKERS_SOURCE } from "@lusor/format";
 import { renderListTree, rowTitle, viewLabel, type ItemNode, type ListNode, type ScreenNode } from "./list-tree.js";
 import { canScroll, type ListIdentity, type ScrollResolver, type ScrollWord } from "./scroll-signal.js";
@@ -41,7 +42,6 @@ const IOS_LINE = /^(?:\[(\d+)\] )?(\s*)([A-Za-z]+)(?:, \{\{(-?[\d.]+), (-?[\d.]+
 const IOS_FIELD_END = String.raw`'(?=, [A-Za-z][\w ]*(?:[:,]|$)| · e\d+\s*$|\s*$)`;
 const IOS_LABEL = new RegExp(String.raw`\blabel: '((?:\\.|[^\\])*?)` + IOS_FIELD_END);
 const IOS_ID = new RegExp(String.raw`\bidentifier: '((?:\\.|[^\\])*?)` + IOS_FIELD_END);
-const IOS_VALUE = /\bvalue: (?:'((?:[^'\\]|\\.)*)'|([^,]*))/;
 const IOS_PLACEHOLDER = /\bplaceholderValue: '((?:[^'\\]|\\.)*)'/;
 const LIST_CLASS = /(?:RecyclerView|ListView|GridView)$|^(?:Table|CollectionView)$/;
 const QUERY_CLASS = /(?:EditText|AutoCompleteTextView|SearchView)$|^(?:SearchField|TextField)$/;
@@ -106,11 +106,11 @@ export function parseTree(tree: string): { nodes: Node[]; ios: boolean } {
       if (m && m[4] !== undefined) {
         ios = true;
         const rest = m[8] ?? "";
-        const v = IOS_VALUE.exec(rest);
+        const v = parseIosTreeValue(rest);
         const x = Number(m[4]), y = Number(m[5]), w = Number(m[6]), h = Number(m[7]);
         const cls = m[3]!;
         const label = IOS_LABEL.exec(rest)?.[1] ?? "";
-        const val = (v?.[1] ?? v?.[2] ?? "").trim();
+        const val = v ?? "";
         const headingLevel = /^(?:Link|StaticText|Heading)$/.test(cls) && /^[1-6]$/.test(val) && label.trim() !== "";
         node = {
           line: lineNo, indent: m[2]!.length, index: m[1] ? Number(m[1]) : null, cls, rid: IOS_ID.exec(rest)?.[1] ?? "",

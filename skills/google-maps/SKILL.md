@@ -50,6 +50,7 @@ bundle_id: com.google.Maps
 - Never write a review, add a photo or edit a place from Contribute unless the task asks.
 
 ## Reference guides
+- [Compare public places and preview a route on Android](references/android-place-comparison.md) before reading two place pages and previewing a route without the phone's location.
 - [Android quirks: occlusion, save sign-in gate](references/android-quirks.md): Android-specific watchouts observed during evaluation.
 - [Older Android layout and slow screen recovery](references/android-old-layout-recovery.md): read when a search hint fails selection, a screen transition interrupts the tree, Reviews is hidden behind tabs, or multi-stop distance needs verification.
 - [Read reviews on Android](references/android-reviews.md) before searching inside one place's reviews, sorting them or changing topics. A previous topic can stay active across sorts.

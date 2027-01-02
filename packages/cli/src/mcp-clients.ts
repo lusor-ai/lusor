@@ -1,5 +1,5 @@
 import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { parse as parseToml } from "smol-toml";
 
 export type ClientId = "claude-code" | "cursor" | "codex" | "pi";
@@ -130,13 +130,26 @@ export function clientConfigPath(client: ClientId, scope: InitScope, homeDir: st
   return scope === "user" ? meta.userPath(homeDir) : meta.projectPath(cwd);
 }
 
+function readEnvValue(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform): string | undefined {
+  if (Object.hasOwn(env, name)) return env[name];
+  if (platform !== "win32") return undefined;
+  const lower = name.toLowerCase();
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === lower) return value;
+  }
+  return undefined;
+}
+
 export function isExecutableOnPath(binary: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | undefined {
-  const pathEnv = env.PATH ?? "";
+  const pathEnv = readEnvValue(env, "PATH", platform) ?? "";
   if (!pathEnv) return undefined;
+  const pathDelimiter = platform === "win32" ? ";" : ":";
+  const pathExtRaw = platform === "win32" ? (readEnvValue(env, "PATHEXT", platform) ?? ".EXE;.CMD;.BAT;.COM") : "";
   const extensions = platform === "win32"
-    ? (env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";").filter(Boolean)
+    ? pathExtRaw.split(";").map((ext) => ext.trim()).filter(Boolean)
     : [""];
-  for (const dir of pathEnv.split(delimiter)) {
+  for (const rawDir of pathEnv.split(pathDelimiter)) {
+    const dir = platform === "win32" ? rawDir.trim().replace(/^"(.*)"$/, "$1") : rawDir;
     if (!dir) continue;
     for (const ext of extensions) {
       const candidate = join(dir, ext && !binary.toLowerCase().endsWith(ext.toLowerCase()) ? `${binary}${ext}` : binary);

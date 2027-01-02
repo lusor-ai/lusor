@@ -1,7 +1,7 @@
 ---
 name: google-calendar
-description: Navigate months, search entries, preview a blank event or check next-week meeting availability in Google Calendar for Android.
-keywords: [calendar, availability, meeting, scheduling, search, month, preview]
+description: Navigate months, search entries, preview a blank event, check next-week meeting availability, or create, edit and delete recurring events in Google Calendar for Android.
+keywords: [calendar, availability, meeting, scheduling, search, month, preview, recurring, repeat, series]
 platform: android
 app_package: com.google.android.calendar
 author: towtu
@@ -178,3 +178,53 @@ Never discard an unrelated existing draft or delete an existing event without ex
 - Unlabeled wrapper controls on the New Event sheet: The `All-day` toggle is an unlabeled `switch` paired with a sibling `text` label (`All-day`) inside `all_day_tile`, and rows such as `Does not repeat`, `Add video conferencing`, `Add location`, and `Add notification` pair unlabeled `button` parents with sibling `text` labels. Date and time pickers expose `desc=` attributes (`Start date:`, `Start time:`, `End date:`, `End time:`). Match by visible text, `desc=`, or resource ID rather than expecting a label on the button/switch itself.
 - CLI text input syntax: Passing the target ref as a positional argument fails with `error [bad_request]: type requires a single <text> argument`. Pass the ref option explicitly when typing text, or focus the field with `tap` first and then call `type "text"`.
 - Privacy: The New Event sheet displays the signed-in account email address in a `text` node above the calendar selector; redact emails and personal event titles before committing logs or screenshots.
+
+## Recurring events on Android (create, edit, delete)
+
+Tested on an `sdk_gphone64_x86_64` emulator (720x1280, India Standard Time, English) with `phone-cli` `0.7.8`. Android version: 17. Calendar version: 2026.03.0-857911644-release.
+
+Ask for explicit approval before every Save or Delete. The approval must name every title and date that the action can change. Do not add guests.
+
+### Create a series on chosen weekdays
+
+1. Create an event draft and set the title, start date, start time and end time. The start date sets the preselected weekday and may default to the date last selected in Month view. A new event lasts one hour, so set the end time separately for other durations. After typing, take a new snapshot because refs go stale.
+2. If you type a date into the picker, use digits only, for example `01042027` for 4 January 2027 in month-day-year format. Typed slashes are added twice and disable OK.
+3. In the clock picker, tap by description (`3 o'clock`, `45 minutes`), tap `AM` or `PM` if needed, then `OK`.
+4. Tap `--text "Does not repeat"`, then `--text "Custom…"`.
+5. Add each extra weekday with `tap --desc`, for example `Thursday`. Take a new snapshot afterwards, because earlier refs go stale.
+6. To end after N occurrences, select the "ends after" radio button by its ref. Two elements share the description `Ends after one occurrence`, so `--desc` returns `ambiguous_match`.
+7. Enter N in the count field with `type N --ref <ref> --clear`, then tap `Done`.
+8. Confirm that the editor shows the weekdays and the count before asking to save.
+
+### Verify a series
+
+After a Save or Delete, run `read` first. The app can return to Month view or to search results, and an immediate Search tap can return `not_found`. Confirm that a search field is open before `type`: `type --submit` returned `ok` once with no field open.
+
+Tap `--desc Search`, run `type "<title>" --submit`, then `read`. This lists the date and time of each occurrence. Check the count, and scroll to make sure there are no extra ones. If two titles exist, check both.
+
+### Edit occurrences
+
+1. Open the occurrence from the search results and tap `--desc Edit`.
+2. Make only the approved change. Changing the start time also moves the end time.
+3. Tap `--text Save`. A scope dialog opens with `This event` preselected.
+4. For one occurrence keep `This event`. For this and later ones tap `--text "This and following events"`. Confirm using the ref of the dialog's confirm button.
+5. Verify every occurrence, including the ones that should not have changed.
+
+### Delete occurrences
+
+1. Open the occurrence and tap `--desc "More options"`.
+2. The menu items are missing from the snapshot tree. Use `tap --text Delete`, and take a screenshot if you need to see the menu.
+3. Select the scope. On the first occurrence of a series the dialog offered only `This event` and `All events`. Confirm using the dialog's confirm button.
+4. Verify with Search what was removed and what remains.
+
+### Warning: "All events" after a split series
+
+After `This and following events` renamed the later occurrences, choosing `All events` on the original first occurrence also deleted the renamed ones. This happened in both test runs. The cause was not investigated and the web calendar was not checked.
+
+- Before choosing `All events`, search for both the old and new titles and list every date in the approval request.
+- If the user wants to keep any later occurrence, do not use `All events`. Delete each unwanted occurrence with `This event`.
+- To delete both parts with clear approvals, delete the later part first: open its first occurrence and choose `This and following events`. Then use `All events` on the original series. This worked in one run. The first occurrence of the split-off series offered all three scopes.
+
+### Privacy
+
+Snapshot and read output can include the account email address. Remove it from logs and reports.

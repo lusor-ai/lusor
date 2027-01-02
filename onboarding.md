@@ -152,6 +152,9 @@ After reporting the first verified screen read, ask the user once whether they w
 - **Node version error:** Upgrade to Node >=22.19.0 or run `bunx --bun lusor-ai`.
 - **Android device shows `unauthorized`:** Unlock the phone, accept the USB or Wireless Debugging prompt, and rerun `npx lusor-ai devices`.
 - **iPhone WDA unreachable:** Confirm WebDriverAgent is running on the Mac, check `iproxy 8100 8100` or your isolated tunnel, and rerun `npx lusor-ai devices --wda-url http://127.0.0.1:8100`.
+- **iPhone WDA setup (`cargo_missing`):** If `curl https://rustup.rs | sh` returns HTML instead of a shell script, install Rust via `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y` or `brew install rust`, then rerun setup.
+- **iPhone WDA setup (`signing_team_missing`):** In Xcode, open **Settings → Apple Accounts**, click **Manage Certificates…**, click **+** → **Apple Development**, then rerun setup (or pass `--team <TEAM_ID>`).
+- **iPhone WDA setup (`wda_build_failed` / `ENOSPC`):** Building for a physical iPhone requires the matching iOS platform runtime (`xcodebuild -downloadPlatform iOS`, ~15–20 GB free disk space including extraction). If you hit `ENOSPC`, clear `rm -rf ~/.npm/_cacache/tmp/* ~/Library/Developer/Xcode/DerivedData/*` and run `npm cache clean --force` first.
 - **Stale ref error (`stale_ref`):** Read the fresh screen returned in the error output (or run `{"type":"state"}`) and retry only the refused action against the new `seq`.
 - **Cloud `401` error:** Re-run OAuth login for MCP, or verify `LUSOR_API_KEY` is exported for `--cloud` CLI calls.
 

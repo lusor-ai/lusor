@@ -404,6 +404,53 @@ fn display_is_default(attrs_raw: &str) -> bool {
     is_default
 }
 
+/// Only a divider on display 0 establishes split screen. Use the window frame,
+/// since child nodes can extend across the divider and popups can be nested.
+pub(crate) fn active_split_pane(xml: &str) -> Result<Option<Bounds>, &'static str> {
+    if !xml.contains("TYPE_SPLIT_SCREEN_DIVIDER") {
+        return Ok(None);
+    }
+    let mut primary = false;
+    let mut depth = 0_usize;
+    let mut split = false;
+    let mut active = Vec::new();
+    for tag in TagScanner::new(xml) {
+        match tag.name {
+            "display" => {
+                primary = !tag.closing && !tag.self_closing && display_is_default(tag.attrs_raw);
+                depth = 0;
+            }
+            "window" if primary && tag.closing => depth = depth.saturating_sub(1),
+            "window" if primary => {
+                if depth == 0 {
+                    let mut kind = "";
+                    let mut focused = false;
+                    let mut bounds = None;
+                    visit_attributes(tag.attrs_raw, |key, value| match key {
+                        "type" => kind = value,
+                        "active" => focused = value == "true",
+                        "bounds" => bounds = parse_bounds(value),
+                        _ => {}
+                    });
+                    split |= kind == "TYPE_SPLIT_SCREEN_DIVIDER";
+                    if focused && kind == "TYPE_APPLICATION" {
+                        active.push(bounds);
+                    }
+                }
+                if !tag.self_closing {
+                    depth += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    match active.as_slice() {
+        _ if !split => Ok(None),
+        [Some(frame)] => Ok(Some(*frame)),
+        _ => Err("split screen requires one active application window with bounds"),
+    }
+}
+
 /// Selects the windows of a `uiautomator dump --windows` document to read, in document order:
 /// the active window on the default display and, when it is an application window, its own
 /// popups such as an open menu.

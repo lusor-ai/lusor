@@ -25,7 +25,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::interact::Frame;
-use crate::uiautomator::{has_active_window, parse_uiautomator_hierarchy, ScreenSize};
+use crate::uiautomator::{
+    active_split_pane, has_active_window, parse_uiautomator_hierarchy, ScreenSize,
+};
 
 const START_ADB_HINT: &str = "Start the adb server (adb start-server) and reconnect your Android phone over Wi-Fi (adb connect or Wireless Debugging), USB, or an Android Emulator.";
 const DEFAULT_ADB_TIMEOUT: Duration = Duration::from_secs(20);
@@ -2577,11 +2579,15 @@ fn strip_xml_prolog(raw: &str) -> &str {
 }
 
 fn extract_direct_ui_xml(raw: &str) -> Option<&str> {
+    let xml = complete_ui_xml(raw)?;
+    (!xml.starts_with("<displays") || has_active_window(xml)).then_some(xml)
+}
+
+fn complete_ui_xml(raw: &str) -> Option<&str> {
     let body = strip_xml_prolog(raw);
     if body.starts_with("<displays") {
         let end = body.rfind("</displays>")?;
-        let xml = &body[..end + "</displays>".len()];
-        return has_active_window(xml).then_some(xml);
+        return Some(&body[..end + "</displays>".len()]);
     }
     if body.starts_with("<hierarchy") {
         let end = body.rfind("</hierarchy>")?;
@@ -3883,7 +3889,10 @@ impl AdbClient {
         )))
     }
 
-    /// Performs a centered directional swipe scaled by `amount` of the display dimension.
+    /// Performs a centered directional swipe within the display or active split-screen pane.
+    ///
+    /// A window dump identifies the active application on display 0 when a split divider
+    /// is present. Ambiguous or invalid split bounds stop the gesture before dispatch.
     ///
     /// Reads rotated display dimensions from [`Self::current_display_size`] (falling back to
     /// [`Self::wm_size`]), clamps `amount` to `0.1..=0.9`
@@ -3897,7 +3906,7 @@ impl AdbClient {
     /// # Errors
     ///
     /// Returns [`AdbError::InvalidInput`] if `amount` is not finite, or an [`AdbError`] if
-    /// reading display size or dispatching the swipe fails.
+    /// reading display size, resolving the active pane, or dispatching the swipe fails.
     pub fn swipe_direction(
         &self,
         direction: SwipeDirection,
@@ -3905,12 +3914,40 @@ impl AdbClient {
         duration_ms: Option<u32>,
     ) -> Result<(), AdbError> {
         let screen = self.current_display_size()?;
-        let (x1, y1, x2, y2) = swipe_direction_points(screen, direction, amount)?;
+        let windows = self.run_raw(
+            &["exec-out", "uiautomator", "dump", "--windows", "/dev/tty"],
+            "exec-out uiautomator dump --windows",
+        )?;
+        let xml = String::from_utf8_lossy(&windows.stdout);
+        // A truncated dump may have omitted the divider. Never infer full screen from it.
+        let xml = complete_ui_xml(&xml)
+            .ok_or_else(|| AdbError::Parse("incomplete window dump before swipe".into()))?;
+        let pane = active_split_pane(xml).map_err(|msg| AdbError::Parse(msg.into()))?;
+        let (size, left, top) = if let Some(b) = pane {
+            // Below four pixels, rounding the 85% endpoint can reach the exclusive edge.
+            if b.left < 0
+                || b.top < 0
+                || i64::from(b.right) > i64::from(screen.width)
+                || i64::from(b.bottom) > i64::from(screen.height)
+                || b.right.saturating_sub(b.left) < 4
+                || b.bottom.saturating_sub(b.top) < 4
+            {
+                return Err(AdbError::Parse("invalid active split-screen bounds".into()));
+            }
+            (
+                ScreenSize::new(b.right.abs_diff(b.left), b.bottom.abs_diff(b.top)),
+                b.left,
+                b.top,
+            )
+        } else {
+            (screen, 0, 0)
+        };
+        let (x1, y1, x2, y2) = swipe_direction_points(size, direction, amount)?;
         self.swipe(
-            x1,
-            y1,
-            x2,
-            y2,
+            left + x1,
+            top + y1,
+            left + x2,
+            top + y2,
             duration_ms.unwrap_or(DEFAULT_SWIPE_DURATION_MS),
         )
     }
@@ -4433,6 +4470,58 @@ esac"#,
 
     #[cfg(unix)]
     #[test]
+    fn swipe_direction_scopes_gestures_to_the_active_split_pane() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("calls");
+        let xml = dir.path().join("windows");
+        let stub = write_stub_adb(
+            dir.path(),
+            &format!(
+                r#"
+case "$*" in
+  *"dumpsys window displays"*) printf 'Display: mDisplayId=0\n cur=2400x2400\n' ;;
+  *"uiautomator dump --windows"*) cat "{}" ;;
+  *"input swipe"*) echo "$*" >> "{}" ;;
+esac"#,
+                xml.display(),
+                log.display()
+            ),
+        );
+        let client = AdbClient::new("emulator-5554").with_adb_path(stub.display().to_string());
+        let divider = r#"<window type="TYPE_SPLIT_SCREEN_DIVIDER"/>"#;
+        let bottom =
+            r#"<window active="true" type="TYPE_APPLICATION" bounds="[0,1183][1080,2400]"/>"#;
+        let right =
+            r#"<window type="TYPE_APPLICATION" bounds="[1183,0][2400,1080]" active="true"/>"#;
+        let send = |windows: &str, other: &str, direction| {
+            std::fs::write(&xml, format!(r#"<displays><display id="1">{other}</display><display id="0">{windows}</display></displays>"#)).unwrap();
+            client.swipe_direction(direction, None, None)
+        };
+        send(&format!("{bottom}{divider}"), right, SwipeDirection::Up).unwrap();
+        send(&format!("{divider}{right}"), bottom, SwipeDirection::Left).unwrap();
+        send(bottom, divider, SwipeDirection::Down).unwrap();
+        for invalid in [
+            String::new(),
+            format!("{bottom}{right}"),
+            bottom.replace("1183", "2500"),
+            bottom.replace("1080", "3000"),
+        ] {
+            assert!(send(&format!("{divider}{invalid}"), right, SwipeDirection::Right).is_err());
+        }
+        std::fs::write(&xml, "<displays><display id='0'>").unwrap();
+        assert!(client
+            .swipe_direction(SwipeDirection::Up, None, None)
+            .is_err());
+        let calls = std::fs::read_to_string(log).unwrap();
+        let swipes: Vec<_> = calls.lines().collect();
+        assert_eq!(swipes.len(), 3);
+        assert!(swipes[0].ends_with("input swipe 540 2126 540 1457 300"));
+        assert!(swipes[1].ends_with("input swipe 2126 540 1457 540 300"));
+        assert!(swipes[2].ends_with("input swipe 1200 540 1200 1860 300"));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn swipe_direction_uses_rotated_current_display_size_in_landscape() {
         let dir = tempfile::tempdir().expect("tempdir");
         let log = dir.path().join("calls.log");
@@ -4440,6 +4529,7 @@ esac"#,
             dir.path(),
             &format!(
                 r#"printf '%s\n' "$*" >> "{}"
+case "$*" in *"uiautomator dump --windows"*) echo '<hierarchy rotation="0"></hierarchy>'; exit 0 ;; esac
 case "$*" in
 *"dumpsys window displays"*) printf '  Display: mDisplayId=0 rootTasks=1\n    init=1080x2400 450dpi cur=2400x1080 app=2187x1080\n' ;;
 *"wm size"*) echo "Physical size: 1080x2400" ;;
@@ -5317,6 +5407,7 @@ exit 0"#,
             tmp.path(),
             &format!(
                 r#"printf '%s\n' "$*" >> "{}"
+case "$*" in *"uiautomator dump --windows"*) echo '<hierarchy rotation="0"></hierarchy>'; exit 0 ;; esac
 if [ "$4" = "wm" ] && [ "$5" = "size" ]; then
   printf 'Physical size: 1080x2400\n'
 fi
